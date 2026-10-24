@@ -5,6 +5,8 @@ description: Planned follow-up work
 
 # TODO
 
+- 验收本批无限画布定向重构：在安卓 Chrome 和桌面浏览器测量多图拖动、缩放及生图准备耗时，检查分组、连线与撤销；全项目序列化仍需单独评估，未迁移存储结构。见 `docs/qa-canvas-drag-generation.md`。
+
 - 原图找回验收：使用正确渠道的测试凭据完成真实生成→响应中断→按 ID 找回，确认供应商跨域、链接有效期、手机直连加载；不启用服务器图片代理。
 
 - Measure focused performance changes on Android and production assets: cold/repeat entry, zoom frame times, large-document saving/undo and memory. If full serialization remains dominant, assess per-project storage with backup/migration. See root `docs/qa-canvas-update-performance.md`.

@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "1.1.32",
+      "date": "2026-10-24",
+      "changes": {
+        "features": [],
+        "fixes": [],
+        "improvements": [
+          "减少无限画布拖动、缩放与参考图准备的重复计算，增加生图准备反馈和取消处理，修复参考图读取失败后运行状态未清理的问题。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "构建修复与稳定性改进"
+    },
+    {
       "version": "1.1.31",
       "date": "2026-10-24",
       "changes": {
@@ -954,20 +967,6 @@
       },
       "type": "patch",
       "highlights": "reply to workflow image results"
-    },
-    {
-      "version": "1.0.0",
-      "date": "2026-05-26",
-      "changes": {
-        "features": [],
-        "fixes": [
-          "统一图片尺寸计算机制，修复批量插入叠加问题",
-          "修复图片尺寸相关问题（真实尺寸更新、批量插入叠加）"
-        ],
-        "improvements": []
-      },
-      "type": "major",
-      "highlights": "统一图片尺寸计算机制，修复批量插入叠加问题"
     }
   ]
 }

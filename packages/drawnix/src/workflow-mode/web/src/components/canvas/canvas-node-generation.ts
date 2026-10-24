@@ -169,9 +169,41 @@ export function buildNodeResponseMessages(context: NodeGenerationContext): AiTex
     ];
 }
 
-export async function hydrateNodeGenerationContext(context: NodeGenerationContext) {
+export async function hydrateNodeGenerationContext(context: NodeGenerationContext, options?: { signal?: AbortSignal }) {
+    options?.signal?.throwIfAborted();
+    if (!context.referenceImages.length) return context;
     const { imageToDataUrl } = await import("@/services/image-storage");
-    return { ...context, referenceImages: await Promise.all(context.referenceImages.map(async (image) => ({ ...image, dataUrl: await imageToDataUrl(image) }))) };
+    const converted = new Map<string, Promise<string>>();
+    const referenceImages = await Promise.all(context.referenceImages.map(async image => {
+        options?.signal?.throwIfAborted();
+        // The cache belongs to this preparation only; do not retain base64 across submissions.
+        const key = image.storageKey ? `storage:${image.storageKey}` : image.dataUrl || image.url || image.id;
+        let pending = converted.get(key);
+        if (!pending) {
+            pending = imageToDataUrl(image, options);
+            converted.set(key, pending);
+        }
+        const dataUrl = await pending;
+        options?.signal?.throwIfAborted();
+        return { ...image, dataUrl };
+    }));
+    return { ...context, referenceImages };
+}
+
+/** Let the loading/cancel controls paint before reading and converting references. */
+export async function yieldGenerationPreparation(signal: AbortSignal) {
+    signal.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+        let frame: number | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const cleanup = () => { if (frame !== undefined) cancelAnimationFrame(frame); if (timer !== undefined) clearTimeout(timer); signal.removeEventListener('abort', abort); };
+        const abort = () => { cleanup(); reject(signal.reason || new DOMException('Aborted', 'AbortError')); };
+        const finish = () => { cleanup(); resolve(); };
+        signal.addEventListener('abort', abort, { once: true });
+        if (document.visibilityState === 'hidden') timer = setTimeout(finish, 0);
+        else frame = requestAnimationFrame(() => { timer = setTimeout(finish, 0); });
+    });
+    signal.throwIfAborted();
 }
 
 function readNodeTextInput(node: CanvasNodeData) {
