@@ -14,6 +14,7 @@ describe('workflow multi-image result storage', () => {
             finish[index] = () => resolve({ url: `blob:${index}`, storageKey: `image:${index}`, width: 1200, height: 800, bytes: 10 + index, mimeType: 'image/png' });
         }));
         const pending = storeWorkflowImageResults(urls, 'original-slot');
+        expect(vi.mocked(uploadImage).mock.calls.every(([, options]) => options?.direct === true)).toBe(true);
         for (const index of [3, 1, 2, 0]) finish[index]();
         const images = await pending;
         expect(images).toHaveLength(4);

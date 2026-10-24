@@ -5,6 +5,8 @@ description: Implemented changes that still need manual verification
 
 # Pending Tests
 
+- 原图找回（已发布 1.1.31）：自由画布任务列表和无限画布节点新增“找回原图”，查询原任务，不重新生图；共享网关校验归属，仅返回状态与 HTTPS 链接，过滤日志/Base64。浏览器直连加载并保留原图链接。需要真实供应商成功样本、跨域及安卓弱网验收，详见根目录 `docs/qa-original-image-recovery.md`。
+
 - OpenFox 品牌：管理页、首页、双画布入口、页面标题、分享链接及 PWA 图标使用用户提供的狐狸 Logo；原图保存在 apps/web/public/brand/openfox-original.png。需确认桌面/手机显示和旧浏览器图标缓存更新，尚未发布。
 
 - Focused canvas performance option A: unchanged snapshots and patches avoid redundant writes/notifications; the page subscribes only to its project title and wheel updates are coalesced per frame. Failure retry, ordered snapshots and pre-generation durability regressions pass. See root `docs/qa-canvas-update-performance.md` for workload counts and limitations; real Android performance and large documents still need acceptance.

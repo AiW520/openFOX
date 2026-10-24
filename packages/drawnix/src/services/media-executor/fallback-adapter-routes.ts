@@ -207,7 +207,7 @@ export async function executeImageViaAdapter(
           recoveryUrl =
             buildImageRecoveryUrl(
               adapterContext.baseUrl,
-              submissionRequestId
+              recoveryRequestId || submissionRequestId
             ) || recoveryUrl;
           if (recoveryRequestId) {
             void taskStorageWriter.updateImageRecovery(taskId, {
@@ -280,7 +280,7 @@ export async function executeImageViaAdapter(
       requestId: recoveryRequestId || submissionRequestId,
       url:
         recoveryUrl ||
-        buildImageRecoveryUrl(adapterContext.baseUrl, submissionRequestId),
+        buildImageRecoveryUrl(adapterContext.baseUrl, recoveryRequestId || submissionRequestId),
       status: 'succeeded',
       urls: allUrls,
       checkedAt: Date.now(),

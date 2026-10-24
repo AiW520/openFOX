@@ -16,6 +16,49 @@ const config = {
   limits: { dailyPerIp: 20, dailyTotal: 100, perMinute: 60, concurrency: 2, queryConcurrency: 2 },
 };
 
+test('image log recovery returns only direct URLs and cannot query another visitor task', async t => {
+  const f = await fixture(t, { response: (url, init) => init.method === 'POST'
+    ? Response.json({ data: [] }, { headers: { 'X-Oneapi-Request-Id': 'provider-log-id' } })
+    : Response.json({ status: 'succeeded', request_id: 'provider-log-id', prompt: 'private prompt', token: secret,
+        data: [{ url: 'https://cdn.example/original.png', b64_json: 'must-not-forward' }, { url: 'data:image/png;base64,AAAA' }] }) });
+  const submitted = await f.proxy('/coding/v1/images/generations', { headers: { 'X-Request-Id': 'client-id' } });
+  assert.equal(submitted.headers.get('x-oneapi-request-id'), 'provider-log-id');
+  const result = await f.proxy('/log/get-request?id=provider-log-id', { method: 'GET', body: undefined });
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { status: 'succeeded', request_id: 'provider-log-id', data: [{ url: 'https://cdn.example/original.png' }] });
+  const stranger = await f.login('tester', '192.0.2.8');
+  const before = f.calls.length;
+  assert.equal((await f.proxy('/log/get-request?id=provider-log-id', { method: 'GET', body: undefined, headers: { Cookie: stranger, 'X-Real-IP': '192.0.2.8' } })).status, 403);
+  assert.equal((await f.proxy('/log/get-request?id=unknown', { method: 'GET', body: undefined })).status, 403);
+  assert.equal(f.calls.length, before);
+  assert.ok(f.calls.every(call => !call.url.startsWith('https://cdn.example')));
+});
+
+test('image recovery refuses oversized log bodies and mismatched result IDs', async t => {
+  let oversized = false;
+  const f = await fixture(t, { response: (_url, init) => init.method === 'POST'
+    ? Response.json({ data: [] })
+    : Response.json(oversized ? { status: 'succeeded', data: [{ b64_json: 'A'.repeat(300000) }] }
+      : { status: 'succeeded', request_id: 'other-task', data: [{ url: 'https://cdn.example/private.png' }] }) });
+  await f.proxy('/coding/v1/images/generations', { headers: { 'X-Request-Id': 'client-id' } });
+  for (const large of [false, true]) {
+    oversized = large;
+    const result = await f.proxy('/log/get-request?id=client-id', { method: 'GET', body: undefined });
+    assert.equal(result.status, 502);
+    assert.ok(!(await result.text()).includes('private.png'));
+  }
+});
+
+test('unsupported result endpoint preserves 404 so the browser can try the log endpoint', async t => {
+  const f = await fixture(t, { response: (url, init) => init.method === 'POST'
+    ? Response.json({ data: [] })
+    : String(url).includes('/images/generations/result') ? Response.json({ error: 'not found' }, { status: 404 })
+      : Response.json({ status: 'processing_or_not_found', data: [] }) });
+  await f.proxy('/coding/v1/images/generations', { headers: { 'X-Request-Id': 'client-id' } });
+  assert.equal((await f.proxy('/coding/v1/images/generations/result?request_id=client-id', { method: 'GET', body: undefined })).status, 404);
+  assert.equal((await f.proxy('/log/get-request?id=client-id', { method: 'GET', body: undefined })).status, 200);
+});
+
 test('administrator model discovery uses saved or draft credentials without storing or exposing them', async (t) => {
   const draftKey = 'sk-draft-test-only-never-publish';
   const f = await fixture(t, { response: (_url, init) => Response.json({ apiKey: secret, data: [
@@ -112,7 +155,8 @@ async function fixture(t, options = {}) {
     adminPassword: 'test-admin-password-12345', accessCode: 'test-access-code-12345', trustProxy: true,
     fetchUpstream: async (url, init) => {
       calls.push({ url: String(url), init });
-      return options.response ? options.response(url, init) : Response.json({ id: 'task-123', data: [] });
+      return options.response ? options.response(url, init) : Response.json(String(url).includes('/images/generations/result')
+        ? { status: 'processing_or_not_found', data: [] } : { id: 'task-123', data: [] });
     } });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(async () => { await new Promise((resolve) => server.close(resolve)); if (!options.dataDir) rmSync(dir, { recursive: true, force: true }); });

@@ -494,7 +494,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
             recoveryRequestId =
               readImageRecoveryRequestId(response) || recoveryRequestId;
             recoveryUrl =
-              buildImageRecoveryUrl(config.imageConfig.baseUrl, requestId) ||
+              buildImageRecoveryUrl(config.imageConfig.baseUrl, recoveryRequestId || requestId) ||
               recoveryUrl;
             if (recoveryRequestId) {
               void taskStorageWriter.updateImageRecovery(taskId, {
@@ -570,7 +570,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         requestId: recoveryRequestId || requestId,
         url:
           recoveryUrl ||
-          buildImageRecoveryUrl(config.imageConfig.baseUrl, requestId),
+          buildImageRecoveryUrl(config.imageConfig.baseUrl, recoveryRequestId || requestId),
         status: 'succeeded',
         urls: allImgUrls,
         checkedAt: Date.now(),

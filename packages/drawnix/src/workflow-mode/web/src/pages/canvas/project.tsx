@@ -5,7 +5,7 @@ import { registerAIInputPrefillConsumer, type AIInputPrefillEventDetail } from "
 import { buildHomeCanvasDraft } from "@/integration/home-canvas-draft";
 import { mergeWorkflowImageResults, mergeWorkflowTextResults, updateWorkflowRecoveryState, updateWorkflowMediaRecoveryNotice, workflowOutputStatus, workflowRecoveryMessage, workflowRecoveryTarget, isWorkflowMediaKind, WORKFLOW_RECOVERY_MESSAGE } from "@/lib/canvas/workflow-recovery-target";
 import { getDocumentBatchScope, subscribeDocumentBatchScope } from "@/services/document-batch-scope";
-import { readWorkflowTask, recoverWorkflowTask, WorkflowRecoveryUnavailable, WorkflowTaskFailed, TEXT_RECOVERY_UNAVAILABLE_MESSAGE } from "@/services/workflow-local-task";
+import { readWorkflowTask, recoverWorkflowTask, recoverWorkflowImageOnce, WorkflowRecoveryUnavailable, WorkflowTaskFailed, TEXT_RECOVERY_UNAVAILABLE_MESSAGE } from "@/services/workflow-local-task";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent as ReactChangeEvent, DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -3355,6 +3355,27 @@ function InfiniteCanvasPage() {
                     onConfigChange={handleConfigNodeChange}
                     onGenerate={handleGenerateNode}
                     onStop={confirmStopGeneration}
+                    onRecoverImage={async nodeId => {
+                        const node = nodesRef.current.find(item => item.id === nodeId);
+                        if (!node) return;
+                        let found = false;
+                        try {
+                            for (const [slotId, attempt] of Object.entries(node.metadata?.workflowTasks || {})) {
+                                if (attempt.kind !== 'image' || attempt.scopeId !== getDocumentBatchScope()) continue;
+                                const urls = await recoverWorkflowImageOnce(attempt.id, () => recoveryConfigRef.current);
+                                if (!urls.length || !workflowRecoveryTarget(nodesRef.current, nodeId, slotId, attempt.id, getDocumentBatchScope())) continue;
+                                const images = urls.map((content, index) => ({ id: index ? `${slotId}-recovered-${index}` : slotId, content,
+                                    status: NODE_STATUS_SUCCESS, naturalWidth: node.metadata?.naturalWidth || node.width,
+                                    naturalHeight: node.metadata?.naturalHeight || node.height, bytes: 0, mimeType: '' }));
+                                setNodes(previous => previous.map(item => item.id === nodeId ? mergeWorkflowImageResults(item, slotId, images) : item));
+                                found = true;
+                            }
+                            useCanvasStore.getState().updateProject(projectId, { nodes: nodesRef.current });
+                            await flushCanvasStorage();
+                            if (found) message.success('已找回原图，由浏览器直接加载供应商图片');
+                            else message.info('暂未找到图片，可能仍在生成，可稍后再查');
+                        } catch (error) { message.error(error instanceof Error ? error.message : '找回失败，请稍后再试'); }
+                    }}
                     onDisconnectReference={disconnectNodeReference}
                     onStartReferenceSelection={startNodeReferenceSelection}
                     modeOverride={getNodeDefinition(panelNode.type)?.useBuiltinPanel?.mode}

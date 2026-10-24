@@ -299,6 +299,7 @@ export function createGateway(options = {}) {
 
   function storeTask(id, visitor) {
     if (typeof id !== 'string' || id.length > 240) return;
+    if (usage.tasks[id] && usage.tasks[id].owner !== visitor.owner) return false;
     usage.tasks[id] = { owner: visitor.owner, expires: Date.now() + DAY * 2 };
     privateWrite(usagePath, usage);
   }
@@ -321,8 +322,10 @@ export function createGateway(options = {}) {
       const requestBaseUrl = config.baseUrl;
       requireCondition(target.origin === new URL(config.baseUrl).origin, 400, '接口地址不允许');
       const prefix = new URL(config.baseUrl).pathname.replace(/\/v1$/, '');
-      requireCondition(!prefix || target.pathname.startsWith(`${prefix}/`), 400, '接口路径不允许');
-      const route = target.pathname.slice(prefix.length).replace(/^\/v1(?=\/)/, '');
+      const logLookup = req.method === 'GET' && target.pathname === '/log/get-request';
+      requireCondition(logLookup || !prefix || target.pathname.startsWith(`${prefix}/`), 400, '接口路径不允许');
+      const route = logLookup ? '/log/get-request' : target.pathname.slice(prefix.length).replace(/^\/v1(?=\/)/, '');
+      const imageLookup = logLookup || route === '/images/generations/result';
       const modelRoute = route.match(/^\/v1beta\/models\/([^/]+):(generateContent|streamGenerateContent)$/);
       const postKinds = {
         '/chat/completions': ['text'], '/responses': ['text'],
@@ -335,7 +338,7 @@ export function createGateway(options = {}) {
         return;
       }
       for (const name of [...target.searchParams.keys()]) {
-        requireCondition(['request_id', 'alt'].includes(name), 400, '查询参数不允许');
+        requireCondition((logLookup ? ['id'] : ['request_id', 'alt']).includes(name), 400, '查询参数不允许');
       }
       let body;
       let contentType;
@@ -395,6 +398,7 @@ export function createGateway(options = {}) {
         const taskRoute = route.match(/^\/videos\/([A-Za-z0-9_:-]+)(?:\/content)?$/) || route.match(/^\/suno\/fetch\/([A-Za-z0-9_-]+)$/);
         if (taskRoute) ownTask(taskRoute[1], visitor);
         else if (route === '/images/generations/result') ownTask(target.searchParams.get('request_id'), visitor);
+        else if (logLookup) ownTask(target.searchParams.get('id'), visitor);
         else throw new HttpError(403, '该接口未开放');
         release = await queryGate.acquire(controller.signal);
         timer = setTimeout(() => controller.abort(), 10 * 60_000);
@@ -404,9 +408,31 @@ export function createGateway(options = {}) {
         method: req.method, body, signal: controller.signal, redirect: 'error',
         headers: { ...headers, Authorization: `Bearer ${secret}`, ...(contentType ? { 'Content-Type': contentType } : {}) },
       });
+      const upstreamRequestId = upstream.headers.get('x-oneapi-request-id');
+      if (req.method === 'POST' && /^[A-Za-z0-9_-]{1,120}$/.test(upstreamRequestId || '') && !upstreamRequestId.includes(secret)) {
+        requireCondition(storeTask(upstreamRequestId, visitor) !== false, 502, '上游请求 ID 冲突');
+        res.setHeader('X-Oneapi-Request-Id', upstreamRequestId);
+      }
       if (!upstream.ok) {
         const error = await upstreamErrorMessage(upstream, secret);
-        json(res, upstream.status === 429 ? 429 : 502, { error });
+        json(res, imageLookup ? upstream.status : upstream.status === 429 ? 429 : 502, { error });
+        return;
+      }
+      if (imageLookup) {
+        // Match the browser recovery reader's existing 256 KiB metadata budget.
+        // Never forward log bodies, base64 images, or fetch image URLs here.
+        const payload = JSON.parse(await readUpstreamText(upstream, 256 * 1024));
+        const id = target.searchParams.get(logLookup ? 'id' : 'request_id');
+        requireCondition([payload.request_id, payload.requestId].every(value => !value || value === id), 502, '查询结果与原任务不匹配');
+        requireCondition(['succeeded', 'failed', 'processing_or_not_found'].includes(payload.status), 502, '图片查询结果格式不支持');
+        const data = Array.isArray(payload.data) ? payload.data.flatMap(item => {
+          if (typeof item?.url !== 'string' || item.url.includes(secret)) return [];
+          try {
+            const link = new URL(item.url);
+            return link.protocol === 'https:' && !link.username && !link.password ? [{ url: link.href }] : [];
+          } catch { return []; }
+        }) : [];
+        json(res, 200, { status: payload.status, request_id: id, data });
         return;
       }
       const responseType = upstream.headers.get('content-type') || 'application/json';

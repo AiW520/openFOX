@@ -14,7 +14,7 @@ import { CanvasNodeType, type CanvasAssistantSession, type CanvasConnection, typ
 export async function storeWorkflowImageResults(urls: string[], slotId: string, options?: { signal?: AbortSignal; isCurrent?: () => boolean }): Promise<CanvasNodeImage[]> {
     if (!urls.length) throw new Error("未返回图片结果");
     const results = await Promise.allSettled(urls.map(async (url, index) => {
-        const image = await uploadImage(url, options);
+        const image = await uploadImage(url, { ...options, direct: true });
         return { id: index === 0 ? slotId : nanoid(), enhancementEligibleAt: Date.now(), status: "success" as const, content: image.url, storageKey: image.storageKey, naturalWidth: image.width, naturalHeight: image.height, bytes: image.bytes, mimeType: image.mimeType };
     }));
     const images = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);

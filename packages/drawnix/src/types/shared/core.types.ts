@@ -426,7 +426,7 @@ export type ImageRecoveryStatus =
 export interface ImageRecoveryInfo {
   /** Provider-side request ID returned by X-Oneapi-Request-Id, used as fallback. */
   requestId?: string;
-  /** Full lookup endpoint using the stable local task ID sent as X-Request-Id. */
+  /** Log lookup endpoint using the upstream ID when available, otherwise the submitted ID. */
   url?: string;
   status: ImageRecoveryStatus;
   /** Original provider URLs. Keep these separate from locally cached task results. */

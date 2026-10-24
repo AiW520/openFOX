@@ -125,6 +125,13 @@ export async function generateNative(
     ...getAdapterContextFromSettings(request.capability, modelRef, options),
     signal,
     requestId: persistence?.requestId,
+    onResponse: async (response: Response) => {
+      const requestId = response.headers.get('X-Oneapi-Request-Id');
+      if (request.capability === 'image' && persistence?.requestId && requestId) {
+        const { taskStorageWriter } = await import('../../services/media-executor/task-storage-writer');
+        await taskStorageWriter.updateImageRecovery(persistence.requestId, { requestId, status: 'idle', checkedAt: Date.now() }, persistence.requestId);
+      }
+    },
   };
   if (!context.baseUrl?.trim()) throw new Error('当前渠道未配置接口地址，请在配置中填写 Base URL。');
   if ((!context.authType || context.authType === 'bearer') && !context.apiKey?.trim()) {

@@ -55,6 +55,30 @@ async function saveFromAnotherTab(task: SWTask): Promise<void> {
 }
 
 describe('task-storage-writer image attempt guards', () => {
+  it('recovers an expired image without resubmitting and preserves result visibility', async () => {
+    const original = createImageTask('original', 'failed');
+    original.params.resultVisibility = 'internal';
+    await taskStorageWriter.saveTask(original);
+    expect(await taskStorageWriter.completeRecoveredImage(original, ['https://cdn.example/original.png'], () => true)).toBe(true);
+    expect(await taskStorageWriter.getTask(original.id)).toMatchObject({ status: 'completed', params: { submissionRequestId: 'original' }, result: { url: 'https://cdn.example/original.png', resultVisibility: 'internal' } });
+  });
+
+  it('does not overwrite a replacement attempt or a deleted task with a recovered result', async () => {
+    const original = createImageTask('original', 'failed');
+    await taskStorageWriter.saveTask(original);
+    await saveFromAnotherTab(createImageTask('replacement'));
+    await expect(taskStorageWriter.completeRecoveredImage(original, ['https://cdn.example/old.png'], () => true)).rejects.toThrow();
+    expect((await taskStorageWriter.getTask(original.id))?.params.submissionRequestId).toBe('replacement');
+    await taskStorageWriter.clearAllTasks();
+    expect(await taskStorageWriter.completeRecoveredImage(original, ['https://cdn.example/old.png'], () => true)).toBe(false);
+  });
+
+  it('does not write recovery results after the account changes', async () => {
+    const original = createImageTask('original', 'failed');
+    await taskStorageWriter.saveTask(original);
+    expect(await taskStorageWriter.completeRecoveredImage(original, ['https://cdn.example/image.png'], () => false)).toBe(false);
+    expect((await taskStorageWriter.getTask(original.id))?.status).toBe('failed');
+  });
   beforeEach(() => {
     taskStorageWriter.close();
     taskStorageWriter.resumeWrites();

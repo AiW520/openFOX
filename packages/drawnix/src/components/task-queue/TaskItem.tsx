@@ -54,6 +54,7 @@ import { HoverTip } from '../shared';
 import { isVirtualMediaUrl } from '../../utils/virtual-media-url';
 import { resolveAudioResultUrls } from '../../services/audio-task-result-utils';
 import { getMiniMaxH3RegenerationEligibility } from '../../services/minimax-h3-regeneration-service';
+import { recoverOriginalImage } from '../../services/manual-image-recovery';
 
 // 布局切换阈值：容器宽度小于此值时使用紧凑布局（info 在图片下方全宽）
 // 弹窗侧栏宽度约 280px-500px，任务队列面板宽度约 300px-600px
@@ -252,6 +253,8 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
     onExtractCharacter,
   }) => {
     const [internalIsCompact, setInternalIsCompact] = useState(false);
+    const [recoveringImage, setRecoveringImage] = useState(false);
+    const [recoveryNotice, setRecoveryNotice] = useState('');
     const containerRef = useRef<HTMLDivElement>(null);
     const isCompleted = task.status === TaskStatus.COMPLETED;
     const isFailed = task.status === TaskStatus.FAILED;
@@ -1057,6 +1060,20 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
                     </Button>
                   )}
 
+                {task.type === TaskType.IMAGE && !task.params.workflow && !task.params.documentBatch &&
+                  Boolean(task.params.submissionRequestId) && (isFailed || isCompleted) && (
+                  <Button size="small" variant="outline" loading={recoveringImage} disabled={recoveringImage}
+                    onClick={async e => {
+                      e.stopPropagation();
+                      setRecoveringImage(true);
+                      setRecoveryNotice('正在查询原任务，不会重新生成');
+                      try {
+                        const urls = await recoverOriginalImage(task.id);
+                        setRecoveryNotice(urls.length ? '已找回原图，可预览或插入画布；图片由供应商直接提供' : '暂未找到图片，可能仍在生成，可稍后再查');
+                      } catch (error) { setRecoveryNotice(error instanceof Error ? error.message : '找回失败，请稍后再试'); }
+                      finally { setRecoveringImage(false); }
+                    }}>找回原图</Button>
+                )}
                 {isRetryable && (
                   <Button
                     size="small"
@@ -1076,6 +1093,12 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
             </div>
 
             {/* Error Message */}
+            {recoveryNotice && <div className="task-item__error" role="status">{recoveryNotice}</div>}
+            {recoveryNotice && task.imageRecovery?.urls?.map((url, index) => /^https:\/\//.test(url) && (
+              <a key={url} href={url} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}>
+                打开供应商原图 {index + 1}
+              </a>
+            ))}
             {isFailed && task.error && (
               <div className="task-item__error">
                 <div className="task-item__error-message">
