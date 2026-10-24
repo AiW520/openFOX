@@ -5,6 +5,10 @@ description: Planned follow-up work
 
 # TODO
 
+- Measure focused performance changes on Android and production assets: cold/repeat entry, zoom frame times, large-document saving/undo and memory. If full serialization remains dominant, assess per-project storage with backup/migration. See root `docs/qa-canvas-update-performance.md`.
+
+- Complete Android Chrome/system-browser device acceptance for the mobile usability update, including software keyboard, touch/reference picking, file upload/save and existing large canvases. See root `docs/qa-mobile-canvas-usability.md`; responsive viewport checks do not replace device testing.
+
 - Super-resolution production rollout: provision an independent authenticated Real-ESRGAN endpoint, benchmark concurrency/memory/latency and image quality, and define disk retention before enabling it. Current web-host inference remains disabled.
 
 - Browser resource efficiency: visible media consumers now use leases and project/history restoration defers originals. Complete the legacy raw-URL compatibility pool migration before applying eviction there; verify repeated switching, real startup, cross-version/offline/rollback behavior and asset pagination. Preserve original files, generation recovery and undo history. See `openspec/changes/optimize-browser-startup-memory` and `docs/qa-browser-startup-memory.md` in the repository root.

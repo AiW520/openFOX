@@ -19,6 +19,11 @@ chown root:opentu-publisher /etc/opentu-publisher.env
 chmod 640 /etc/opentu-publisher.env
 chmod -R a+rX "$release_dir"
 install -d -m 755 /var/www/opentu-acme
+if test -f /etc/nginx/conf.d/openfox-site.conf; then
+    # Domain cutover owns its independent certificate and vhost. Preserve them on updates.
+    openssl x509 -in /etc/letsencrypt/live/openfox-site/fullchain.pem -noout -checkend 0 -checkhost openfox.vip
+    openssl x509 -in /etc/letsencrypt/live/openfox-site/fullchain.pem -noout -checkhost www.openfox.vip
+else
 certificate_dir="/etc/letsencrypt/live/$domain"
 if test -f /etc/opentu-publisher/tls/fullchain.pem && test -f /etc/opentu-publisher/tls/privkey.pem; then
     certificate_dir=/etc/opentu-publisher/tls
@@ -31,6 +36,7 @@ if ! test -f "$certificate_dir/fullchain.pem" || ! test -f "$certificate_dir/pri
 fi
 openssl x509 -in "$certificate_dir/fullchain.pem" -noout -checkend 0 -checkhost "$domain"
 sed "s|/etc/letsencrypt/live/$domain/|$certificate_dir/|g" "$release_dir/services/publisher-gateway/deploy/nginx-https.conf" > /etc/nginx/conf.d/opentu-test.conf
+fi
 nginx -t
 ln -sfn "$release_dir" "$base_dir/current"
 install -m 644 "$release_dir/services/publisher-gateway/deploy/opentu-publisher.service" /etc/systemd/system/opentu-publisher.service

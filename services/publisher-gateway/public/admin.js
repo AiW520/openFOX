@@ -2,6 +2,11 @@ const $ = (id) => document.getElementById(id);
 let busy = false;
 let messageTimer;
 let savedEnabled = false;
+const markDirty = () => { $('saveState').textContent = '有未保存的更改'; };
+document.addEventListener('publisher-editor-change', markDirty);
+const markFormDirty = (event) => { if (!event.target.closest('.publisher-model-filters')) markDirty(); };
+$('config').addEventListener('input', markFormDirty);
+$('config').addEventListener('change', markFormDirty);
 const editorReady = new Promise((resolve) => {
   document.addEventListener('publisher-editor-ready', (event) => resolve(event.detail), { once: true });
 });
@@ -66,6 +71,7 @@ async function loadConfig() {
   $('usageQueries').textContent = data.usage.activeQueries;
   $('modelCount').textContent = data.models.length;
   savedEnabled = data.enabled;
+  $('saveState').textContent = '设置已同步';
   renderSharingStatus();
 }
 function renderSharingStatus() {
@@ -88,9 +94,12 @@ $('config').onsubmit = (event) => { event.preventDefault(); action(async () => {
   if (editor.isLoading()) throw new Error('请等待模型获取完成');
   const models = editor.getModels();
   const limits = Object.fromEntries(['dailyPerIp', 'dailyTotal', 'perMinute', 'concurrency', 'queryConcurrency'].map((key) => [key, Number($(key).value)]));
+  $('saveState').textContent = '正在保存…';
+  try {
   await api('admin/config', { method: 'PUT', body: JSON.stringify({ name: $('name').value, baseUrl: $('baseUrl').value,
     apiKey: editor.getApiKey(), enabled: $('enabled').checked, models, limits }) });
   await loadConfig(); message('设置已保存', true);
+  } catch (error) { $('saveState').textContent = '保存未完成，请重试'; throw error; }
 }); };
 $('rotate').onsubmit = (event) => { event.preventDefault(); action(async () => {
   await api('admin/access-code', { method: 'PUT', body: JSON.stringify({ code: $('code').value }) });

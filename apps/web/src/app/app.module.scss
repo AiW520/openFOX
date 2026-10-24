@@ -85,7 +85,8 @@
 }
 
 @media (max-width: 767px) {
-  .transitionNotice { top: calc(108px + env(safe-area-inset-top, 0px)); }
+  .transitionNotice { top: auto; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .transitionNotice button { width: 44px; height: 44px; }
 }
 
 .experienceRoot {

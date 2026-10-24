@@ -1,6 +1,22 @@
 {
   "versions": [
     {
+      "version": "1.1.30",
+      "date": "2026-10-24",
+      "changes": {
+        "features": [],
+        "fixes": [],
+        "improvements": [
+          "管理页、工作台首页与画布入口统一展示 OpenFox 名称和用户提供的狐狸 Logo，更新网站图标及安装应用标识。",
+          "更新管理控制台的浅色布局、用量概览和手机端表单，增加已添加模型搜索筛选与保存状态反馈。",
+          "减少无限画布重复保存和无关状态刷新，合并同帧滚轮缩放更新，并保留保存失败重试与生成前持久化保障。",
+          "完善手机端首页入口、双画布切换与返回导航，统一常用操作提示，并优化节点编辑、草稿保留及小屏面板布局。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "构建修复与稳定性改进"
+    },
+    {
       "version": "1.1.29",
       "date": "2026-10-17",
       "changes": {
@@ -956,26 +972,6 @@
       },
       "type": "patch",
       "highlights": "新增 omni-flash 视频模型支持"
-    },
-    {
-      "version": "0.9.10",
-      "date": "2026-05-21",
-      "changes": {
-        "features": [
-          "画布图片选中状态锁定优化",
-          "sync media library batch select functionality across AIInputBar and EnhancedChatInput"
-        ],
-        "fixes": [
-          "修复异步图片接口开关路由",
-          "移除图片接口默认 response_format"
-        ],
-        "improvements": [
-          "文档：补充模型分类优先级经验",
-          "调整运行时模型分类优先级并补充 category 回归测试"
-        ]
-      },
-      "type": "patch",
-      "highlights": "画布图片选中状态锁定优化"
     }
   ]
 }

@@ -143,7 +143,7 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                                 <span className="text-xs font-medium">{t("canvas.promptPanel.stop")}</span>
                             </>
                         ) : (
-                            <ArrowUp className="size-4" />
+                            <><ArrowUp className="size-4" />{compactScreen && <span>开始生成</span>}</>
                         )}
                     </span>
                 </Button>

@@ -45,8 +45,18 @@ type PersistedCanvasState = Pick<CanvasStore, "projects" | "deletedProjects">;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let queuedPersistState: PersistedCanvasState | null = null;
 let persistQueue: Promise<unknown> = Promise.resolve();
-function writeCanvasSnapshot(name: string, value: unknown) {
-    persistQueue = persistQueue.catch(() => undefined).then(() => localForageStorage.setItem(name, JSON.stringify(value)));
+let lastWrite: { name: string; state: PersistedCanvasState } | null = null;
+function writeCanvasSnapshot(name: string, value: StorageValue<PersistedCanvasState>) {
+    if (lastWrite?.name === name && lastWrite.state.projects === value.state.projects && lastWrite.state.deletedProjects === value.state.deletedProjects) return persistQueue;
+    const snapshot = { name, state: value.state };
+    lastWrite = snapshot;
+    persistQueue = persistQueue.catch(() => undefined)
+        .then(() => localForageStorage.setItem(name, JSON.stringify(value)))
+        .catch(error => {
+            // Failed snapshots must remain retryable, including before paid generation.
+            if (lastWrite === snapshot) lastWrite = null;
+            throw error;
+        });
     return persistQueue;
 }
 /** Await the current snapshot before issuing a paid generation request. */
@@ -75,7 +85,11 @@ const canvasStorage: PersistStorage<CanvasStore> = {
             void writeCanvasSnapshot(name, value).catch(() => undefined);
         }, 400);
     },
-    removeItem: (name) => localForageStorage.removeItem(name),
+    removeItem: (name) => {
+        lastWrite = null;
+        queuedPersistState = null;
+        return localForageStorage.removeItem(name);
+    },
 };
 
 export const useCanvasStore = create<CanvasStore>()(
@@ -138,9 +152,17 @@ export const useCanvasStore = create<CanvasStore>()(
                 }),
             replaceProjects: (projects, deletedProjects = []) => set({ projects, deletedProjects }),
             updateProject: (id, patch) =>
-                set((state) => ({
-                    projects: state.projects.map((project) => (project.id === id ? { ...project, ...patch, updatedAt: new Date().toISOString() } : project)),
-                })),
+                set((state) => {
+                    const project = state.projects.find(item => item.id === id);
+                    if (!project || Object.keys(patch).every(key => {
+                        const field = key as keyof typeof patch;
+                        if (field === 'viewport' && patch.viewport) {
+                            return project.viewport.x === patch.viewport.x && project.viewport.y === patch.viewport.y && project.viewport.k === patch.viewport.k;
+                        }
+                        return project[field] === patch[field];
+                    })) return state;
+                    return { projects: state.projects.map(item => item === project ? { ...item, ...patch, updatedAt: new Date().toISOString() } : item) };
+                }),
         }),
         {
             name: CANVAS_STORE_KEY,

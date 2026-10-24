@@ -1,0 +1,16 @@
+.workflow-mobile-view-actions {
+  display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid; border-radius: 12px;
+  > button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 6px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; }
+  > span { padding: 0 4px; font-size: 11px; }
+}
+.workflow-mobile-touch-help {
+  position: absolute; bottom: calc(100% + 8px); width: min(300px, calc(100vw - 32px)); padding: 12px;
+  border: 1px solid; border-radius: 12px; font-size: 12px; line-height: 1.8;
+}
+.workflow-mobile-selection {
+  position: absolute; left: 8px; right: 8px; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); z-index: 55;
+  display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 1px solid; border-radius: 12px;
+  > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  > button { min-height: 44px; padding: 6px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; }
+}
+.workflow-mobile-more > p { margin: 0; line-height: 1.8; font-size: 13px; }

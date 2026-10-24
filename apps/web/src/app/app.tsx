@@ -86,7 +86,7 @@ const entryNames = { home: '工作台', legacy: '自由画布', new: '无限画�
 
 function CanvasEntryLoading({ target }: { target: EntryTarget }) {
   return <div className={styles.entryLoading} data-testid="entry-loading" role="status" aria-live="polite">
-    <div className={styles.entryLoadingHeader} aria-hidden="true"><strong>OpenTu</strong><span>{entryNames[target]}</span></div>
+    <div className={styles.entryLoadingHeader} aria-hidden="true"><strong>OpenFox</strong><span>{entryNames[target]}</span></div>
     <div className={styles.entryLoadingBody}>
       <LoaderCircle className={styles.loadingIndicator} size={20} aria-hidden="true" />
       <span>正在打开{entryNames[target]}...</span>
@@ -314,7 +314,7 @@ export function App() {
       setExperienceVersion(version);
       setShowNewHome(!url.pathname.startsWith('/workflow') && url.searchParams.get('view') !== 'canvas');
       setShowHomeSettings(false);
-      window.history.replaceState(window.history.state, '', url);
+      if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
     });
   };
   const openWorkbenchHome = () => {

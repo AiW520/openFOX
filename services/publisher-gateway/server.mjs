@@ -456,13 +456,19 @@ export function createGateway(options = {}) {
       const publicFiles = {
         '/publisher': 'index.html', '/publisher/': 'index.html',
         '/publisher/admin.js': 'admin.js', '/publisher/style.css': 'style.css',
+        '/publisher/openfox-mark.png': 'openfox-mark.png',
         '/publisher/assets/provider-editor.js': 'assets/provider-editor.js',
         '/publisher/assets/provider-editor.css': 'assets/provider-editor.css',
       };
+      // Vite emits hashed ES module chunks referenced by the editor entry.
+      const editorChunk = url.pathname.match(/^\/publisher\/assets\/([a-zA-Z0-9_-]+\.mjs)$/);
+      if (editorChunk && existsSync(join(here, 'public', 'assets', editorChunk[1]))) {
+        publicFiles[url.pathname] = `assets/${editorChunk[1]}`;
+      }
       if (req.method === 'GET' && Object.hasOwn(publicFiles, url.pathname)) {
         const file = publicFiles[url.pathname];
         res.writeHead(200, {
-          'Content-Type': file.endsWith('.js') ? 'text/javascript; charset=utf-8' : file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8',
+          'Content-Type': file.endsWith('.png') ? 'image/png' : /\.m?js$/.test(file) ? 'text/javascript; charset=utf-8' : file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         });

@@ -634,7 +634,7 @@
     .workflow-canvas-toolbar { left: 8px !important; right: 8px !important; bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important; }
     .workflow-canvas-toolbar > div { width: 100%; height: 52px; justify-content: flex-start; border-radius: 16px; }
     .workflow-canvas-toolbar button { width: 42px !important; min-width: 42px !important; height: 42px !important; }
-    .workflow-canvas-zoom { left: 8px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
+    .workflow-canvas-zoom { left: 8px !important; bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important; }
     .workflow-canvas-zoom > div { height: 48px; }
     .workflow-canvas-zoom input[type="range"] { width: 72px; }
 
@@ -647,24 +647,26 @@
     }
 
     .workflow-canvas-page--compact .workflow-canvas-side-panel > aside { width: min(88vw, 340px) !important; }
-    .workflow-mobile-node-editor .ant-drawer-body { max-height: min(68dvh, calc(var(--opentu-visible-height, 100dvh) - 148px)); overflow-y: auto; }
+    .workflow-mobile-node-editor .ant-drawer-body { max-height: calc(var(--opentu-visible-height, 100dvh) - 140px); overflow-y: auto; overscroll-behavior: contain; }
     .workflow-mobile-node-editor .ant-drawer-title { font-size: 15px; }
     .workflow-mobile-canvas-topbar { position: absolute; inset: 0 0 auto; z-index: 50; display: flex; height: 48px; align-items: center; gap: 4px; padding: 2px 8px; border-bottom: 1px solid; }
+    .workflow-mobile-canvas-topbar > button:not(.workflow-mobile-canvas-title) { display: flex; gap: 4px; width: auto; min-width: 44px; padding-inline: 8px; font-size: 12px; }
     .workflow-mobile-canvas-topbar > button { display: flex; width: 44px; height: 44px; flex-shrink: 0; align-items: center; justify-content: center; border: 0; background: transparent; color: inherit; }
     .workflow-mobile-canvas-topbar > button.workflow-mobile-canvas-title { min-width: 0; width: auto; flex: 1; justify-content: space-between; overflow: hidden; padding: 0 10px; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
     .workflow-mobile-title-input { width: 100%; border: 1px solid #d1d5db; padding: 10px; font-size: 16px; }
     .workflow-mobile-drawer .ant-drawer-content { border-radius: 8px 8px 0 0; overflow: hidden; }
     .workflow-mobile-drawer .ant-drawer-header { padding: 12px 16px; }
     .workflow-mobile-drawer .ant-drawer-body { padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px)); }
+    .workflow-mobile-drawer .ant-drawer-content-wrapper { max-height: calc(var(--opentu-visible-height, 100dvh) - 72px); }
+    .workflow-mobile-drawer .ant-drawer-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .workflow-mobile-dock { position: absolute; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom, 0px)); z-index: 55; display: flex; align-items: center; justify-content: space-around; gap: 2px; min-height: 58px; padding: 6px; border: 1px solid; border-radius: 18px; box-shadow: 0 12px 32px rgba(15, 23, 42, .16); backdrop-filter: blur(14px); }
-    .workflow-mobile-dock button { display: grid; width: 44px; height: 44px; place-items: center; border: 0; border-radius: 13px; background: transparent; color: inherit; }
+    .workflow-mobile-dock button { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; min-width: 44px; flex: 1; min-height: 52px; border: 0; border-radius: 13px; background: transparent; color: inherit; font-size: 11px; }
     .workflow-mobile-dock button:disabled { opacity: .3; }
-    .workflow-mobile-dock button.is-primary { background: #111827; color: #fff; }
     .workflow-mobile-tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .workflow-mobile-tool-grid button { display: grid; min-height: 70px; place-items: center; gap: 7px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; color: #25272a; font-size: 12px; }
+    .workflow-mobile-tool-grid button { display: grid; min-height: 70px; place-items: center; gap: 7px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 12px; }
     .workflow-mobile-more { display: grid; gap: 12px; }
     .workflow-mobile-more label { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 12px; }
-    .workflow-mobile-more > button { display: flex; min-height: 44px; align-items: center; gap: 8px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; padding: 0 12px; }
+    .workflow-mobile-more > button { display: flex; min-height: 44px; align-items: center; gap: 8px; border: 0; border-radius: 10px; background: transparent; color: inherit; padding: 0 12px; }
     .workflow-mobile-resource-tabs { display: flex; gap: 18px; margin-bottom: 12px; overflow-x: auto; }
     .workflow-mobile-resources .ant-drawer-body { display: flex; min-height: 0; flex-direction: column; }
     .workflow-mobile-node-editor .workflow-node-prompt-panel > .flex { flex-wrap: wrap; }
@@ -672,7 +674,7 @@
     .workflow-mobile-node-editor .workflow-node-prompt-panel button, .workflow-mobile-node-editor .workflow-node-prompt-panel [role="combobox"] { min-height: 44px; }
     .workflow-mobile-node-editor .workflow-node-prompt-panel [aria-label="开始生成"] { margin-left: auto; }
     .workflow-mobile-node-editor .workflow-node-prompt-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
-    .workflow-mobile-node-editor .workflow-node-prompt-panel [contenteditable="true"] { min-height: 112px; font-size: 16px; }
+    .workflow-mobile-node-editor .workflow-node-prompt-panel [contenteditable="true"] { min-height: 72px; height: min(140px, 24dvh); font-size: 16px; }
     .workflow-mobile-text-content { display: block; width: 100%; min-height: 128px; margin-bottom: 12px; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; font: inherit; font-size: 16px; resize: vertical; }
     .workflow-batch-page .ant-card { border-radius: 8px; }
     .workflow-batch-page .ant-card-head { min-width: 0; padding: 12px 14px; }

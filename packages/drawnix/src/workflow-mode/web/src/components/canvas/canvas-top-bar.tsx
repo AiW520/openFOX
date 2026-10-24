@@ -73,7 +73,10 @@ export function CanvasTopBar({
     }, [isTitleEditing, onFinishTitleEditing]);
 
     if (compactScreen) return <div className="workflow-mobile-canvas-topbar" style={{ color: theme.node.text, background: theme.toolbar.panel, borderColor: theme.toolbar.border }}>
-        <button type="button" aria-label={sidePanelOpen ? t("canvas.collapsePanel") : t("canvas.expandPanel")} title={t("canvas.expandPanel")} onClick={toggleSidePanel}><PanelLeftOpen size={20} /></button>
+        <button type="button" aria-label={sidePanelOpen ? t("canvas.collapsePanel") : t("canvas.expandPanel")} title={t("canvas.expandPanel")} onClick={() => {
+            if (!sidePanelOpen) window.dispatchEvent(new CustomEvent('opentu:workflow:close-overlays'));
+            toggleSidePanel();
+        }}><PanelLeftOpen size={18} /><span>素材</span></button>
         <Dropdown trigger={["click"]} menu={{ items: [
             { key: "projects", icon: <Images size={18} />, label: t("canvas.projects"), onClick: onProjects },
             { key: "new", icon: <Plus size={18} />, label: t("canvas.create"), onClick: onCreateProject },
@@ -87,7 +90,7 @@ export function CanvasTopBar({
         {isTitleEditing && <Modal title={t("canvas.project.rename")} open centered onCancel={onCancelTitleEditing} onOk={onFinishTitleEditing}>
             <input className="workflow-mobile-title-input" value={titleDraft} onChange={event => onTitleDraftChange(event.target.value)} aria-label={t("canvas.project.rename")} autoFocus />
         </Modal>}
-        <button type="button" title={t("canvas.openAgent")} aria-label={t("canvas.openAgent")} onClick={onToggleAgent}><Bot size={20} /></button>
+        <button type="button" title={t("canvas.openAgent")} aria-label={t("canvas.openAgent")} onClick={onToggleAgent}><Bot size={18} /><span>助手</span></button>
     </div>;
     return (
         <>

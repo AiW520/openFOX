@@ -104,9 +104,22 @@ describe('new home model and count handoff', () => {
     fireEvent.change(input, { target: { value: '手机端草稿' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(openCanvas).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '打开画布' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开无限画布' }));
     expect(openCanvas).toHaveBeenCalledOnce();
     expect(requestAIInputPrefill).toHaveBeenCalledWith(expect.objectContaining({ prompt: '手机端草稿', target: 'workflow', params: { size: 'auto', resolution: '2k', quality: 'high' } }));
+  });
+  it('lets mobile visitors enter without a prompt or configured model', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    selection.available = false;
+    const openCanvas = vi.fn();
+    render(<NewExperienceHome canvasType="legacy" onOpenCanvas={openCanvas} onOpenSettings={vi.fn()} />);
+    expect(screen.getByText('画图、写字、整理灵感')).toBeTruthy();
+    expect(screen.getByText('AI 创作、连接素材')).toBeTruthy();
+    const entry = screen.getByRole('button', { name: '打开自由画布' });
+    expect((entry as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(entry);
+    expect(openCanvas).toHaveBeenCalledOnce();
+    expect(requestAIInputPrefill).not.toHaveBeenCalled();
   });
   it('renders the real count selector and passes 20 images with the provider to the canvas without generating', () => {
     const openCanvas = vi.fn();

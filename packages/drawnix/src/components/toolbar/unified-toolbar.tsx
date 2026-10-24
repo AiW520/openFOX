@@ -518,8 +518,10 @@ export const UnifiedToolbar: React.FC<UnifiedToolbarProps> = React.memo(
                 className="unified-toolbar__collapsed-btn unified-toolbar__collapsed-btn--toggle"
                 onClick={handleMobileToggle}
                 aria-label="展开工具栏"
+                aria-expanded={false}
               >
                 <ChevronUp size={18} />
+                <span className="unified-toolbar__mobile-label">工具</span>
               </button>
               {/* AI 图片生成 */}
               <button
@@ -528,6 +530,7 @@ export const UnifiedToolbar: React.FC<UnifiedToolbarProps> = React.memo(
                 aria-label="AI 图片生成"
               >
                 <AIImageIcon />
+                <span className="unified-toolbar__mobile-label">生图</span>
               </button>
               {/* AI 视频生成 */}
               <button
@@ -536,6 +539,7 @@ export const UnifiedToolbar: React.FC<UnifiedToolbarProps> = React.memo(
                 aria-label="AI 视频生成"
               >
                 <AIVideoIcon />
+                <span className="unified-toolbar__mobile-label">视频</span>
               </button>
             </div>
           )}
@@ -546,8 +550,10 @@ export const UnifiedToolbar: React.FC<UnifiedToolbarProps> = React.memo(
               className="unified-toolbar__mobile-toggle unified-toolbar__mobile-toggle--expanded"
               onClick={handleMobileToggle}
               aria-label="收起工具栏"
+              aria-expanded={true}
             >
               <ChevronDown size={18} />
+              <span className="unified-toolbar__mobile-label">收起</span>
             </button>
           )}
 

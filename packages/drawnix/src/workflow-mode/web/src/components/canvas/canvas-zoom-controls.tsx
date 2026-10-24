@@ -3,6 +3,8 @@ import { Compass, Focus, HelpCircle } from "lucide-react";
 import { useState } from "react";
 import { Button, Modal, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
+import { useCompactScreen } from "@/hooks/use-compact-screen";
+import './mobile-canvas-navigation.scss';
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useThemeStore } from "@/stores/use-theme-store";
@@ -17,11 +19,23 @@ type CanvasZoomControlsProps = {
 
 export function CanvasZoomControls({ scale, onScaleChange, onReset, isMiniMapOpen, onToggleMiniMap }: CanvasZoomControlsProps) {
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
+    const compact = useCompactScreen();
     const { t } = useTranslation();
     const colorTheme = useThemeStore((state) => state.theme);
     const theme = canvasThemes[colorTheme];
     const dockStyle = { background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item, boxShadow: colorTheme === "dark" ? "0 18px 45px rgba(0,0,0,.32)" : "0 16px 40px rgba(28,25,23,.12)" };
     const activeStyle = { background: theme.toolbar.activeBg, color: theme.toolbar.activeText };
+
+    if (compact) return <div className="workflow-canvas-zoom absolute z-50" style={{ color: theme.toolbar.item }}>
+        <div className="workflow-mobile-view-actions" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border }}>
+            <button type="button" onClick={onReset}><Focus size={17} /><span>回到内容</span></button>
+            <button type="button" onClick={() => setShortcutsOpen(!shortcutsOpen)} aria-expanded={shortcutsOpen}><HelpCircle size={17} /><span>{shortcutsOpen ? '收起提示' : '操作提示'}</span></button>
+            <span>{Math.round(scale * 100)}%</span>
+        </div>
+        {shortcutsOpen && <div className="workflow-mobile-touch-help" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border }}>
+            拖动空白处移动，双指在空白处缩放。轻点节点后选择“编辑”；底部“创建”添加内容。
+        </div>}
+    </div>;
 
     return (
         <div className="workflow-canvas-zoom absolute bottom-5 left-5 z-50" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>

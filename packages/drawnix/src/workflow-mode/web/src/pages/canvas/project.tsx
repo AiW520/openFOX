@@ -237,7 +237,7 @@ function InfiniteCanvasPage() {
     const updateProject = useCanvasStore((state) => state.updateProject);
     const renameProject = useCanvasStore((state) => state.renameProject);
     const deleteProjects = useCanvasStore((state) => state.deleteProjects);
-    const currentProject = useCanvasStore((state) => state.projects.find((project) => project.id === projectId));
+    const projectTitle = useCanvasStore((state) => state.projects.find((project) => project.id === projectId)?.title);
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const [nodes, setNodesState] = useState<CanvasNodeData[]>([]);
     const nodesRef = useRef(nodes);
@@ -261,6 +261,10 @@ function InfiniteCanvasPage() {
     const [mouseWorld, setMouseWorld] = useState<Position>({ x: 0, y: 0 });
     const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null);
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+    const handleViewportChange = useCallback((next: ViewportTransform) => {
+        setViewport(next);
+        setContextMenu(null);
+    }, []);
     const [nodeCreatePosition, setNodeCreatePosition] = useState<Position | null>(null);
     const [runningNodeId, setRunningNodeId] = useState<string | null>(null);
     const [isMiniMapOpen, setIsMiniMapOpen] = useState(false);
@@ -1063,7 +1067,7 @@ function InfiniteCanvasPage() {
     const referenceConnectedNodeIds = useMemo(() => new Set([referencePickerNodeId, ...(referencePickerNodeId ? connectedNodesByNodeId.get(referencePickerNodeId)?.flatMap((node) => node.type === CanvasNodeType.Group ? [node.id, ...getGroupResourceNodes(node.id, nodes).map((child) => child.id)] : [node.id]) || [] : [])].filter((id): id is string => Boolean(id))), [connectedNodesByNodeId, nodes, referencePickerNodeId]);
     const { applyAgentOps } = useAgentBridge({
         projectId,
-        title: currentProject?.title,
+        title: projectTitle,
         nodes,
         connections,
         selectedNodeIds,
@@ -1565,7 +1569,7 @@ function InfiniteCanvasPage() {
         }
         if (!dragRef.current.isDraggingNode) return;
 
-        const wasClick = !dragRef.current.hasMoved && dragRef.current.initialSelectedNodes.size === 1;
+        const wasClick = clientX != null && clientY != null && !dragRef.current.hasMoved && dragRef.current.initialSelectedNodes.size === 1;
         const clickedNodeId = dragRef.current.initialSelectedNodes.keys().next().value;
         const currentViewport = viewportRef.current;
         const dx = clientX == null ? 0 : (clientX - dragRef.current.startX) / currentViewport.k;
@@ -1605,7 +1609,7 @@ function InfiniteCanvasPage() {
                 // Clicking a display-only plugin node selects it without opening a lower panel.
                 setDialogNodeId((current) => (current === clickedNodeId ? current : null));
             } else if (clickedNode?.type !== CanvasNodeType.Group) {
-                setDialogNodeId(clickedNodeId);
+                setDialogNodeId(compactScreen ? null : clickedNodeId);
                 if (useConfigStore.getState().config.autoFocusOnSelect && !compactScreen) {
                     if (focusAnimRef.current) cancelAnimationFrame(focusAnimRef.current);
                     focusAnimRef.current = requestAnimationFrame(() => focusNodeRef.current(clickedNodeId));
@@ -2568,9 +2572,9 @@ function InfiniteCanvasPage() {
     );
 
     const startTitleEditing = useCallback(() => {
-        setTitleDraft(currentProject?.title || t("canvas.projectPage.untitledCanvas"));
+        setTitleDraft(projectTitle || t("canvas.projectPage.untitledCanvas"));
         setTitleEditing(true);
-    }, [currentProject?.title, t]);
+    }, [projectTitle, t]);
 
     const finishTitleEditing = useCallback(() => {
         const nextTitle = titleDraft.trim();
@@ -3382,6 +3386,8 @@ function InfiniteCanvasPage() {
     );
 
     const mobileEditorNode = compactScreen ? nodes.find(node => node.id === dialogNodeId && node.type !== CanvasNodeType.Group && !getNodeDefinition(node.type)?.hidePanel) : undefined;
+    const mobileSelectedNode = compactScreen && selectedNodeIds.size === 1 && !referencePickerNodeId
+        ? nodes.find(node => selectedNodeIds.has(node.id)) : undefined;
     useEffect(() => {
         if (!mobileEditorNode || !mobileEditorOpenRef.current || !config.autoFocusOnSelect) return undefined;
         const frame = requestAnimationFrame(() => focusNode(mobileEditorNode.id));
@@ -3404,7 +3410,7 @@ function InfiniteCanvasPage() {
             <CanvasSidePanel nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={focusNode} onPreviewNode={id => { setPreviewImageId(null); setPreviewNodeId(id); }} onInsertAsset={handleAssetInsert} />
             <section className="relative min-w-0 flex-1 overflow-hidden" style={{ containerType: "inline-size" }}>
                 <CanvasTopBar
-                    title={currentProject?.title || t("canvas.projectPage.untitledCanvas")}
+                    title={projectTitle || t("canvas.projectPage.untitledCanvas")}
                     titleDraft={titleDraft}
                     isTitleEditing={titleEditing}
                     onTitleDraftChange={setTitleDraft}
@@ -3431,10 +3437,7 @@ function InfiniteCanvasPage() {
                     viewport={viewport}
                     tool={canvasTool}
                     backgroundMode={backgroundMode}
-                    onViewportChange={(next) => {
-                        setViewport(next);
-                        setContextMenu(null);
-                    }}
+                    onViewportChange={handleViewportChange}
                     onCanvasMouseDown={(event) => {
                         if (!referencePickerNodeId) handleCanvasMouseDown(event);
                     }}
@@ -3530,7 +3533,7 @@ function InfiniteCanvasPage() {
                     ) : null}
                 </InfiniteCanvas>
 
-                {referencePickerNodeId ? <button type="button" className="absolute left-1/2 top-16 z-[90] max-w-[calc(100%-32px)] -translate-x-1/2 rounded-lg border px-3 py-2 text-center text-sm font-medium shadow-sm" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border }} onClick={exitNodeReferenceSelection}>{t("canvas.references.selectingHint")}</button> : null}
+                {referencePickerNodeId ? <button type="button" className="absolute left-1/2 top-16 z-[90] min-h-11 max-w-[calc(100%-32px)] -translate-x-1/2 rounded-lg border px-3 py-2 text-center text-sm font-medium shadow-sm" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border }} onClick={exitNodeReferenceSelection}>{compactScreen ? '选择参考素材 · 点这里返回编辑' : t("canvas.references.selectingHint")}</button> : null}
                 {pendingConnectionCreate ? <ConnectionCreateMenu pending={pendingConnectionCreate} position={{ x: viewport.x + pendingConnectionCreate.position.x * viewport.k, y: viewport.y + pendingConnectionCreate.position.y * viewport.k }} onCreate={type => createConnectedNode(type, pendingConnectionCreate)} onClose={cancelPendingConnectionCreate} /> : null}
                 {nodeCreatePosition ? <NodeCreateMenu position={{ x: viewport.x + nodeCreatePosition.x * viewport.k, y: viewport.y + nodeCreatePosition.y * viewport.k }} onCreate={type => { createNode(type, nodeCreatePosition); setNodeCreatePosition(null); }} onClose={() => setNodeCreatePosition(null)} /> : null}
 
@@ -3601,9 +3604,21 @@ function InfiniteCanvasPage() {
 
                 {isMiniMapOpen ? <Minimap nodes={nodes} viewport={viewport} viewportSize={size} onViewportChange={setViewport} /> : null}
 
-                <CanvasZoomControls scale={viewport.k} onScaleChange={setZoomScale} onReset={resetViewport} isMiniMapOpen={isMiniMapOpen} onToggleMiniMap={() => setIsMiniMapOpen((value) => !value)} />
+                {mobileSelectedNode && !mobileEditorNode && !isNodeDragging && <div className="workflow-mobile-selection" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border }}>
+                    <span>{mobileSelectedNode.title || '已选中节点'}</span>
+                    {mobileSelectedNode.type !== CanvasNodeType.Group && !getNodeDefinition(mobileSelectedNode.type)?.hidePanel && <button type="button" onClick={() => {
+                        window.dispatchEvent(new CustomEvent('opentu:workflow:close-overlays'));
+                        setDialogNodeId(mobileSelectedNode.id);
+                    }}>编辑</button>}
+                    <button type="button" onClick={() => focusNode(mobileSelectedNode.id)}>定位</button>
+                </div>}
+                {(!compactScreen || !mobileSelectedNode || mobileEditorNode) && <CanvasZoomControls scale={viewport.k} onScaleChange={setZoomScale} onReset={() => {
+                    const node = mobileSelectedNode || nodes[0];
+                    if (compactScreen && node) focusNode(node.id);
+                    else resetViewport();
+                }} isMiniMapOpen={isMiniMapOpen} onToggleMiniMap={() => setIsMiniMapOpen((value) => !value)} />}
 
-                <Drawer getContainer={workflowRoot} className="workflow-mobile-node-editor" rootClassName="workflow-mobile-drawer" title={mobileEditorNode?.title || '节点编辑'} extra={<button type="button" aria-label={t("canvas.toolbar.focus")} title={t("canvas.toolbar.focus")} className="grid size-11 place-items-center" onClick={() => { if (mobileEditorNode) focusNode(mobileEditorNode.id); }}><Focus size={18} /></button>} afterOpenChange={open => { mobileEditorOpenRef.current = open; if (open && mobileEditorNode && config.autoFocusOnSelect) focusNode(mobileEditorNode.id); }} placement="bottom" height="auto" open={Boolean(mobileEditorNode)} onClose={() => setDialogNodeId(null)} destroyOnHidden mask={false}>
+                <Drawer getContainer={workflowRoot} className="workflow-mobile-node-editor" rootClassName="workflow-mobile-drawer" title={mobileEditorNode?.title || mobileSelectedNode?.title || '节点编辑'} extra={<div className="flex items-center gap-2"><button type="button" aria-label={t("canvas.toolbar.focus")} title={t("canvas.toolbar.focus")} className="grid size-11 place-items-center" onClick={() => { if (mobileEditorNode) focusNode(mobileEditorNode.id); }}><Focus size={18} /></button><button type="button" className="min-h-11 px-2" onClick={() => setDialogNodeId(null)}>完成</button></div>} afterOpenChange={open => { mobileEditorOpenRef.current = open; if (open && mobileEditorNode && config.autoFocusOnSelect) focusNode(mobileEditorNode.id); }} placement="bottom" height="auto" open={Boolean(mobileEditorNode)} onClose={() => setDialogNodeId(null)} destroyOnHidden mask={false}>
                     {mobileEditorNode && <div data-canvas-no-zoom data-canvas-mobile-editor key={mobileEditorNode.id}>
                         {mobileEditorNode.type === CanvasNodeType.Config && renderNodeContentPanel(mobileEditorNode)}
                         {mobileEditorNode.type === CanvasNodeType.Text && mobileEditorNode.metadata?.content && <textarea className="workflow-mobile-text-content" aria-label="节点文本" value={mobileEditorNode.metadata.content} onChange={event => handleNodeContentChange(mobileEditorNode.id, event.target.value)} />}
