@@ -103,11 +103,14 @@ export async function readNativeProviderCredentials(): Promise<{
   return mapNativeProviderCredentials(profiles, preferredProfileId);
 }
 
+type NativeModelSelection = { channelId: string; model: string; capability: Capability };
+
 export function mapNativeModels(
   profiles: ProviderProfile[],
   catalogs: ProviderCatalog[],
   routes: ResolvedInvocationRoute[],
-  models: ModelConfig[]
+  models: ModelConfig[],
+  selection?: NativeModelSelection
 ): ModelDefaults {
   const channels: WorkflowChannel[] = [];
   const sources = profiles
@@ -119,6 +122,7 @@ export function mapNativeModels(
   if (routes.some((route) => !route.profileId))
     sources.push({ id: null, name: '默认配置' });
   for (const source of sources) {
+    if (selection && selection.channelId !== `opentu-native-${source.id ?? 'legacy'}`) continue;
     const profile = profiles.find((item) => item.id === source.id);
     const route = routes.find((item) => item.profileId === source.id);
     let baseUrl = '';
@@ -152,6 +156,7 @@ export function mapNativeModels(
       .forEach((route) => selected.add(route.modelId));
     const entries: WorkflowChannel['models'] = [];
     for (const id of selected) {
+      if (selection && selection.model !== id) continue;
       const declared = new Set<Capability>([
         ...(catalog?.manualBindings
           ?.filter((binding) => binding.modelId === id)
@@ -167,12 +172,14 @@ export function mapNativeModels(
       ]);
       const builtInCapability = models.find((model) => model.id === id)?.type;
       if (!declared.size && builtInCapability) declared.add(builtInCapability);
-      for (const capability of declared)
+      for (const capability of declared) {
+        if (selection && selection.capability !== capability) continue;
         entries.push({
           name: id,
           capability,
           ...describeNativeModel(id, capability),
         });
+      }
     }
     if (entries.length)
       channels.push({
@@ -220,7 +227,7 @@ export function mapNativeModels(
   return { channels, defaults, warnings: [] };
 }
 
-export async function readNativeModels(): Promise<ModelDefaults> {
+export async function readNativeModels(selection?: NativeModelSelection): Promise<ModelDefaults> {
   const settings = await import('../../utils/settings-manager');
   await settings.settingsManager.waitForInitialization();
   const { getModelsByType, getAllBuiltInModelConfigs } = await import(
@@ -239,7 +246,8 @@ export async function readNativeModels(): Promise<ModelDefaults> {
     settings.providerProfilesSettings.get() || [],
     settings.providerCatalogsSettings.get() || [],
     capabilities.map((type) => settings.resolveInvocationRoute(type)),
-    models
+    models,
+    selection
   );
   const { resolveAdapterForInvocation, getAdapterContextFromSettings } =
     await import('../../services/model-adapters');

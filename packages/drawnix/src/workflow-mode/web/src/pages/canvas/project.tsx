@@ -1058,9 +1058,14 @@ function InfiniteCanvasPage() {
     }, [connections, resourceNodes, nodeRegistryVersion, t]);
     const mentionReferencesByNodeId = useMemo(() => {
         const map = new Map<string, ReturnType<typeof buildNodeMentionReferences>>();
-        resourceNodes.forEach((node) => map.set(node.id, buildNodeMentionReferences(node, resourceNodes, connections)));
+        resourceNodes.forEach((node) => {
+            // Built-in media bodies do not consume mention lists; only their open editor does.
+            if (node.id === dialogNodeId || node.type === CanvasNodeType.Text || !isBuiltinType(node.type)) {
+                map.set(node.id, buildNodeMentionReferences(node, resourceNodes, connections));
+            }
+        });
         return map;
-    }, [connections, resourceNodes, nodeRegistryVersion, t]);
+    }, [connections, resourceNodes, nodeRegistryVersion, t, dialogNodeId]);
     const connectedNodesByNodeId = useMemo(() => {
         const map = new Map<string, CanvasNodeData[]>();
         connections.forEach((connection) => {

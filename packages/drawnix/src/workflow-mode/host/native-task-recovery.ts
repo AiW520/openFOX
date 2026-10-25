@@ -17,7 +17,7 @@ const contextIdentity = (context: AdapterContext) => JSON.stringify([context.bas
 const routeOptions = (request: GenerationRequest) => request.capability === 'image' && request.images.length ? { preferredRequestSchema: GPT_IMAGE_EDIT_REQUEST_SCHEMAS } : {};
 
 async function routeIdentity(request: GenerationRequest) {
-  const channel = (await readNativeModels()).channels.find(c => c.id === request.channelId);
+  const channel = (await readNativeModels({ channelId: request.channelId, model: request.model, capability: request.capability })).channels.find(c => c.id === request.channelId);
   if (!channel) throw new Error('等待原渠道配置');
   const modelRef = { profileId: channel.opentuProfileId ?? null, modelId: request.model };
   const context = getAdapterContextFromSettings(request.capability, modelRef, routeOptions(request));

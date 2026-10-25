@@ -18,7 +18,7 @@ export async function generateNative(
   const onSubmitted = persistence
     ? (remoteId: string) => notifyTaskSubmitted(remoteId, persistence.onSubmitted)
     : undefined;
-  const catalog = await readNativeModels();
+  const catalog = await readNativeModels({ channelId: request.channelId, model: request.model, capability: request.capability });
   signal.throwIfAborted();
   const channel = catalog.channels.find(
     (item) => item.id === request.channelId
