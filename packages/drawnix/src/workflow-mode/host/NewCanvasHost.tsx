@@ -43,6 +43,7 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
     const compactScreen = useCompactScreen();
     const theme = canvasThemes[useThemeStore(state => state.theme)];
     const hydrated = useCanvasStore(state => state.hydrated);
+    const storageError = useCanvasStore(state => state.storageError);
     const [ready, setReady] = useState(false);
     const [tasksOpen, setTasksOpen] = useState(false);
     const { href } = useSyncExternalStore(subscribeWorkflowNavigation, getWorkflowNavigationSnapshot);
@@ -89,7 +90,7 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
             }}>返回画布</button>}
             </WorkbenchActions>
         </header>
-        {!hydrated && <div className="new-canvas-host__status" role="status">正在恢复画布数据...</div>}
+        {!hydrated && <div className="new-canvas-host__status" role={storageError ? 'alert' : 'status'}>{storageError || '正在恢复画布数据...'}</div>}
         {hydrated && !ready && <div className="new-canvas-host__status" role="status">正在准备画布...</div>}
         {ready && <CanvasErrorBoundary><Suspense fallback={<div className="new-canvas-host__status" role="status">正在加载画布...</div>}>
             <WorkflowApp onOpenProviderSettings={onProviderSettings} />

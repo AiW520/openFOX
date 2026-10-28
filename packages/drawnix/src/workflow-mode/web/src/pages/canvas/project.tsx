@@ -1,3 +1,4 @@
+import { prepareCanvasTaskAttempts } from "@/lib/canvas/canvas-task-attempts";
 import { reuseResourceNodes } from "@/lib/canvas/canvas-resource-snapshot";
 import { registerWorkflowTaskTarget } from "@/services/workflow-task-target";
 import { EnhancementPanel } from '../../../../../components/image-enhancement/EnhancementPanel';
@@ -233,6 +234,8 @@ function InfiniteCanvasPage() {
     const addAsset = useAssetStore((state) => state.addAsset);
     const cleanupAssetImages = useAssetStore((state) => state.cleanupImages);
     const hydrated = useCanvasStore((state) => state.hydrated);
+    const storageError = useCanvasStore((state) => state.storageError);
+    useEffect(() => { if (storageError) message.error(storageError); }, [storageError, message]);
     const createProject = useCanvasStore((state) => state.createProject);
     const openProject = useCanvasStore((state) => state.openProject);
     const updateProject = useCanvasStore((state) => state.updateProject);
@@ -353,17 +356,25 @@ function InfiniteCanvasPage() {
         if (request?.controller === controller) generationRequestsRef.current.delete(targetNodeId);
     }, []);
 
-    const prepareCanvasAttempt = useCallback(async (nodeId: string, slotId: string, kind: "image" | "text" | "audio" | "video") => {
+    const prepareCanvasAttempts = useCallback(async (nodeId: string, slotIds: string[], kind: "image" | "text" | "audio" | "video") => {
         const scopeId = getDocumentBatchScope();
         if (!scopeId) throw new Error("账号配置尚未就绪，未发送生成请求");
-        if (!nodesRef.current.some(node => node.id === nodeId)) throw new Error("生成目标已删除");
-        const id = nanoid();
-        setNodes(previous => previous.map(node => node.id === nodeId ? { ...node, metadata: { ...node.metadata, workflowTasks: { ...node.metadata?.workflowTasks, [slotId]: { id, scopeId, kind } } } } : node));
-        useCanvasStore.getState().updateProject(projectId, { nodes: nodesRef.current, connections: connectionsRef.current });
-        await flushCanvasStorage();
-        registerWorkflowTaskTarget(id, { targetId: nodeId, projectId, nodeId, slotId });
-        return id;
+        const node = nodesRef.current.find(node => node.id === nodeId);
+        if (!node) throw new Error("生成目标已删除");
+        const attempts = await prepareCanvasTaskAttempts(node, slotIds, scopeId, kind, async updated => {
+            setNodes(previous => previous.map(item => item.id === nodeId ? updated : item));
+            useCanvasStore.getState().updateProject(projectId, { nodes: nodesRef.current, connections: connectionsRef.current });
+            await flushCanvasStorage();
+        });
+        for (const [slotId, attempt] of Object.entries(attempts)) {
+            registerWorkflowTaskTarget(attempt.id, { targetId: nodeId, projectId, nodeId, slotId });
+        }
+        return attempts;
     }, [projectId, setNodes]);
+
+    const prepareCanvasAttempt = useCallback(async (nodeId: string, slotId: string, kind: "image" | "text" | "audio" | "video") => {
+        return (await prepareCanvasAttempts(nodeId, [slotId], kind))[slotId].id;
+    }, [prepareCanvasAttempts]);
 
     const completeAudioNodeTask = useCallback(async (nodeId: string, originNodeId: string, config: Parameters<typeof buildGenerationConfig>[0], prompt: string, signal: AbortSignal) => {
         const result = await storeGeneratedAudioResult(await requestAudioGeneration(config, prompt, { signal, taskId: await prepareCanvasAttempt(nodeId, nodeId, "audio") }), config.audioFormat, { signal });
@@ -2753,10 +2764,13 @@ function InfiniteCanvasPage() {
                     let hasSuccess = false;
                     let hasFailure = false;
                     let firstError = "";
+                    const attempts = await prepareCanvasAttempts(rootId, imageIds, "image");
+                    if (controller.signal.aborted) return;
                     await Promise.all(
                         imageIds.map(async (imageId) => {
                             try {
-                                const taskId = await prepareCanvasAttempt(rootId, imageId, "image");
+                                const taskId = attempts[imageId].id;
+                                if (controller.signal.aborted || nodesRef.current.find(node => node.id === rootId)?.metadata?.workflowTasks?.[imageId]?.id !== taskId) throw new DOMException("生成已取消", "AbortError");
                                 const results = referenceImages.length
                                     ? await requestEdit(singleImageConfig(generationConfig), effectivePrompt, referenceImages, { signal: controller.signal, taskId })
                                     : await requestGeneration(singleImageConfig(generationConfig), effectivePrompt, { signal: controller.signal, taskId });
@@ -3026,10 +3040,11 @@ function InfiniteCanvasPage() {
             } finally {
                 if (!runController.signal.aborted) setPreparingNodeId(current => current === nodeId ? null : current);
                 finishGenerationRequest(nodeId, runController);
+                for (const id of pendingChildIds) finishGenerationRequest(id, runController);
                 if (!runController.signal.aborted) setRunningNodeId((current) => current === nodeId ? null : current);
             }
         },
-        [prepareCanvasAttempt, completeAudioNodeTask, completeVideoNodeTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, message, openConfigDialog, startGenerationRequest, t],
+        [prepareCanvasAttempt, prepareCanvasAttempts, completeAudioNodeTask, completeVideoNodeTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, message, openConfigDialog, startGenerationRequest, t],
     );
     useEffect(() => {
         generateNodeRef.current = handleGenerateNode;

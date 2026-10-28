@@ -4,6 +4,7 @@ import { NewCanvasHost } from '../../host/NewCanvasHost';
 
 const fixture = vi.hoisted(() => ({
     hydrated: false,
+    storageError: null as string | null,
     openProject: vi.fn(),
     createProject: vi.fn(() => 'new-project'),
     flush: vi.fn(async () => {}),
@@ -17,6 +18,7 @@ vi.mock('../src/components/layout/workflow-tasks', () => ({ WorkflowTasks: () =>
 
 beforeEach(() => {
     fixture.hydrated = false;
+    fixture.storageError = null;
     fixture.openProject.mockReset();
     fixture.createProject.mockClear();
     fixture.flush.mockClear();
@@ -27,6 +29,12 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const mount = () => render(<NewCanvasHost boardId="board-a" onHome={vi.fn()} onLegacy={vi.fn()} onProviderSettings={vi.fn()} />);
 
 describe('canvas startup recovery', () => {
+    it('shows a failed hydration instead of an indefinite loading message', () => {
+        fixture.storageError = '画布记录缺失，已停止写入';
+        mount();
+        expect(screen.getByRole('alert').textContent).toContain('画布记录缺失');
+        expect(fixture.createProject).not.toHaveBeenCalled();
+    });
     it('shows hydration status before opening any projects', () => {
         mount();
         expect(screen.getByRole('status').textContent).toContain('正在恢复画布数据');

@@ -26,7 +26,7 @@
 
 选择分组会成对填入 URL/API Key 并带入协议，保留渠道名称、模型和脚本；密钥默认遮罩，保存后写入现有工作流本地配置，取消不保存。它是本地副本：宿主更新 Key 后需要重新选择分组导入；配置导出仍包含本地渠道 Key。原生托管渠道继续按 profile ID 从宿主调用，模型同步数据仍不复制密钥。特殊鉴权、额外请求头和自定义协议继续使用原生托管渠道。读取失败仅显示通用提示，不输出凭据或原始异常。
 
-工作流继续使用 `infinite-canvas` 数据库及原有 `app_state`、`media_files` 等 store、持久化键与导入导出格式。`app_state` 改用独立 localforage 实例，避免改变 OpenTu 全局实例的配置。同一源已有数据直接读取，不清理、不迁移。其他域名或端口的旧数据受浏览器同源规则约束，不能自动读取。
+工作流继续使用 `infinite-canvas` 数据库及原有 `app_state`、`media_files` 等 store、持久化键与导入导出格式。`app_state` 改用独立 localforage 实例，避免改变 OpenTu 全局实例的配置。同一源画布旧快照会原子迁移为按项目记录和版本化索引，并保留旧快照作为备份；迁移后新增编辑不能由旧版编译包读取，回滚须先导出。详见 `docs/qa-canvas-project-storage.md`。其他域名或端口的旧数据受浏览器同源规则约束，不能自动读取。
 
 工作流 Tailwind/重置样式限定在 `.workflow-app-root`，弹层挂载在该根节点。工作流保留既有主题、语言偏好键，主题类、color-scheme 和 lang 限定到根节点；主文档标题继续由 OpenTu 管理。版本检查读取 OpenTu `/version.json` 和 `/changelog.json`，网络失败回退到构建时打包的 OpenTu 发布记录。
 

@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InfiniteCanvas } from '../src/components/canvas/infinite-canvas';
 
 const storage = vi.hoisted(() => ({ getItem: vi.fn(async () => null), setItem: vi.fn(async (_key: string, _value: string) => {}), removeItem: vi.fn() }));
-vi.mock('../src/lib/localforage-storage', () => ({ localForageStorage: storage }));
+vi.mock('../src/lib/canvas/canvas-project-storage', () => ({ createCanvasProjectStorage: () => ({
+    load: async () => ({ projects: [], deletedProjects: [] }),
+    save: (state: unknown) => storage.setItem('canvas', JSON.stringify({ state })),
+    clear: () => storage.removeItem(),
+}) }));
 vi.mock('../src/i18n', () => ({ default: { t: (key: string) => key } }));
 
 beforeEach(() => { vi.useFakeTimers(); storage.setItem.mockReset().mockResolvedValue(undefined); });

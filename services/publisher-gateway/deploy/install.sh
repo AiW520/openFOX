@@ -18,8 +18,12 @@ install -d -m 700 -o opentu-publisher -g opentu-publisher /var/lib/opentu-publis
 chown root:opentu-publisher /etc/opentu-publisher.env
 chmod 640 /etc/opentu-publisher.env
 chmod -R a+rX "$release_dir"
-install -d -m 755 /var/www/opentu-acme
+install -d -m 755 /var/www/opentu-acme /etc/nginx/snippets
+install -m 644 "$release_dir/services/publisher-gateway/deploy/model-discovery.conf" /etc/nginx/snippets/openfox-model-discovery.conf
 if test -f /etc/nginx/conf.d/openfox-site.conf; then
+    if ! grep -qF 'include /etc/nginx/snippets/openfox-model-discovery.conf;' /etc/nginx/conf.d/openfox-site.conf; then
+        sed -i '/    location \/api\/publisher\/ {/i\    include /etc/nginx/snippets/openfox-model-discovery.conf;\n' /etc/nginx/conf.d/openfox-site.conf
+    fi
     # Domain cutover owns its independent certificate and vhost. Preserve them on updates.
     openssl x509 -in /etc/letsencrypt/live/openfox-site/fullchain.pem -noout -checkend 0 -checkhost openfox.vip
     openssl x509 -in /etc/letsencrypt/live/openfox-site/fullchain.pem -noout -checkhost www.openfox.vip

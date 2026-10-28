@@ -3,7 +3,7 @@ import { persist, type PersistStorage, type StorageValue } from "zustand/middlew
 
 import { nanoid } from "nanoid";
 import i18n from "@/i18n";
-import { localForageStorage } from "@/lib/localforage-storage";
+import { createCanvasProjectStorage } from "@/lib/canvas/canvas-project-storage";
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import type { CanvasAssistantSession, CanvasConnection, CanvasNodeData, ViewportTransform } from "@/types/canvas";
 
@@ -28,6 +28,7 @@ export type CanvasDeletedProject = {
 
 type CanvasStore = {
     hydrated: boolean;
+    storageError: string | null;
     projects: CanvasProject[];
     deletedProjects: CanvasDeletedProject[];
     createProject: (title?: string) => string;
@@ -42,6 +43,7 @@ type CanvasStore = {
 const initialViewport: ViewportTransform = { x: 0, y: 0, k: 1 };
 const CANVAS_STORE_KEY = "infinite-canvas:canvas_store";
 type PersistedCanvasState = Pick<CanvasStore, "projects" | "deletedProjects">;
+const repository = createCanvasProjectStorage();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let queuedPersistState: PersistedCanvasState | null = null;
 let persistQueue: Promise<unknown> = Promise.resolve();
@@ -51,10 +53,12 @@ function writeCanvasSnapshot(name: string, value: StorageValue<PersistedCanvasSt
     const snapshot = { name, state: value.state };
     lastWrite = snapshot;
     persistQueue = persistQueue.catch(() => undefined)
-        .then(() => localForageStorage.setItem(name, JSON.stringify(value)))
+        .then(() => repository.save(value.state))
+        .then(() => { if (useCanvasStore.getState().storageError) useCanvasStore.setState({ storageError: null }); })
         .catch(error => {
             // Failed snapshots must remain retryable, including before paid generation.
             if (lastWrite === snapshot) lastWrite = null;
+            useCanvasStore.setState({ storageError: error instanceof Error ? error.message : "画布保存失败，请保留当前页面并导出备份" });
             throw error;
         });
     return persistQueue;
@@ -68,12 +72,10 @@ export async function flushCanvasStorage() {
 }
 
 const canvasStorage: PersistStorage<CanvasStore> = {
-    getItem: async (name) => {
-        const value = await localForageStorage.getItem(name);
-        if (!value) return null;
-        const parsed = JSON.parse(value) as StorageValue<CanvasStore>;
-        queuedPersistState = parsed.state as PersistedCanvasState;
-        return parsed;
+    getItem: async () => {
+        const state = await repository.load();
+        queuedPersistState = state;
+        return { state: state as CanvasStore, version: 0 };
     },
     setItem: (name, value) => {
         const nextState = value.state as PersistedCanvasState;
@@ -88,7 +90,7 @@ const canvasStorage: PersistStorage<CanvasStore> = {
     removeItem: (name) => {
         lastWrite = null;
         queuedPersistState = null;
-        return localForageStorage.removeItem(name);
+        return repository.clear();
     },
 };
 
@@ -96,6 +98,7 @@ export const useCanvasStore = create<CanvasStore>()(
     persist(
         (set, get) => ({
             hydrated: false,
+            storageError: null,
             projects: [],
             deletedProjects: [],
             createProject: (title = i18n.t("canvas.project.untitled")) => {
@@ -172,8 +175,8 @@ export const useCanvasStore = create<CanvasStore>()(
                     projects: state.projects,
                     deletedProjects: state.deletedProjects,
                 }) as StorageValue<CanvasStore>["state"],
-            onRehydrateStorage: () => () => {
-                useCanvasStore.setState({ hydrated: true });
+            onRehydrateStorage: () => (_state, error) => {
+                useCanvasStore.setState({ hydrated: !error, storageError: error ? (error instanceof Error ? error.message : "画布读取失败，请保留浏览器数据") : null });
             },
         },
     ),
