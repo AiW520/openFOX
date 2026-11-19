@@ -20,3 +20,10 @@ The integration SHALL preserve existing completed media and avoid duplicate bill
 #### Scenario: Replacement generation fails
 - **WHEN** a replacement request fails or is cancelled
 - **THEN** the original media SHALL remain available and recovery SHALL NOT automatically resubmit a billable generation.
+
+### Requirement: Direct Canvas Entry
+The application SHALL hide the workbench landing page and retain both canvas choices.
+
+#### Scenario: Root or former home URL
+- **WHEN** a user opens the root URL or a former home URL
+- **THEN** the selected canvas SHALL open directly with a visible control for switching canvases.

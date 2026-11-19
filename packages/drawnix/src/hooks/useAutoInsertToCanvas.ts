@@ -13,6 +13,16 @@
 
 import { useEffect, useRef } from 'react';
 import {
+  getPreparedImageRecipe,
+  prepareImageGenerationRecipe,
+  copyPreparedImageRecipe,
+} from '../services/image-generation-recipe';
+import {
+  usesGPTImage26ResultColumns,
+  getGPTImage26ResultColumnOrder,
+  GPT_IMAGE_26_COLUMN_INSERTION_OPTIONS,
+} from '../utils/gpt-image-26-result-layout';
+import {
   getViewportOrigination,
   PlaitHistoryBoard,
   PlaitBoard as PlaitBoardApi,
@@ -91,7 +101,10 @@ import {
   isLyricsTask,
 } from '../utils/lyrics-task-utils';
 import { resolveImageTaskInsertionDimensions } from '../utils/task-utils';
-import { getImageGenerationTaskInsertGroupKey } from '../utils/image-generation-anchor-task';
+import {
+  getImageGenerationTaskInsertGroupKey,
+  isIndependentBatchImageGenerationAnchor,
+} from '../utils/image-generation-anchor-task';
 import { findImageGenerationAnchorForTaskOnBoard } from '../utils/image-generation-anchor-lookup';
 import {
   canInsertCanvasAssociationsOnBoard,
@@ -303,11 +316,10 @@ function resolveTaskForCanvasInsertion(
   }
 
   const { replaceElementId, targetElementId, ...params } = task.params;
+  const insertionTask = { ...task, params };
+  copyPreparedImageRecipe(task, insertionTask);
   return {
-    task: {
-      ...task,
-      params,
-    },
+    task: insertionTask,
     replacementSuppressed: Boolean(replaceElementId || targetElementId),
   };
 }
@@ -336,6 +348,8 @@ function buildTaskGenerationMetadata(
     enhancementEligibleAt: Date.now(),
     ...(prompt ? { prompt } : {}),
     generationTaskId: task.id,
+    ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
+    ...(getPreparedImageRecipe(task) ? { imageGenerationRecipe: getPreparedImageRecipe(task) } : {}),
     ...(generationAnchorId ? { generationAnchorId } : {}),
   };
 }
@@ -398,7 +412,9 @@ function linkCanvasAssociationsToResult(
   task: Task,
   resultElementId: string
 ): void {
-  if (!isCanonicalCanvasAssociationTask(task)) return;
+  const batchIndex = task.params?.batchIndex;
+  if (typeof batchIndex === 'number' && (!Number.isInteger(batchIndex) || batchIndex < 1)) return;
+  if (task.type !== TaskType.IMAGE && !isCanonicalCanvasAssociationTask(task)) return;
   if (!canInsertTaskCanvasAssociationsOnCurrentBoard(task, board)) return;
 
   const associations = getTaskCanvasAssociations(task);
@@ -421,6 +437,7 @@ function linkCanvasAssociationsToResult(
     if (sourceElementIds.length === 0) return;
 
     const temporaryTargetElementId =
+      getTaskAnchorId(task) ||
       findImageGenerationAnchorForTask(board, task)?.id ||
       findWorkZoneForTask(board, task.id)?.id;
 
@@ -432,6 +449,8 @@ function linkCanvasAssociationsToResult(
       taskId: task.id,
       ...(temporaryTargetElementId
         ? { previousResultElementId: temporaryTargetElementId }
+        : task.type === TaskType.IMAGE
+        ? { previousResultElementId: resultElementId }
         : {}),
     });
   } catch (error) {
@@ -452,6 +471,7 @@ function buildImageGenerationElementPatch(
     enhancementEligibleAt: Date.now(),
     ...(prompt ? { prompt } : {}),
     generationTaskId: task.id,
+    ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
     ...(generationAnchorId ? { generationAnchorId } : {}),
   };
 }
@@ -465,6 +485,7 @@ function buildTaskGenerationElementPatch(
     typeof metadata.prompt === 'string' ? metadata.prompt.trim() : '';
   return {
     enhancementEligibleAt: Date.now(),
+    ...(metadata.imageGenerationRecipe ? { imageGenerationRecipe: metadata.imageGenerationRecipe } : {}),
     ...(prompt
       ? {
           aiPrompt: prompt,
@@ -473,6 +494,7 @@ function buildTaskGenerationElementPatch(
         }
       : {}),
     generationTaskId: task.id,
+    ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
     ...(typeof metadata.generationAnchorId === 'string'
       ? { generationAnchorId: metadata.generationAnchorId }
       : {}),
@@ -1237,7 +1259,8 @@ function resolvePendingInsertContext(
   const imageAnchor = findImageGenerationAnchorForTask(board, task);
   let insertionPoint = resolveImageAnchorInsertionPoint({
     anchor: imageAnchor,
-    workzoneExpectedInsertPosition: workzone?.expectedInsertPosition,
+    workzoneExpectedInsertPosition: workzone?.generationOrigin
+      ? workzone.points[0] : workzone?.expectedInsertPosition,
   });
   let targetFrameId: string | undefined;
   let targetFrameDimensions: { width: number; height: number } | undefined;
@@ -1425,7 +1448,7 @@ export function useAutoInsertToCanvas(
     /**
      * 执行批量插入
      */
-    async function flushPendingInserts() {
+    async function flushPendingInserts(onlyGroupKey?: string) {
       // console.log('[AutoInsert] flushPendingInserts called');
       const pendingMap = pendingInsertsRef.current;
       if (pendingMap.size === 0) {
@@ -1447,10 +1470,16 @@ export function useAutoInsertToCanvas(
 
       // console.log(`[AutoInsert] flushPendingInserts: ${pendingMap.size} prompt groups to insert`);
 
-      // 复制并清空待插入列表
-      const toInsert = new Map(pendingMap);
-      pendingMap.clear();
-      pendingStartedAtRef.current = null;
+      // Independent slots already reserve their placement. Drain only that
+      // slot so its image I/O cannot hold up other completed slots or reset
+      // the debounce deadline of ordinary grouped results.
+      const toInsert =
+        onlyGroupKey === undefined
+          ? new Map(pendingMap)
+          : new Map([[onlyGroupKey, pendingMap.get(onlyGroupKey) || []]]);
+      if (onlyGroupKey === undefined) pendingMap.clear();
+      else pendingMap.delete(onlyGroupKey);
+      if (pendingMap.size === 0) pendingStartedAtRef.current = null;
 
       promptGroupLoop: for (const [promptKey, bufferedInserts] of toInsert) {
         if (!isActive) {
@@ -1463,6 +1492,14 @@ export function useAutoInsertToCanvas(
         const inserts: PendingInsert[] = [];
         const deferredInserts: PendingInsert[] = [];
         for (const pendingInsert of bufferedInserts) {
+          // Manual insertion can finish while this older completion snapshot
+          // is waiting in the group buffer. Recheck the store before inserting.
+          const latestTask = getTaskQueueService().getTask(pendingInsert.task.id);
+          if (latestTask?.insertedToCanvas) {
+            releaseTaskInsertion(latestTask.id);
+            rememberInsertedTask(latestTask.id);
+            continue;
+          }
           if (
             canInsertTaskCanvasAssociationsOnCurrentBoard(
               pendingInsert.task,
@@ -1543,6 +1580,19 @@ export function useAutoInsertToCanvas(
         }
 
         try {
+          for (const { task } of inserts) {
+            if (task.type !== TaskType.IMAGE) continue;
+            try {
+              await getTaskQueueService().waitForTaskPersistence?.(task.id);
+              const completeTask = await taskStorageReader.getTask(task.id);
+              if (!completeTask) throw new Error('完整任务记录尚不可用');
+              await prepareImageGenerationRecipe(task, completeTask, board.children);
+            } catch (error) {
+              // A reference-cache failure must not discard an already generated result.
+              console.warn('[AutoInsert] Unable to retain generation inputs:', error);
+            }
+          }
+          if (abortIfCanvasChanged()) continue promptGroupLoop;
           if (inserts.length === 1) {
             // 单个任务，直接插入
             const { task: queuedTask } = inserts[0];
@@ -1688,6 +1738,7 @@ export function useAutoInsertToCanvas(
                 ? {
                     ...audioMetadata,
                     generationTaskId: task.id,
+    ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
                   }
                 : generationMetadata;
             const targetImageDimensions =
@@ -1790,6 +1841,24 @@ export function useAutoInsertToCanvas(
                     imageAnchor?.anchorType === 'ghost' ? 'morph' : 'hold',
                 });
               }
+            } else if (type === 'image' && usesGPTImage26ResultColumns(task)) {
+              const insertionResult = await executeCanvasInsertion({
+                board,
+                boardGuard: () => isCanvasInsertionBoardTokenCurrent(insertionBoardToken),
+                startPoint: resolvedInsertionPoint,
+                ...GPT_IMAGE_26_COLUMN_INSERTION_OPTIONS,
+                items: allUrls.map(content => ({
+                  type: 'image', content, groupId: task.id,
+                  columnOrder: getGPTImage26ResultColumnOrder(task, content),
+                  waitForImageLoad: true,
+                  metadata: buildTaskGenerationMetadata(task, imageAnchor),
+                })),
+              });
+              if (abortIfCanvasChanged()) continue promptGroupLoop;
+              const geometry = getInsertionResultGeometry(insertionResult, resolvedInsertionPoint, targetImageDimensions, ['image']);
+              insertedPoint = geometry.position;
+              insertedElementId = geometry.elementId;
+              insertedSize = geometry.size;
             } else if (
               shouldInsertPromptWithResult(type, mergedConfig) &&
               type !== 'text'
@@ -1806,6 +1875,7 @@ export function useAutoInsertToCanvas(
                       ? {
                           ...audioMetadata,
                           generationTaskId: task.id,
+    ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
                           title:
                             task.result?.clips?.[index]?.title ||
                             (allUrls.length > 1
@@ -1881,7 +1951,8 @@ export function useAutoInsertToCanvas(
                 board,
                 () => isCanvasInsertionBoardTokenCurrent(insertionBoardToken),
                 task.params.prompt,
-                buildTaskGenerationMetadata(task, imageAnchor)
+                buildTaskGenerationMetadata(task, imageAnchor),
+                'generated-result'
               );
               if (abortIfCanvasChanged()) {
                 continue promptGroupLoop;
@@ -1943,6 +2014,7 @@ export function useAutoInsertToCanvas(
                   metadata: {
                     ...audioMetadata,
                     generationTaskId: task.id,
+    ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
                     title:
                       task.result?.clips?.[index]?.title ||
                       (allUrls.length > 1
@@ -2001,7 +2073,8 @@ export function useAutoInsertToCanvas(
                 dimensions,
                 metadata,
                 board,
-                () => isCanvasInsertionBoardTokenCurrent(insertionBoardToken)
+                () => isCanvasInsertionBoardTokenCurrent(insertionBoardToken),
+                ...(type === 'image' ? ['generated-result' as const] : [])
               );
               if (abortIfCanvasChanged()) {
                 continue promptGroupLoop;
@@ -2115,6 +2188,7 @@ export function useAutoInsertToCanvas(
                       metadata: {
                         ...taskBaseMetadata,
                         generationTaskId: task.id,
+    ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
                         title:
                           task.result?.clips?.[index]?.title ||
                           (taskUrls.length > 1
@@ -2316,6 +2390,24 @@ export function useAutoInsertToCanvas(
                   currentHistoryItem.imageUrl
                 );
               }
+            } else if (type === 'image' && inserts.some(({ task }) => usesGPTImage26ResultColumns(task))) {
+              const insertionResult = await executeCanvasInsertion({
+                board,
+                boardGuard: () => isCanvasInsertionBoardTokenCurrent(insertionBoardToken),
+                startPoint: resolvedInsertionPoint,
+                ...GPT_IMAGE_26_COLUMN_INSERTION_OPTIONS,
+                items: imageGroupItems.map(item => ({
+                  type: 'image', content: item.url, groupId: item.task.id,
+                  columnOrder: getGPTImage26ResultColumnOrder(item.task, item.url),
+                  waitForImageLoad: true, metadata: item.metadata,
+                })),
+              });
+              if (abortIfCanvasChanged()) continue promptGroupLoop;
+              insertedResultItems = getInsertionResultItems(insertionResult, 'image');
+              const geometry = getInsertionResultGeometry(insertionResult, resolvedInsertionPoint, groupImageDimensions, ['image']);
+              insertedPoint = geometry.position;
+              insertedElementId = geometry.elementId;
+              insertedSize = geometry.size;
             } else if (
               shouldInsertPromptWithResult(type, mergedConfig) &&
               type !== 'text'
@@ -2391,7 +2483,9 @@ export function useAutoInsertToCanvas(
                   imageGroupItems.map((item) => item.dimensions),
                   board,
                   () => isCanvasInsertionBoardTokenCurrent(insertionBoardToken),
-                  firstInsertTask.params.prompt
+                  firstInsertTask.params.prompt,
+                  undefined,
+                  'generated-result'
                 );
                 if (abortIfCanvasChanged()) {
                   continue promptGroupLoop;
@@ -2428,6 +2522,7 @@ export function useAutoInsertToCanvas(
                     metadata: {
                       prompt: task.params.prompt,
                       generationTaskId: task.id,
+    ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
                     },
                   })),
                   startPoint: resolvedInsertionPoint,
@@ -2951,6 +3046,7 @@ export function useAutoInsertToCanvas(
                   metadata: {
                     prompt: insertionTask.params.prompt,
                     generationTaskId: insertionTask.id,
+    ...(insertionTask.params.generationNodeId ? { generationNodeId: insertionTask.params.generationNodeId } : {}),
                   },
                 },
               ],
@@ -3021,7 +3117,20 @@ export function useAutoInsertToCanvas(
       pendingInsertsRef.current.set(promptKey, pendingList);
 
       // 调度 flush
-      if (mergedConfig.groupSimilarTasks) {
+      if (
+        task.type === TaskType.IMAGE &&
+        linkedImageAnchor &&
+        isIndependentBatchImageGenerationAnchor(linkedImageAnchor) &&
+        !getTaskReplaceElementId(task) &&
+        !task.params.targetFrameId
+      ) {
+        void flushPendingInserts(promptKey).catch((error) => {
+          console.error(
+            '[AutoInsert] Failed to insert independent image:',
+            error
+          );
+        });
+      } else if (mergedConfig.groupSimilarTasks) {
         // console.log(`[AutoInsert] Scheduling flush in ${mergedConfig.groupTimeWindow}ms`);
         scheduleFlush();
       } else {
@@ -3136,6 +3245,10 @@ export function useAutoInsertToCanvas(
 
           const workzone = findWorkZoneForTask(board, event.taskId);
           if (workzone) {
+            if (event.type === 'postProcessingFailed' && workzone.generationOrigin) {
+              WorkZoneTransforms.updateWorkflow(board, workzone.id, { status: 'failed' });
+              return;
+            }
             // 重新检查该 WorkZone 的所有步骤
             const allStepsFinished = workzone.workflow.steps?.every(
               (step) =>
@@ -3161,7 +3274,7 @@ export function useAutoInsertToCanvas(
 
               if (allPostProcessingFinished) {
                 setTimeout(() => {
-                  WorkZoneTransforms.removeWorkZone(board, workzone.id);
+                  WorkZoneTransforms.removeWorkZone(board, workzone.id, { automatic: true });
                 }, 1500);
               }
             }

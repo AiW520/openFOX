@@ -42,11 +42,13 @@ import {
   type TtsSettings,
 } from './settings-types';
 import {
+  DEFAULT_MODEL_VISIBILITY_SETTINGS,
   getDefaultAudioModel,
   getDefaultImageModel,
   getModelConfig,
   getDefaultTextModel,
   getDefaultVideoModel,
+  type ModelVisibilitySettings,
   type ModelConfig,
   type ModelType,
 } from '../constants/model-config';
@@ -105,9 +107,9 @@ const DEFAULT_SETTINGS: AppSettings = {
     apiKey: '',
     baseUrl: 'https://api.openfox.vip/v1',
     chatModel: getDefaultTextModel(),
-    audioModelName: 'suno_music',
+    audioModelName: getDefaultAudioModel(),
     imageModelName: getDefaultImageModel(),
-    videoModelName: 'seedance-1.5-pro',
+    videoModelName: getDefaultVideoModel(),
     textModelName: getDefaultTextModel(),
   },
   tts: {
@@ -117,6 +119,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     volume: 1,
     voicesByLanguage: {},
   },
+  modelVisibility: DEFAULT_MODEL_VISIBILITY_SETTINGS,
   providerProfiles: [],
   providerCatalogs: [],
   providerPricingCache: [],
@@ -408,6 +411,17 @@ class SettingsManager {
       legacyDefaultImageApiCompatibilityV1:
         migrations.legacyDefaultImageApiCompatibilityV1 === true,
       legacyDefaultImageModelV1: migrations.legacyDefaultImageModelV1 === true,
+      compatibilityDefaultModelsV2: migrations.compatibilityDefaultModelsV2 === true,
+    };
+  }
+
+  private normalizeModelVisibility(value: unknown): ModelVisibilitySettings {
+    const draft =
+      value && typeof value === 'object'
+        ? (value as Partial<ModelVisibilitySettings>)
+        : {};
+    return {
+      hideConfiguredModels: draft.hideConfiguredModels !== false,
     };
   }
 
@@ -482,6 +496,22 @@ class SettingsManager {
     return {
       ...gemini,
       imageModelName: getDefaultImageModel(),
+    };
+  }
+
+  private migrateCompatibilityDefaultModels(gemini: GeminiSettings): GeminiSettings {
+    if (!this.isTuziProviderBaseUrl(gemini.baseUrl || '')) return gemini;
+
+    return {
+      ...gemini,
+      imageModelName: ['gpt-image-2', 'gpt-image-2-vip'].includes(gemini.imageModelName || '')
+        ? getDefaultImageModel() : gemini.imageModelName,
+      videoModelName: gemini.videoModelName === 'seedance-1.5-pro'
+        ? getDefaultVideoModel() : gemini.videoModelName,
+      textModelName: gemini.textModelName === 'gpt-5.5'
+        ? getDefaultTextModel() : gemini.textModelName,
+      chatModel: gemini.chatModel === 'gpt-5.5'
+        ? getDefaultTextModel() : gemini.chatModel,
     };
   }
 
@@ -768,6 +798,10 @@ class SettingsManager {
 
       result.set(draft.profileId.trim(), {
         profileId: draft.profileId.trim(),
+        lastAutoRefreshVersion:
+          typeof draft.lastAutoRefreshVersion === 'string'
+            ? draft.lastAutoRefreshVersion.trim() || undefined
+            : undefined,
         discoveredAt:
           typeof draft.discoveredAt === 'number' ? draft.discoveredAt : null,
         discoveredModels: Array.isArray(draft.discoveredModels)
@@ -783,6 +817,10 @@ class SettingsManager {
         manualBindings: this.normalizeProviderCatalogManualBindings(
           draft.manualBindings
         ),
+        discoverySource:
+          draft.discoverySource === 'marketplace' || draft.discoverySource === 'models-endpoint'
+            ? draft.discoverySource
+            : undefined,
         sourceBaseUrl:
           typeof draft.sourceBaseUrl === 'string'
             ? draft.sourceBaseUrl
@@ -886,6 +924,9 @@ class SettingsManager {
           mergedSettings.tts?.voicesByLanguage
         ),
       },
+      modelVisibility: this.normalizeModelVisibility(
+        mergedSettings.modelVisibility
+      ),
       providerProfiles: this.normalizeProviderProfiles(
         mergedSettings.providerProfiles
       ),

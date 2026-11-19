@@ -29,6 +29,14 @@ export function readBoundTargetGenerationPrompt(
       return value.trim();
     }
   }
+  if (targetType === 'image') {
+    const operation = record?.localImageOperation as
+      | { sourcePrompt?: unknown }
+      | undefined;
+    if (typeof operation?.sourcePrompt === 'string') {
+      return operation.sourcePrompt.trim();
+    }
+  }
   return '';
 }
 
@@ -124,6 +132,19 @@ export function supportsBoundTargetFollowControls(
   );
 }
 
+export function shouldUseBoundTargetAsReference(
+  generationType: string,
+  targetType: BoundGenerationTargetType,
+  suppressed: boolean,
+  referenceOnly: boolean
+): boolean {
+  // Canvas selection adds context; the generation mode remains the user's choice.
+  return (
+    supportsBoundTargetFollowControls(targetType) &&
+    (suppressed || referenceOnly || generationType !== targetType)
+  );
+}
+
 export function createBoundImageTargetStateKey(
   target: {
     elementId: string;
@@ -158,7 +179,12 @@ export function pinBoundTargetReferenceContent<
     : target.text
     ? (item: T) => item.type === target.type && item.text === target.text
     : (item: T) => item === target;
-  return [target, ...content.filter((item) => !matchesTarget(item))];
+  // A submitted reference may already carry an exported mask/dimension snapshot.
+  const submittedTarget = content.find(matchesTarget);
+  return [
+    submittedTarget ? { ...target, ...submittedTarget } : target,
+    ...content.filter((item) => !matchesTarget(item)),
+  ];
 }
 
 export function isBoundTargetReferenceOnly(element: unknown): boolean {
@@ -306,6 +332,7 @@ export interface BoundTargetTaskbarDraft<
   TKnowledgeContext = unknown
 > {
   prompt: string;
+  inputIntent?: 'restore';
   uploadedContent: TUploadedContent[];
   knowledgeContextRefs: TKnowledgeContext[];
 }
@@ -338,6 +365,7 @@ export function areBoundTargetTaskbarDraftsEqual<TUploaded, TKnowledge>(
 ): boolean {
   return (
     left.prompt === right.prompt &&
+    left.inputIntent === right.inputIntent &&
     areShallowArraysEqual(left.uploadedContent, right.uploadedContent) &&
     areShallowArraysEqual(left.knowledgeContextRefs, right.knowledgeContextRefs)
   );
@@ -460,11 +488,15 @@ export function shouldUseBoundTargetForSubmission(
 
 export function buildBoundTargetGenerationParams(
   target: BoundTargetGenerationMetadata | null,
-  count = 1
+  count = 1,
+  maskEdit?: { url: string; maskImage: string } | null
 ): Record<string, unknown> | null {
   if (!target || count > 1) return null;
   return {
-    generationMode: 'image_to_image',
+    generationMode: maskEdit ? 'image_edit' : 'image_to_image',
+    ...(maskEdit
+      ? { referenceImages: [maskEdit.url], maskImage: maskEdit.maskImage }
+      : {}),
     replaceElementId: target.elementId,
     targetElementId: target.elementId,
     anchorId: target.generationAnchorId,

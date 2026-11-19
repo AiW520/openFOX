@@ -1,3 +1,4 @@
+import { PendingPersistence } from './pending-persistence';
 import { API_AUTH_ERROR_EVENT, type ApiAuthErrorDetail, classifyApiAccountError } from '../../../../packages/drawnix/src/utils/api-auth-error-event';
 import {
   useState,
@@ -25,6 +26,7 @@ import {
 } from '@drawnix/drawnix/runtime';
 import type {
   PlaitBoard,
+  PlaitOperation,
   PlaitElement,
   PlaitTheme,
   Viewport,
@@ -297,20 +299,6 @@ export function App() {
       if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
     });
   };
-  const openWorkbenchHome = () => {
-    void navigate('home', () => {
-      if (experienceVersion === 'new' && !showNewHome) {
-        experienceNavigation(new URL(window.location.href), 'legacy', 'new');
-      }
-      setShowNewHome(true);
-      setShowHomeSettings(false);
-      const url = new URL(window.location.href);
-      url.pathname = '/';
-      url.searchParams.delete('experience');
-      url.searchParams.set('view', 'home');
-      window.history.pushState(window.history.state, '', url);
-    });
-  };
   const preloadIntent = (event: SyntheticEvent) => {
     if (!(event.target instanceof Element)) return;
     const target = event.target.closest<HTMLElement>('[data-canvas-entry]')?.dataset.canvasEntry;
@@ -364,7 +352,9 @@ export function App() {
   // 标记本标签页是否有用户主动修改（只有用户修改过才在 visibilitychange 时保存）
   const localDirtyRef = useRef<boolean>(false);
   // 标记当前标签页是否还有未落盘的本地变更（含元素与 viewport）
-  const hasPendingPersistenceRef = useRef<boolean>(false);
+  const [pendingPersistence] = useState(() => new PendingPersistence());
+  const tabSyncRequestRef = useRef(0);
+  const appliedSyncDataRef = useRef<BoardChangeData | null>(null);
 
   // 使用 useDocumentTitle hook 管理页面标题
   useDocumentTitle(currentBoardId);
@@ -399,7 +389,7 @@ export function App() {
         !snapshot ||
         !boardId ||
         snapshot.boardId !== boardId ||
-        !hasPendingPersistenceRef.current
+        !pendingPersistence.hasPending
       ) {
         return;
       }
@@ -482,7 +472,6 @@ export function App() {
             nextData,
             currentBoard.updatedAt
           );
-          hasPendingPersistenceRef.current = false;
           setValue(nextData);
         }
         setIsLoading(false);
@@ -607,7 +596,7 @@ export function App() {
           setCurrentBoardId(currentBoard.id);
           // 持久化到 sessionStorage，确保标签页隔离
           workspaceService.persistCurrentBoardId(currentBoard.id);
-          hasPendingPersistenceRef.current = false;
+          pendingPersistence.reset();
         }
 
         if (currentBoard) {
@@ -634,11 +623,11 @@ export function App() {
               updatedAt: closeSnapshot.updatedAt,
             };
             const restoredBoardId = currentBoard.id;
+            const restoreRevision = pendingPersistence.begin();
             void workspaceService
               .saveBoard(restoredBoardId, initialData)
               .then(() => {
-                hasPendingPersistenceRef.current = false;
-                clearBoardCloseSnapshot(restoredBoardId);
+                if (pendingPersistence.complete(restoreRevision)) clearBoardCloseSnapshot(restoredBoardId);
               })
               .catch((error: Error) => {
                 console.warn(
@@ -664,7 +653,6 @@ export function App() {
             initialData,
             currentBoard.updatedAt
           );
-          hasPendingPersistenceRef.current = false;
 
           // 先设置原始元素，让页面先渲染
           setValue(initialData);
@@ -717,7 +705,7 @@ export function App() {
 
         // 切换画布时重置脏标志，新画布的初始数据不需要保存
         localDirtyRef.current = false;
-        hasPendingPersistenceRef.current = false;
+        pendingPersistence.reset();
 
         // 在设置 state 之前，预先恢复失效的视频 URL
         const elements = await recoverVideoUrlsInElements(board.elements || []);
@@ -792,12 +780,21 @@ export function App() {
   }, [currentBoardId, handleBoardSwitch]);
 
   // Handle tab sync (when other tab modified data)
-  const handleTabSyncNeeded = useCallback(async () => {
-    // 设置同步标志，防止同步期间的 onChange 触发保存（保存旧数据覆盖新数据）
-    isSyncingRef.current = true;
+  const handleTabSyncNeeded = useCallback(async (): Promise<boolean> => {
+    if (pendingPersistence.hasPending || isSyncingRef.current) return false;
+    const workspaceService = WorkspaceService.getInstance();
+    const syncBoardId = workspaceService.getState().currentBoardId;
+    if (!syncBoardId) return false;
+    const requestId = ++tabSyncRequestRef.current;
+    const revision = pendingPersistence.currentRevision;
+    const canApply = () =>
+      tabSyncRequestRef.current === requestId &&
+      pendingPersistence.currentRevision === revision &&
+      !pendingPersistence.hasPending &&
+      workspaceService.getState().currentBoardId === syncBoardId;
+    let applied = false;
 
     try {
-      const workspaceService = WorkspaceService.getInstance();
       let currentBoard = workspaceService.getCurrentBoard();
 
       // 如果画板未加载（getCurrentBoard 返回 null），先通过 switchBoard 加载
@@ -805,7 +802,7 @@ export function App() {
         const currentBoardId = workspaceService.getState().currentBoardId;
         if (!currentBoardId) {
           console.warn('[App] handleTabSyncNeeded: no current board ID');
-          return;
+          return false;
         }
 
         // 验证画板是否存在
@@ -814,7 +811,7 @@ export function App() {
             '[App] handleTabSyncNeeded: board not found',
             currentBoardId
           );
-          return;
+          return true;
         }
 
         try {
@@ -825,49 +822,80 @@ export function App() {
             '[App] handleTabSyncNeeded: failed to load board',
             error
           );
-          return;
+          return false;
         }
       }
 
       // 使用 reloadBoard 强制从 IndexedDB 重新加载数据（而不是使用缓存）
-      const updatedBoard = await workspaceService.reloadBoard(currentBoard.id);
+      const updatedBoard = await workspaceService.reloadBoard(
+        currentBoard.id,
+        canApply
+      );
 
       if (updatedBoard) {
         // 恢复视频 URL
         const elements = await recoverVideoUrlsInElements(
           updatedBoard.elements || []
         );
+        if (!canApply()) return false;
         const nextData = {
           children: elements,
           viewport: updatedBoard.viewport,
           theme: updatedBoard.theme,
         };
+        isSyncingRef.current = true;
+        appliedSyncDataRef.current = nextData;
+        applied = true;
         updateLatestBoardData(
           updatedBoard.id,
           nextData,
           updatedBoard.updatedAt
         );
-        hasPendingPersistenceRef.current = false;
+        pendingPersistence.reset();
 
         // 更新 React 状态，触发重新渲染
         setValue(nextData);
+        return true;
       }
+      return false;
     } catch (error) {
       console.error('[App] Failed to sync board data:', error);
       // 如果同步失败，降级到刷新页面
-      void safeReload();
+      if (canApply()) {
+        void safeReload();
+        return true;
+      }
+      return false;
     } finally {
       // 延迟清除同步标志，等待 React 重渲染完成后 onChange 触发的保存被跳过
       // React 18 的批量更新可能在下一帧才执行，所以使用 setTimeout 确保足够延迟
-      setTimeout(() => {
-        isSyncingRef.current = false;
-      }, 100);
+      if (applied) {
+        setTimeout(() => {
+          if (tabSyncRequestRef.current !== requestId) return;
+          isSyncingRef.current = false;
+          appliedSyncDataRef.current = null;
+        }, 100);
+      }
     }
-  }, [updateLatestBoardData]);
+  }, [pendingPersistence, updateLatestBoardData]);
 
   // Handle board changes (auto-save)
   const handleBoardChange = useCallback(
-    (data: BoardChangeData) => {
+    (data: BoardChangeData & { operations?: PlaitOperation[] }) => {
+      // Selection is transient; viewport has its own debounced persistence path.
+      // Keep empty/legacy batches and mixed content/theme edits on the save path.
+      if (
+        data.children === latestBoardDataRef.current?.children &&
+        data.theme === latestBoardDataRef.current?.theme &&
+        data.operations?.length &&
+        data.operations.every(
+          (operation) =>
+            operation.type === 'set_selection' ||
+            operation.type === 'set_viewport'
+        )
+      ) {
+        return;
+      }
       setValue(data);
       // 同步更新最新 viewport
       latestViewportRef.current = data.viewport;
@@ -878,14 +906,17 @@ export function App() {
         return;
       }
 
-      // 同步期间不保存，防止用旧数据覆盖其他标签页保存的新数据
-      if (isSyncingRef.current) {
+      // 仅跳过同步快照自身的回写，期间新插入的节点仍正常保存。
+      if (
+        isSyncingRef.current &&
+        data.children === appliedSyncDataRef.current?.children
+      ) {
         return;
       }
 
       // 标记本标签页有用户主动修改
       localDirtyRef.current = true;
-      hasPendingPersistenceRef.current = true;
+      const persistenceRevision = pendingPersistence.begin();
 
       // Save to current board
       const workspaceService = WorkspaceService.getInstance();
@@ -899,13 +930,18 @@ export function App() {
         return;
       }
 
+      if (viewportSaveTimerRef.current) {
+        clearTimeout(viewportSaveTimerRef.current);
+        viewportSaveTimerRef.current = null;
+      }
       updateLatestBoardData(currentBoard.id, data);
 
       workspaceService
         .saveCurrentBoard(data)
         .then(() => {
-          hasPendingPersistenceRef.current = false;
-          clearBoardCloseSnapshot(currentBoard.id);
+          if (pendingPersistence.complete(persistenceRevision)) {
+            clearBoardCloseSnapshot(currentBoard.id);
+          }
           // 通知其他标签页数据已更新
           markTabSyncVersion(currentBoard.id);
         })
@@ -913,7 +949,7 @@ export function App() {
           console.error('[App] Failed to save board:', err);
         });
     },
-    [updateLatestBoardData]
+    [pendingPersistence, updateLatestBoardData]
   );
 
   // Handle viewport changes (pan/zoom) - 单独保存 viewport
@@ -930,26 +966,37 @@ export function App() {
         };
       }
 
-      // 同步期间不保存 viewport，防止用旧数据覆盖
-      if (isSyncingRef.current) {
+      // 同步快照的视口不回写，用户随后移动视口仍正常保存。
+      if (
+        isSyncingRef.current &&
+        viewport === appliedSyncDataRef.current?.viewport
+      ) {
         return;
       }
 
-      hasPendingPersistenceRef.current = true;
+      if (!isDataReadyRef.current) return;
+      const workspaceService = WorkspaceService.getInstance();
+      const boardId = workspaceService.getCurrentBoard()?.id;
+      if (!boardId) return;
+      localDirtyRef.current = true;
+      const persistenceRevision = pendingPersistence.begin();
 
       // 防抖保存
       if (viewportSaveTimerRef.current) {
         clearTimeout(viewportSaveTimerRef.current);
       }
       viewportSaveTimerRef.current = setTimeout(() => {
+        viewportSaveTimerRef.current = null;
         // 再次检查同步状态
-        if (isSyncingRef.current) {
+        if (
+          isSyncingRef.current &&
+          viewport === appliedSyncDataRef.current?.viewport
+        ) {
           return;
         }
 
-        const workspaceService = WorkspaceService.getInstance();
         const currentBoard = workspaceService.getCurrentBoard();
-        if (currentBoard) {
+        if (currentBoard?.id === boardId) {
           // 只保存 viewport，不影响其他数据
           workspaceService
             .saveCurrentBoard({
@@ -958,8 +1005,10 @@ export function App() {
               theme: currentBoard.theme,
             })
             .then(() => {
-              hasPendingPersistenceRef.current = false;
-              clearBoardCloseSnapshot(currentBoard.id);
+              if (pendingPersistence.complete(persistenceRevision)) {
+                clearBoardCloseSnapshot(currentBoard.id);
+              }
+              markTabSyncVersion(currentBoard.id);
             })
             .catch((err: Error) => {
               console.error('[App] Failed to save viewport:', err);
@@ -967,7 +1016,7 @@ export function App() {
         }
       }, VIEWPORT_SAVE_DEBOUNCE);
     },
-    [updateLatestBoardData]
+    [pendingPersistence]
   );
 
   // 页面关闭/隐藏前保存当前画布快照，并尽量 flush 到 IndexedDB
@@ -982,7 +1031,7 @@ export function App() {
       }
 
       // 同步期间不保存，防止旧数据覆盖
-      if (isSyncingRef.current) {
+      if (isSyncingRef.current && !pendingPersistence.hasPending) {
         return;
       }
 
@@ -1121,7 +1170,6 @@ export function App() {
       {showHomeSettings && <Suspense fallback={<div className={styles.transitionNotice} role="status">正在加载配置...</div>}><NewExperienceSettingsOverlay initialView="providers" onClose={() => setShowHomeSettings(false)} /></Suspense>}
       {isNewExperience && !isNewHome ? <Suspense fallback={<CanvasEntryLoading target="new" />}>
         <NewCanvasHost boardId={currentBoardId} onLegacy={() => switchExperience('legacy')}
-          onHome={openWorkbenchHome}
           onProviderSettings={() => setShowHomeSettings(true)} />
       </Suspense> : !isNewExperience && !isNewHome && <div
         style={{
@@ -1132,7 +1180,6 @@ export function App() {
         <Suspense fallback={<CanvasEntryLoading target="legacy" />}>
           <Drawnix
             canvasLayout="workbench"
-            onBackToNewHome={openWorkbenchHome}
             onSwitchToLegacy={() => switchExperience('new')}
             onOpenWorkflowMode={() => switchExperience('new')}
             value={value.children}

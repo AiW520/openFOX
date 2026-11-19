@@ -1,3 +1,15 @@
+import { encodeTuziVideoBytes } from '../tuzi-video-media';
+import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
+import { buildTuziVideoRequest } from '../tuzi-video-request';
+import {
+  createGenerationApiError,
+  readGenerationApiError,
+} from '../../utils/generation-error-details';
+import {
+  readVideoSubmissionRequestId,
+  readVideoTaskRequestId,
+  withVideoRequestId,
+} from '../../utils/video-request-id';
 /**
  * 视频生成 API
  *
@@ -181,7 +193,8 @@ function buildVideoSubmissionHttpError(
 export async function submitVideoGeneration(
   params: VideoGenerationParams,
   config: VideoApiConfig,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onRequestId?: (apiRequestId: string | undefined) => void
 ): Promise<string> {
   const fetchFn = config.fetchImpl || fetch;
   const baseUrl = normalizeApiBase(config.baseUrl);
@@ -196,6 +209,13 @@ export async function submitVideoGeneration(
     params.params as Record<string, string> | undefined
   );
   const isMiniMaxH3 = isMiniMaxH3Model(model);
+  const tuziBody = await buildTuziVideoRequest({
+    ...params, model, duration: secondsParam,
+  }, async (url) => {
+    const response = await fetchFn(url, { signal });
+    if (!response.ok) throw new Error('参考图片读取失败');
+    return encodeTuziVideoBytes(new Uint8Array(await response.arrayBuffer()), response.headers.get('Content-Type')?.split(';')[0] || 'application/octet-stream');
+  });
 
   // 构建 FormData
   const formData = new FormData();
@@ -207,11 +227,16 @@ export async function submitVideoGeneration(
   }
 
   appendVideoOutputParams(formData, model, params.size, params.params);
-  appendVeoAdvancedMetadata(formData, model, params.params, config.binding?.metadata?.video);
+  appendVeoAdvancedMetadata(
+    formData,
+    model,
+    params.params,
+    config.binding?.metadata?.video
+  );
 
   // 处理参考图片（体积控制在 1MB 内，与图片生成一致）
   if (
-    !isMiniMaxH3 &&
+    !isMiniMaxH3 && !tuziBody &&
     params.referenceImages &&
     params.referenceImages.length > 0
   ) {
@@ -250,40 +275,57 @@ export async function submitVideoGeneration(
       )
     : null;
   const submitPath =
-    miniMaxSubmission?.path || config.binding?.submitPath || '/v1/videos';
+    miniMaxSubmission?.path || (getTuziVideoModelConfig(model) ? '/videos' : config.binding?.submitPath || '/v1/videos');
 
   const response = await providerTransport.send(providerContext, {
     path: submitPath,
-    baseUrlStrategy: isMiniMaxH3
-      ? 'trim-v1'
-      : config.binding?.baseUrlStrategy,
+    baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : getTuziVideoModelConfig(model) ? 'ensure-v1' : config.binding?.baseUrlStrategy,
     method: 'POST',
-    headers: isMiniMaxH3 ? { 'Content-Type': 'application/json' } : undefined,
-    body: isMiniMaxH3
-      ? JSON.stringify(miniMaxSubmission!.body)
-      : formData,
+    headers: isMiniMaxH3 || tuziBody ? { 'Content-Type': 'application/json' } : undefined,
+    body: tuziBody ? JSON.stringify(tuziBody) : isMiniMaxH3 ? JSON.stringify(miniMaxSubmission!.body) : formData,
     signal,
     fetcher: fetchFn,
   });
 
   if (!response.ok) {
     const errorText = await readResponseTextPreview(response);
-    throw buildVideoSubmissionHttpError(response.status, errorText);
+    throw withVideoRequestId(
+      Object.assign(buildVideoSubmissionHttpError(response.status, errorText), {
+        diagnostics: createGenerationApiError(errorText, response, '视频提交失败', {
+          modelId: model,
+        }).diagnostics,
+        httpStatus: response.status,
+      }),
+      readVideoSubmissionRequestId(response, errorText)
+    );
   }
 
   const rawData = await response.json();
   const data = isMiniMaxH3 ? normalizeMiniMaxH3VideoResponse(rawData) : rawData;
+  const apiRequestId = readVideoSubmissionRequestId(response, rawData);
 
   if (data.status === 'failed') {
-    throw new VideoGenerationFailedError(
-      parseErrorMessage(data.error) || '视频生成失败'
+    throw withVideoRequestId(
+      Object.assign(
+        new VideoGenerationFailedError(
+          parseErrorMessage(data.error) || '视频生成失败'
+        ),
+        {
+          diagnostics: createGenerationApiError(rawData, response, '视频生成失败', {
+            modelId: model,
+            remoteId: data.id,
+          }).diagnostics,
+        }
+      ),
+      apiRequestId
     );
   }
 
   if (!data.id) {
-    throw new Error('No task ID returned from API');
+    throw withVideoRequestId(new Error('No task ID returned from API'), apiRequestId);
   }
 
+  onRequestId?.(apiRequestId);
   return data.id;
 }
 
@@ -312,14 +354,17 @@ export async function queryVideoStatus(
       config.binding,
       config.params
     ),
-    baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : config.binding?.baseUrlStrategy,
+    baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : config.defaultModel && getTuziVideoModelConfig(config.defaultModel) ? 'ensure-v1' : config.binding?.baseUrlStrategy,
     method: 'GET',
     signal,
     fetcher: fetchFn,
   });
 
   if (!response.ok) {
-    throw new Error(`Video status query failed: ${response.status}`);
+    throw await readGenerationApiError(response, 'Video status query failed', {
+      modelId: config.defaultModel,
+      remoteId: videoId,
+    });
   }
 
   const data = await response.json();
@@ -366,7 +411,7 @@ export async function pollVideoUntilComplete(
         ),
         baseUrlStrategy: isMiniMaxH3
           ? 'trim-v1'
-          : config.binding?.baseUrlStrategy,
+          : config.defaultModel && getTuziVideoModelConfig(config.defaultModel) ? 'ensure-v1' : config.binding?.baseUrlStrategy,
         signal,
         fetcher: fetchFn,
       });
@@ -379,8 +424,10 @@ export async function pollVideoUntilComplete(
         );
 
         if (consecutiveErrors >= maxConsecutiveErrors) {
-          throw new Error(
-            `Failed to get video status after ${maxConsecutiveErrors} consecutive errors: ${response.status}`
+          throw await readGenerationApiError(
+            response,
+            `Failed to get video status after ${maxConsecutiveErrors} consecutive errors`,
+            { modelId: config.defaultModel, remoteId: videoId }
           );
         }
 
@@ -419,8 +466,19 @@ export async function pollVideoUntilComplete(
 
       // 检查失败状态 - 业务失败不应重试
       if (status === 'failed' || status === 'error') {
-        throw new VideoGenerationFailedError(
-          parseErrorMessage(data.error) || '视频生成失败'
+        throw withVideoRequestId(
+          Object.assign(
+            new VideoGenerationFailedError(
+              parseErrorMessage(data.error) || '视频生成失败'
+            ),
+            {
+              diagnostics: createGenerationApiError(rawData, response, '视频生成失败', {
+                modelId: config.defaultModel,
+                remoteId: videoId,
+              }).diagnostics,
+            }
+          ),
+          readVideoTaskRequestId(rawData)
         );
       }
 
@@ -472,14 +530,17 @@ export async function generateVideo(
   params: VideoGenerationParams,
   config: VideoApiConfig,
   options: PollingOptions = {},
-  onRemoteId?: (remoteId: string) => void
+  onRemoteId?: (remoteId: string, apiRequestId?: string) => void
 ): Promise<VideoGenerationResult> {
   const { signal } = options;
 
   // 提交任务
   options.onProgress?.(5);
-  const remoteId = await submitVideoGeneration(params, config, signal);
-  onRemoteId?.(remoteId);
+  let apiRequestId: string | undefined;
+  const remoteId = await submitVideoGeneration(params, config, signal, (id) => {
+    apiRequestId = id;
+  });
+  onRemoteId?.(remoteId, apiRequestId);
 
   // 轮询等待完成
   const result = await pollVideoUntilComplete(
@@ -490,7 +551,9 @@ export async function generateVideo(
       params: { ...config.params, ...params.params },
     },
     options
-  );
+  ).catch((error) => {
+    throw error instanceof Error ? withVideoRequestId(error, apiRequestId) : error;
+  });
   const videoUrl =
     extractInlineVideoUrl(result as Record<string, any>) ||
     (shouldDownloadVideoContent(

@@ -1,3 +1,4 @@
+import { wasGenerationProgressRestored } from '../services/generation-node-lifecycle';
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { RectangleClient, type PlaitBoard, type Point } from '@plait/core';
 import { taskQueueService } from '../services/task-queue';
@@ -23,6 +24,11 @@ import {
 } from '../utils/image-generation-anchor-task';
 import { parseSizeToPixels } from '../utils/size-ratio';
 import { hasResolvedImageGenerationBatchCount } from '../utils/image-generation-anchor-batch';
+import {
+  areImageGenerationResultsReady,
+  getImageGenerationResultLoadError,
+} from '../utils/image-generation-anchor-readiness';
+import { subscribeCanvasImageReadiness } from '../services/canvas-image-readiness';
 
 export interface UseImageGenerationAnchorSyncOptions {
   board: PlaitBoard | null;
@@ -409,6 +415,8 @@ export function useImageGenerationAnchorSync({
         isInserting:
           anchor.phase === 'inserting' && postProcessingStatus === 'processing',
         hasInserted,
+        canvasReady: areImageGenerationResultsReady(board, anchor, relatedTasks),
+        canvasError: getImageGenerationResultLoadError(board, anchor, relatedTasks),
       });
       const { viewModel, nextPatch } = controllerResult;
 
@@ -517,7 +525,7 @@ export function useImageGenerationAnchorSync({
         ImageGenerationAnchorTransforms.updateAnchor(board, anchor.id, patch);
       }
 
-      if (viewModel.phase === 'completed' && hasInserted) {
+      if (viewModel.phase === 'completed' && hasInserted && !wasGenerationProgressRestored(board, anchor.id)) {
         scheduleCompletedRemoval(board, anchor.id, removalTimersRef);
       } else {
         cancelScheduledRemoval(anchor.id, removalTimersRef);
@@ -575,6 +583,10 @@ export function useImageGenerationAnchorSync({
       candidateAnchorIds.forEach((anchorId) => reconcileAnchor(anchorId));
     };
 
+    const unsubscribeImageReadiness = subscribeCanvasImageReadiness(
+      board,
+      reconcileAllAnchors
+    );
     reconcileAllAnchors();
 
     const taskSubscription = taskQueueService
@@ -649,6 +661,7 @@ export function useImageGenerationAnchorSync({
     return () => {
       taskSubscription.unsubscribe();
       completionSubscription.unsubscribe();
+      unsubscribeImageReadiness();
       clearInterval(staleCheckTimer);
       removalTimers.forEach((timer) => clearTimeout(timer));
       removalTimers.clear();

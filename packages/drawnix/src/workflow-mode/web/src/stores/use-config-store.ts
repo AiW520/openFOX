@@ -56,6 +56,7 @@ export type AiConfig = {
     autoFocusOnSelect: boolean;
     proxyEnabled: boolean;
     proxyUrl: string;
+    nodeRegenerateBehavior: "new-node" | "overwrite";
 };
 
 export type WebdavSyncConfig = {
@@ -124,6 +125,7 @@ export const defaultConfig: AiConfig = {
     autoFocusOnSelect: false,
     proxyEnabled: false,
     proxyUrl: DEFAULT_LOCAL_PROXY_URL,
+    nodeRegenerateBehavior: "new-node",
 };
 
 export const defaultWebdavSyncConfig: WebdavSyncConfig = {
@@ -297,6 +299,7 @@ export const useConfigStore = create<ConfigStore>()(
                         autoFocusOnSelect: Boolean(config.autoFocusOnSelect),
                         proxyEnabled: Boolean(config.proxyEnabled),
                         proxyUrl: config.proxyUrl || DEFAULT_LOCAL_PROXY_URL,
+                        nodeRegenerateBehavior: config.nodeRegenerateBehavior === "overwrite" ? "overwrite" : "new-node",
                     }),
                 };
             },

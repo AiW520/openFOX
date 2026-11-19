@@ -1,3 +1,4 @@
+import { isSunoNativeModel } from '../services/suno-native';
 import {
   type ModelConfig,
   type ModelType,
@@ -7,15 +8,19 @@ import {
   DEFAULT_AUDIO_MODEL_ID,
   DEFAULT_VIDEO_MODEL_ID,
   DEFAULT_TEXT_MODEL_ID,
+  DEFAULT_MODEL_VISIBILITY_SETTINGS,
+  filterModelsByVisibility,
   GPT_IMAGE_25_MODEL_IDS,
   isGPTImage26ModelId,
   GPT_IMAGE_2_MODEL_IDS,
+  normalizeModelVisibilitySettings,
   getStaticModelsByType,
   getStaticModelConfig,
-  isDefaultModelHidden,
   setRuntimeModelConfigs,
+  type ModelVisibilitySettings,
 } from '../constants/model-config';
 import { normalizeModelApiBaseUrl } from './provider-base-url';
+import { isTuziCompatibleBaseUrl } from '../services/provider-routing/tuzi-api-endpoints';
 import {
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
   geminiSettings,
@@ -34,20 +39,39 @@ import {
 } from './suno-model-aliases';
 import { sortModelsByDisplayPriority } from './model-sort';
 import { publisherAwareFetch } from '../services/publisher-transport';
+import { isTuziEmbeddedMode } from '../services/tuzi-embedded-config';
+import { hasTuziSystemToken } from '../services/tuzi-token-auth';
+import { isSunoV2Model } from '../services/suno-v2';
+import type { ProviderPricingCache } from './model-pricing-types';
 
 const LEGACY_CACHE_KEY = 'drawnix-runtime-model-discovery';
 const MODEL_DISCOVERY_TIMEOUT_MS = 15_000;
 
+export function getModelVisibilitySettings(): ModelVisibilitySettings {
+  return normalizeModelVisibilitySettings(
+    settingsManager.getSetting<ModelVisibilitySettings>('modelVisibility') ||
+      DEFAULT_MODEL_VISIBILITY_SETTINGS
+  );
+}
+
+export function filterModelsForSelection(models: ModelConfig[]): ModelConfig[] {
+  return filterModelsByVisibility(models, getModelVisibilitySettings());
+}
+
 export interface RemoteModelListItem {
   id: string;
+  description?: string;
   object?: string;
   created?: number;
   owned_by?: string;
   category?: string;
+  tags?: string;
   supported_endpoint_types?: string[];
 }
 
 export interface RuntimeModelDiscoveryState {
+  lastAutoRefreshVersion?: string;
+  discoverySource?: ProviderCatalog['discoverySource'];
   profileId: string;
   status: 'idle' | 'loading' | 'ready' | 'error';
   sourceBaseUrl: string;
@@ -89,8 +113,21 @@ export interface ManualRuntimeModelInput {
 export interface RuntimeModelDiscoveryOptions {
   selectAll?: boolean;
   selectNew?: boolean;
+  /** Version-triggered refresh also selects newly discovered IDs, preserving deselections. */
+  refreshForVersion?: string;
+  /** Recheck saved credentials and provider eligibility before committing a background result. */
+  shouldApply?: () => boolean;
   signal?: AbortSignal;
-  isCurrent?: () => boolean;
+  /** Supplements returned model IDs without adding models to the authenticated list. */
+  modelMetadata?: readonly RemoteModelListItem[];
+  loadModelMetadata?: () => Promise<readonly RemoteModelListItem[]>;
+}
+
+class ModelDiscoverySupersededError extends Error {
+  constructor() {
+    super('模型查询已被新的配置或查询替代');
+    this.name = 'AbortError';
+  }
 }
 
 function isAbortSignal(value: unknown): value is AbortSignal {
@@ -135,7 +172,7 @@ function hashString(input: string): string {
 
 export { normalizeModelApiBaseUrl } from './provider-base-url';
 
-function buildDiscoverySignature(baseUrl: string, apiKey: string): string {
+export function buildDiscoverySignature(baseUrl: string, apiKey: string): string {
   return `${normalizeModelApiBaseUrl(baseUrl)}::${hashString(apiKey.trim())}`;
 }
 
@@ -304,6 +341,48 @@ function inferModelTypeFromCategory(category?: unknown): ModelType | null {
     typeof category === 'string' ? category.trim().toLowerCase() : '';
   if (!normalized) return null;
 
+  // Capability tags may describe media input; only explicit generation beats text.
+  const generationCategories: [ModelType, readonly InferencePattern[]][] = [
+    ['video', [
+      '视频生成', '生成视频', '文生视频', '图生视频', 'video_generation',
+      'video-generation', 'text-to-video', 'image-to-video', 't2v', 'i2v',
+    ]],
+    ['image', [
+      '生图', '绘图', '图像生成', '图片生成', '生成图像', '生成图片',
+      'image_generation', 'image-generation', 'text-to-image', 'image-to-image', 't2i', 'i2i',
+    ]],
+    ['audio', [
+      '音频生成', '音乐生成', '语音合成', 'text-to-speech',
+      'audio_generation', 'audio-generation', 'music-generation',
+    ]],
+  ];
+  for (const [type, patterns] of generationCategories) {
+    if (matchesAnyPattern(normalized, patterns)) return type;
+  }
+
+  if (
+    matchesAnyPattern(normalized, [
+      '文本',
+      '文字',
+      '对话',
+      '聊天',
+      '语言',
+      '研究',
+      '推理',
+      '代码',
+      'text',
+      'chat',
+      'llm',
+      'language',
+      'research',
+      'reasoning',
+      'coder',
+      'code',
+    ])
+  ) {
+    return 'text';
+  }
+
   if (
     matchesAnyPattern(normalized, [
       '视频',
@@ -359,29 +438,36 @@ function inferModelTypeFromCategory(category?: unknown): ModelType | null {
     return 'audio';
   }
 
-  if (
-    matchesAnyPattern(normalized, [
-      '文本',
-      '文字',
-      '对话',
-      '聊天',
-      '语言',
-      '研究',
-      '推理',
-      '代码',
-      'text',
-      'chat',
-      'llm',
-      'language',
-      'research',
-      'reasoning',
-      'coder',
-      'code',
-    ])
-  ) {
-    return 'text';
-  }
+  return null;
+}
 
+function inferDeclaredModelType(model: RemoteModelListItem): ModelType | null {
+  const categoryType = inferModelTypeFromCategory(model.category);
+  if (categoryType) return categoryType;
+  if (typeof model.tags !== 'string' || !model.tags.trim()) return null;
+
+  // Marketplace tags are exact labels, not substrings or output categories.
+  const tags = new Set(
+    model.tags.toLowerCase().split(/[,，;；|]/).map((tag) => tag.trim())
+  );
+  const has = (...labels: string[]) => labels.some((label) => tags.has(label));
+  if (has('生图', 'image-generation', 'image_generation', 'text-to-image')) return 'image';
+  if (has(
+    '文生视频', '图生视频', '视频生成', 'video-generation', 'text-to-video', 'image-to-video'
+  )) return 'video';
+  if (has(
+    '音乐生成', '音频生成', '语音合成', 'audio-generation', 'text-to-speech'
+  )) return 'audio';
+  if (has(
+    '文本', '推理', '代码', '研究', '图像理解', 'text', 'chat', 'reasoning', 'code'
+  )) return 'text';
+  if (has('视频', 'video')) return 'video';
+  if (has('音频', '音乐', '语音', 'audio', 'music', 'speech')) return 'audio';
+  // Input-only labels do not grant generation output; unrelated labels declare no type.
+  if (has(
+    '图像', '图片', 'image', 'images', '多模态', 'multimodal',
+    'image-understanding', 'image_understanding', '非生图'
+  )) return 'text';
   return null;
 }
 
@@ -481,6 +567,7 @@ function inferVendorByKeywords(modelId: string): ModelVendor {
   if (lowerId.includes('deepseek')) return ModelVendor.DEEPSEEK;
   if (lowerId.includes('kling')) return ModelVendor.KLING;
   if (lowerId.includes('happyhorse')) return ModelVendor.HAPPYHORSE;
+  if (lowerId.startsWith('vidu')) return ModelVendor.VIDU;
   if (lowerId.includes('veo')) return ModelVendor.VEO;
   if (lowerId.includes('sora')) return ModelVendor.SORA;
   if (lowerId.includes('suno') || lowerId.includes('chirp')) {
@@ -610,6 +697,7 @@ function inferVendor(model: RemoteModelListItem): ModelVendor {
   if (owner === 'happyhorse' || owner.includes('happyhorse')) {
     return ModelVendor.HAPPYHORSE;
   }
+  if (owner === 'vidu' || owner.includes('shengshu')) return ModelVendor.VIDU;
   if (owner === 'google' || owner.includes('google')) {
     return keywordVendor !== ModelVendor.OTHER
       ? keywordVendor
@@ -631,7 +719,8 @@ function inferVendor(model: RemoteModelListItem): ModelVendor {
 }
 
 function inferModelType(model: RemoteModelListItem): ModelType {
-  const categoryType = inferModelTypeFromCategory(model.category);
+  if (isSunoV2Model(model.id) || isSunoNativeModel(model.id)) return 'audio';
+  const categoryType = inferDeclaredModelType(model);
   if (categoryType) {
     return categoryType;
   }
@@ -736,6 +825,7 @@ function inferModelType(model: RemoteModelListItem): ModelType {
     case ModelVendor.SORA:
     case ModelVendor.VEO:
     case ModelVendor.HAPPYHORSE:
+    case ModelVendor.VIDU:
       return 'video';
     case ModelVendor.RUNWAY:
       if (
@@ -1186,11 +1276,12 @@ export function adaptRuntimeModel(model: RemoteModelListItem): ModelConfig | nul
       GPT_IMAGE_25_MODEL_IDS.includes(staticConfig.id) ||
       isGPTImage26ModelId(staticConfig.id) ||
       GPT_IMAGE_2_MODEL_IDS.includes(staticConfig.id) ||
+      isGPTImage26ModelId(staticConfig.id) ||
       staticConfig.id === 'gemini-nano-banana-2.1'
     ) {
       return clonedConfig;
     }
-    const categoryType = inferModelTypeFromCategory(model.category);
+    const categoryType = inferDeclaredModelType(model);
     if (!categoryType || categoryType === staticConfig.type) {
       return clonedConfig;
     }
@@ -1281,7 +1372,7 @@ function isProfileEnabled(profileId: string): boolean {
   return profile?.enabled !== false;
 }
 
-function canDiscoverProfileModels(profile: ProviderProfile | null): boolean {
+export function canDiscoverProfileModels(profile: ProviderProfile | null): boolean {
   return Boolean(
     profile &&
       isProfileEnabled(profile.id) &&
@@ -1306,10 +1397,21 @@ function attachRuntimeSource(
   };
 }
 
-function refreshPersistedModelConfig(model: ModelConfig): ModelConfig {
+function refreshPersistedModelConfig(
+  model: ModelConfig,
+  useRemoteDisplayName = false
+): ModelConfig {
+  if (isSunoV2Model(model.id) || isSunoNativeModel(model.id)) {
+    return applySunoAliasPresentation({ ...model, type: 'audio' });
+  }
   const staticConfig = getStaticModelConfig(model.id);
   if (staticConfig) {
-    return cloneModelConfig(staticConfig);
+    const refreshed = cloneModelConfig(staticConfig);
+    if (useRemoteDisplayName) {
+      refreshed.label = model.id;
+      refreshed.shortLabel = model.id;
+    }
+    return refreshed;
   }
 
   const lowerId = model.id.toLowerCase();
@@ -1328,11 +1430,48 @@ function refreshPersistedModelConfig(model: ModelConfig): ModelConfig {
 
 function decorateRuntimeModels(
   profileId: string,
-  models: ModelConfig[]
+  models: ModelConfig[],
+  discoverySource?: ProviderCatalog['discoverySource']
 ): ModelConfig[] {
-  return models.map((model) =>
-    attachRuntimeSource(profileId, refreshPersistedModelConfig(model))
-  );
+  const profile = getProfileById(profileId);
+  const useRemoteDisplayName =
+    isTuziCompatibleBaseUrl(profile?.baseUrl) ||
+    profileId.startsWith('tuzi-managed-') ||
+    profileId.startsWith('tuzi-token-');
+  const pricingCaches = discoverySource === 'marketplace'
+    ? settingsManager.getSetting<ProviderPricingCache[]>('providerPricingCache')
+    : [];
+  const marketplaceMetadata = (Array.isArray(pricingCaches) ? pricingCaches : [])
+    .find((cache) => cache.profileId === profileId)?.modelCatalog;
+  return models.map((model) => {
+    // Refresh known 2.6 image metadata even when an older catalog classified
+    // the model as text. Explicit manual configurations remain authoritative.
+    if (isGPTImage26ModelId(model.id) && !(model.tags || []).includes('manual')) {
+      return attachRuntimeSource(
+        profileId,
+        refreshPersistedModelConfig(model, useRemoteDisplayName)
+      );
+    }
+    if (
+      (model.tags || []).includes('manual') ||
+      discoverySource === 'models-endpoint'
+    ) {
+      return attachRuntimeSource(profileId, model);
+    }
+    const metadata = marketplaceMetadata?.[model.id];
+    const categoryType = metadata
+      ? inferDeclaredModelType({ id: model.id, ...metadata })
+      : null;
+    const corrected = categoryType
+      ? adaptRuntimeModel({ id: model.id, ...metadata })
+      : null;
+    const refreshed = corrected
+      ? { ...corrected, description: model.description }
+      : refreshPersistedModelConfig(model, useRemoteDisplayName);
+    return attachRuntimeSource(profileId, useRemoteDisplayName
+      ? { ...refreshed, label: model.id, shortLabel: model.id }
+      : refreshed);
+  });
 }
 
 function decorateStaticModels(models: ModelConfig[]): ModelConfig[] {
@@ -1363,9 +1502,28 @@ function createPinnedRuntimeModel(
 function createStateFromCatalog(
   catalog: ProviderCatalog
 ): RuntimeModelDiscoveryState {
+  // Public marketplace catalogs never verified the current Key's model list.
+  const profile = getProfileById(catalog.profileId);
+  const credentialsChanged = Boolean(
+    catalog.signature &&
+      profile &&
+      typeof profile.apiKey === 'string' &&
+      catalog.signature !==
+        buildDiscoverySignature(profile.baseUrl || '', profile.apiKey)
+  );
+  const cachedModels = (
+    Array.isArray(catalog.discoveredModels) ? catalog.discoveredModels : []
+  ).filter(
+    (model) =>
+      model.tags?.includes('manual') ||
+      (!credentialsChanged &&
+        catalog.discoverySource !== 'marketplace' &&
+        !model.tags?.includes('pricing-suno-v2'))
+  );
   const discoveredModels = decorateRuntimeModels(
     catalog.profileId,
-    Array.isArray(catalog.discoveredModels) ? catalog.discoveredModels : []
+    cachedModels,
+    catalog.discoverySource
   );
   const selectedModelIds = normalizeSelectedModelIds(
     discoveredModels,
@@ -1375,6 +1533,8 @@ function createStateFromCatalog(
 
   return {
     profileId: catalog.profileId,
+    lastAutoRefreshVersion: catalog.lastAutoRefreshVersion,
+    discoverySource: catalog.discoverySource,
     status: catalog.error
       ? 'error'
       : discoveredModels.length > 0
@@ -1398,6 +1558,8 @@ function createStateFromCatalog(
 function toCatalog(state: RuntimeModelDiscoveryState): ProviderCatalog {
   return {
     profileId: state.profileId,
+    lastAutoRefreshVersion: state.lastAutoRefreshVersion,
+    discoverySource: state.discoverySource,
     discoveredAt: state.discoveredAt,
     discoveredModels: state.discoveredModels,
     selectedModelIds: state.selectedModelIds,
@@ -1457,8 +1619,8 @@ class RuntimeModelDiscoveryStore {
   private catalogStates = new Map<string, RuntimeModelDiscoveryState>();
   private listeners = new Set<() => void>();
   private inFlightDiscoveries = new Map<string, Promise<ModelConfig[]>>();
-  private discoverySequences = new Map<string, number>();
   private updateRefresh: Promise<void> | null = null;
+  private discoveryRevisions = new Map<string, number>();
   private revision = 0;
 
   constructor() {
@@ -1468,10 +1630,18 @@ class RuntimeModelDiscoveryStore {
 
     providerCatalogsSettings.addListener(this.handleCatalogSettingsChange);
     providerProfilesSettings.addListener(this.handleProfileSettingsChange);
+    settingsManager.addListener(
+      'providerPricingCache',
+      this.handlePricingSettingsChange
+    );
     invocationPresetsSettings.addListener(this.handlePresetSettingsChange);
     settingsManager.addListener(
       'activePresetId',
       this.handleActivePresetIdChange
+    );
+    settingsManager.addListener(
+      'modelVisibility',
+      this.handleModelVisibilitySettingsChange
     );
   }
 
@@ -1545,11 +1715,32 @@ class RuntimeModelDiscoveryStore {
   };
 
   private handleProfileSettingsChange = (): void => {
+    for (const profile of providerProfilesSettings.get()) {
+      this.invalidateIfConfigChanged(
+        profile.id,
+        profile.baseUrl || '',
+        profile.apiKey || ''
+      );
+    }
+    this.syncRuntimeModelConfigs();
+    this.emit();
+  };
+
+  private handlePricingSettingsChange = (): void => {
+    for (const [profileId, state] of this.catalogStates) {
+      const refreshed = createStateFromCatalog(toCatalog(state));
+      this.catalogStates.set(profileId, { ...refreshed, status: state.status });
+    }
     this.syncRuntimeModelConfigs();
     this.emit();
   };
 
   private handleActivePresetIdChange = (): void => {
+    this.syncRuntimeModelConfigs();
+    this.emit();
+  };
+
+  private handleModelVisibilitySettingsChange = (): void => {
     this.syncRuntimeModelConfigs();
     this.emit();
   };
@@ -1654,20 +1845,20 @@ class RuntimeModelDiscoveryStore {
     let sequence: number | undefined;
     try {
       const discovery = this.discover(profileId, baseUrl, apiKey, [], {
-        selectNew: true,
+        refreshForVersion: version,
         signal: controller.signal,
-        isCurrent: () => { checkCredentials(); return !controller.signal.aborted; },
+        shouldApply: () => { checkCredentials(); return !controller.signal.aborted; },
       });
-      sequence = this.discoverySequences.get(profileId);
+      sequence = this.discoveryRevisions.get(profileId);
       await discovery;
       checkCredentials();
-      if (!controller.signal.aborted && this.discoverySequences.get(profileId) === sequence && this.getState(profileId).signature === signature) {
+      if (!controller.signal.aborted && this.discoveryRevisions.get(profileId) === sequence && this.getState(profileId).signature === signature) {
         const marker = JSON.stringify({ version, signature, discoveredAt: this.getState(profileId).discoveredAt });
         try { localStorage.setItem(markerKey, marker); } catch { /* Retry on the next startup if the marker cannot be saved. */ }
       }
     } catch (error) {
       checkCredentials();
-      if (this.discoverySequences.get(profileId) !== sequence) return;
+      if (this.discoveryRevisions.get(profileId) !== sequence) return;
       if (controller.signal.aborted && this.getState(profileId).status === 'loading') {
         this.setCatalogState(profileId, previousState, false);
       }
@@ -1685,7 +1876,11 @@ class RuntimeModelDiscoveryStore {
 
   getInFlightDiscovery(profileId: string): Promise<ModelConfig[]> | null {
     for (const [key, discovery] of this.inFlightDiscoveries) {
-      if (key.startsWith(`${profileId}::`)) {
+      if (
+        key.startsWith(
+          `${profileId}::${this.getCatalogState(profileId).signature}::`
+        )
+      ) {
         return discovery;
       }
     }
@@ -1736,7 +1931,9 @@ class RuntimeModelDiscoveryStore {
     }
 
     return sortModelsByDisplayPriority(
-      decorateStaticModels(getStaticModelsByType(type))
+      decorateStaticModels(
+        filterModelsForSelection(getStaticModelsByType(type))
+      )
     );
   }
 
@@ -1748,16 +1945,11 @@ class RuntimeModelDiscoveryStore {
       }
       runtimeModels.push(
         ...state.models.filter(
-          (model) =>
-            model.type === type &&
-            !(
-              state.profileId === LEGACY_DEFAULT_PROVIDER_PROFILE_ID &&
-              isDefaultModelHidden(model.id)
-            )
+          (model) => model.type === type
         )
       );
     }
-    return sortModelsByDisplayPriority(runtimeModels);
+    return sortModelsByDisplayPriority(filterModelsForSelection(runtimeModels));
   }
 
   getPinnedSelectableModel(
@@ -1808,6 +2000,10 @@ class RuntimeModelDiscoveryStore {
         return null;
       }
 
+      if (state?.discoverySource) {
+        return null;
+      }
+
       return createPinnedRuntimeModel(profileId, modelId, type);
     }
 
@@ -1838,18 +2034,14 @@ class RuntimeModelDiscoveryStore {
     type: ModelType
   ): ModelConfig[] {
     const state = this.getCatalogState(profileId);
-    const runtimeModels = state.models.filter(
-      (model) =>
-        model.type === type &&
-        !(
-          profileId === LEGACY_DEFAULT_PROVIDER_PROFILE_ID &&
-          isDefaultModelHidden(model.id)
-        )
-    );
+    const runtimeModels = state.models.filter((model) => model.type === type);
     if (canDiscoverProfileModels(getProfileById(profileId))) {
-      return sortModelsByDisplayPriority(runtimeModels);
+      return sortModelsByDisplayPriority(filterModelsForSelection(runtimeModels));
     }
-    return mergeModels(getStaticModelsByType(type), runtimeModels);
+    return mergeModels(
+      filterModelsForSelection(getStaticModelsByType(type)),
+      filterModelsForSelection(runtimeModels)
+    );
   }
 
   invalidateIfConfigChanged(
@@ -1862,7 +2054,22 @@ class RuntimeModelDiscoveryStore {
     if (!state.signature || state.signature === signature) {
       return;
     }
-    this.clear(profileId);
+    this.discoveryRevisions.set(
+      profileId,
+      (this.discoveryRevisions.get(profileId) || 0) + 1
+    );
+    const manualModels = state.discoveredModels.filter((model) =>
+      model.tags?.includes('manual')
+    );
+    this.setCatalogState(profileId, {
+      ...createDefaultState(profileId),
+      discoveredModels: manualModels,
+      selectedModelIds: normalizeSelectedModelIds(
+        manualModels,
+        state.selectedModelIds
+      ),
+      manualBindings: state.manualBindings,
+    });
   }
 
   applySelection(
@@ -2011,6 +2218,10 @@ class RuntimeModelDiscoveryStore {
   }
 
   clear(profileId = LEGACY_DEFAULT_PROVIDER_PROFILE_ID): void {
+    this.discoveryRevisions.set(
+      profileId,
+      (this.discoveryRevisions.get(profileId) || 0) + 1
+    );
     this.setCatalogState(profileId, createDefaultState(profileId));
     if (profileId === LEGACY_DEFAULT_PROVIDER_PROFILE_ID) {
       removeLegacyPersistedState();
@@ -2048,12 +2259,25 @@ class RuntimeModelDiscoveryStore {
 
     const discoveryKey = `${profileId}::${signature}::selectNew=${options.selectNew === true}::selectAll=${
       options.selectAll === true ? '1' : '0'
+    }::version=${options.refreshForVersion || ''}::catalog=${
+      options.modelMetadata
+        ? hashString(
+            options.modelMetadata
+              .map((model) => model.id)
+              .sort()
+              .join('\n')
+          )
+        : 'models-endpoint'
     }`;
     const existingDiscovery = this.inFlightDiscoveries.get(discoveryKey);
-    if (existingDiscovery) {
+    if (
+      existingDiscovery &&
+      this.getCatalogState(profileId).signature === signature
+    ) {
       return existingDiscovery;
     }
 
+    const requestRevision = (this.discoveryRevisions.get(profileId) || 0) + 1;
     const discovery = this.discoverInternal(
       profileId,
       normalizedBaseUrl,
@@ -2061,7 +2285,32 @@ class RuntimeModelDiscoveryStore {
       signature,
       fallbackBaseUrls,
       options
-    );
+    ).catch((error: unknown) => {
+      if (
+        options.refreshForVersion &&
+        this.discoveryRevisions.get(profileId) !== requestRevision
+      ) {
+        throw new DOMException('Model discovery was superseded', 'AbortError');
+      }
+      const current = this.getCatalogState(profileId);
+      if (
+        options.refreshForVersion &&
+        current.status === 'loading' &&
+        current.signature === signature &&
+        this.discoveryRevisions.get(profileId) === requestRevision &&
+        this.inFlightDiscoveries.get(discoveryKey) === discovery
+      ) {
+        this.setCatalogState(
+          profileId,
+          {
+            ...current,
+            status: current.discoveredModels.length ? 'ready' : 'idle',
+          },
+          false
+        );
+      }
+      throw error;
+    });
     this.inFlightDiscoveries.set(discoveryKey, discovery);
     const clearInFlight = () => {
       if (this.inFlightDiscoveries.get(discoveryKey) === discovery) {
@@ -2081,102 +2330,198 @@ class RuntimeModelDiscoveryStore {
     options: RuntimeModelDiscoveryOptions
   ): Promise<ModelConfig[]> {
     const state = this.getCatalogState(profileId);
-    const sequence = (this.discoverySequences.get(profileId) || 0) + 1;
-    this.discoverySequences.set(profileId, sequence);
+    const retainedModels =
+      state.signature === signature
+        ? state.discoveredModels
+        : state.discoveredModels.filter((model) =>
+            model.tags?.includes('manual')
+          );
+
+    if (options.shouldApply?.() === false) {
+      throw new DOMException('Model discovery was superseded', 'AbortError');
+    }
+    const discoveryRevision = (this.discoveryRevisions.get(profileId) || 0) + 1;
+    this.discoveryRevisions.set(profileId, discoveryRevision);
+    const assertCurrent = () => {
+      if (
+        this.discoveryRevisions.get(profileId) !== discoveryRevision ||
+        options.shouldApply?.() === false
+      ) {
+        throw new ModelDiscoverySupersededError();
+      }
+      if (options.signal?.aborted) {
+        throw new DOMException('模型查询已取消', 'AbortError');
+      }
+    };
 
     this.setCatalogState(
       profileId,
       {
         ...state,
         status: 'loading',
+        lastAutoRefreshVersion:
+          state.signature === signature
+            ? state.lastAutoRefreshVersion
+            : undefined,
         sourceBaseUrl: normalizedBaseUrl,
         signature,
+        discoveredModels: retainedModels,
+        selectedModelIds: normalizeSelectedModelIds(
+          retainedModels,
+          state.selectedModelIds
+        ),
         error: null,
       },
       false
     );
 
-    const rawText = await fetchRemoteModelListWithFallback(
-      normalizedBaseUrl,
-      trimmedApiKey,
-      fallbackBaseUrls,
-      options.signal,
-      false
-    );
-    if (options.signal?.aborted || options.isCurrent?.() === false || this.discoverySequences.get(profileId) !== sequence) {
-      throw new DOMException('模型目录请求已被替代或取消', 'AbortError');
-    }
-
-    let parsed: unknown;
     try {
-      parsed = JSON.parse(rawText);
-    } catch {
-      throw new Error('模型列表接口未返回有效 JSON');
-    }
+      const rawText = await fetchRemoteModelListWithFallback(
+        normalizedBaseUrl,
+        trimmedApiKey,
+        fallbackBaseUrls,
+        options.signal,
+        profileId.startsWith('tuzi-managed-') ||
+          profileId.startsWith('tuzi-token-')
+      );
 
-    const data = (parsed as { data?: unknown }).data;
-    if (!Array.isArray(data)) {
-      throw new Error('模型列表接口缺少 data 数组');
-    }
-
-    const adaptedModels: ModelConfig[] = [];
-    const seen = new Set<string>();
-    for (const item of data) {
-      const adapted = adaptRuntimeModel(item as RemoteModelListItem);
-      if (!adapted || seen.has(adapted.id)) {
-        continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        throw new Error('模型列表接口未返回有效 JSON');
       }
-      seen.add(adapted.id);
-      adaptedModels.push(attachRuntimeSource(profileId, adapted));
-    }
 
-    if (adaptedModels.length === 0) {
-      throw new Error('模型列表为空');
-    }
+      const parsedData = (parsed as { data?: unknown } | null)?.data;
+      if (!Array.isArray(parsedData)) {
+        throw new Error('模型列表接口缺少 data 数组');
+      }
+      assertCurrent();
+      let metadata: readonly RemoteModelListItem[] =
+        options.modelMetadata || [];
+      try {
+        metadata = (await options.loadModelMetadata?.()) || metadata;
+      } catch {
+        // Pricing and classification are optional; they cannot grant model access.
+      }
+      assertCurrent();
+      const metadataById = new Map(metadata.map((model) => [model.id, model]));
 
-    const discoveredModels = mergeDiscoveredWithManualModels(
-      adaptedModels,
-      state.discoveredModels
-    );
-    const manualModelIds = new Set(
-      discoveredModels
-        .filter((model) => (model.tags || []).includes('manual'))
-        .map((model) => model.id)
-    );
-    const latestState = this.getCatalogState(profileId);
-    const previousIds = new Set(state.discoveredModels.map(model => model.id));
-    const selectedModelIds = options.selectAll
-      ? discoveredModels.map((model) => model.id)
-      : options.selectNew
-      ? normalizeSelectedModelIds(discoveredModels, [
-          ...latestState.selectedModelIds,
-          ...discoveredModels.filter(model => !previousIds.has(model.id)).map(model => model.id),
-        ])
-      : state.signature === signature
-      ? normalizeSelectedModelIds(discoveredModels, state.selectedModelIds)
-      : normalizeSelectedModelIds(
+      const adaptedModels: ModelConfig[] = [];
+      const seen = new Set<string>();
+      const useRemoteDisplayName = isTuziCompatibleBaseUrl(normalizedBaseUrl);
+      for (const item of parsedData) {
+        if (!item || typeof item !== 'object' || typeof item.id !== 'string')
+          continue;
+        const remoteModel = {
+          ...metadataById.get(item.id),
+          ...item,
+          id: item.id,
+        } as RemoteModelListItem;
+        const adapted = adaptRuntimeModel(remoteModel);
+        if (!adapted || seen.has(adapted.id)) {
+          continue;
+        }
+        if (useRemoteDisplayName) {
+          adapted.label = remoteModel.id;
+          adapted.shortLabel = remoteModel.id;
+        }
+        if (remoteModel.description?.trim()) {
+          adapted.description = remoteModel.description.trim();
+        }
+        seen.add(adapted.id);
+        adaptedModels.push(attachRuntimeSource(profileId, adapted));
+      }
+
+      if (adaptedModels.length === 0) {
+        throw new Error('模型列表为空');
+      }
+
+      if (
+        options.signal?.aborted ||
+        options.shouldApply?.() === false ||
+        (options.refreshForVersion &&
+          this.discoveryRevisions.get(profileId) !== discoveryRevision)
+      ) {
+        throw new DOMException('Model discovery was superseded', 'AbortError');
+      }
+      // Users may change selections or manual bindings while the request is in flight.
+      const latestState = this.getCatalogState(profileId);
+      const selectionState = options.refreshForVersion ? latestState : state;
+      const discoveredModels = mergeDiscoveredWithManualModels(
+        adaptedModels,
+        selectionState.discoveredModels
+      );
+      const manualModelIds = new Set(
+        discoveredModels
+          .filter((model) => (model.tags || []).includes('manual'))
+          .map((model) => model.id)
+      );
+      const previouslyKnownIds = new Set(
+        selectionState.discoveredModels.map((model) => model.id)
+      );
+      const selectedModelIds = options.selectAll
+        ? discoveredModels.map((model) => model.id)
+        : options.refreshForVersion
+        ? normalizeSelectedModelIds(discoveredModels, [
+            ...selectionState.selectedModelIds,
+            ...adaptedModels
+              .filter((model) => !previouslyKnownIds.has(model.id))
+              .map((model) => model.id),
+          ])
+        : state.signature === signature
+        ? normalizeSelectedModelIds(discoveredModels, state.selectedModelIds)
+        : normalizeSelectedModelIds(
+            discoveredModels,
+            state.selectedModelIds.filter((modelId) =>
+              manualModelIds.has(modelId)
+            )
+          );
+      const models = buildSelectedModels(discoveredModels, selectedModelIds);
+
+      this.setCatalogState(
+        profileId,
+        {
+          profileId,
+          lastAutoRefreshVersion:
+            options.refreshForVersion || latestState.lastAutoRefreshVersion,
+          status: 'ready',
+          discoverySource: 'models-endpoint',
+          sourceBaseUrl: normalizedBaseUrl,
+          signature,
+          discoveredAt: Date.now(),
           discoveredModels,
-          state.selectedModelIds.filter((modelId) =>
-            manualModelIds.has(modelId)
-          )
+          selectedModelIds,
+          manualBindings: selectionState.manualBindings,
+          models,
+          error: null,
+        },
+        !options.refreshForVersion
+      );
+      if (options.refreshForVersion) await this.persistCatalogs();
+
+      return adaptedModels;
+    } catch (error) {
+      if (
+        options.signal?.aborted &&
+        this.discoveryRevisions.get(profileId) === discoveryRevision
+      ) {
+        const currentState = this.getCatalogState(profileId);
+        this.setCatalogState(
+          profileId,
+          {
+            ...currentState,
+            status: currentState.discoveredModels.length > 0 ? 'ready' : 'idle',
+          },
+          false
         );
-    const models = buildSelectedModels(discoveredModels, selectedModelIds);
-
-    this.setCatalogState(profileId, {
-      profileId,
-      status: 'ready',
-      sourceBaseUrl: normalizedBaseUrl,
-      signature,
-      discoveredAt: Date.now(),
-      discoveredModels,
-      selectedModelIds,
-      manualBindings: state.manualBindings,
-      models,
-      error: null,
-    }, false);
-    await this.persistCatalogs();
-
-    return adaptedModels;
+      }
+      assertCurrent();
+      if (error instanceof Error) {
+        error.message = error.message.split(trimmedApiKey).join('[REDACTED]');
+      }
+      throw error;
+    }
   }
 
   setError(

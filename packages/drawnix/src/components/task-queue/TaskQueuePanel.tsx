@@ -7,10 +7,9 @@
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { copyToClipboard } from '../../utils/runtime-helpers';
-import { Button, Tabs, MessagePlugin, Input, Checkbox } from 'tdesign-react';
+import { Button, Tabs, MessagePlugin, Checkbox } from 'tdesign-react';
 import {
   DeleteIcon,
-  SearchIcon,
   UserIcon,
   RefreshIcon,
   PauseCircleIcon,
@@ -22,6 +21,12 @@ import {
 import { Music4 } from 'lucide-react';
 import { VirtualTaskList } from './VirtualTaskList';
 import { ArchivedTaskList } from './ArchivedTaskList';
+import { TaskQueueSearchFilters } from './TaskQueueSearchFilters';
+import {
+  buildTaskQueueFilters,
+  matchesTaskQueueFilters,
+  type TaskDateRange,
+} from '../../utils/task-queue-filters';
 import { useTaskQueue } from '../../hooks/useTaskQueue';
 import { Task, TaskType, TaskStatus } from '../../types/task.types';
 import { unifiedCacheService } from '../../services/unified-cache-service';
@@ -34,11 +39,15 @@ import {
   AUDIO_CARD_DEFAULT_WIDTH,
 } from '../../data/audio';
 import { executeCanvasInsertion } from '../../services/canvas-operations';
+import { usesGPTImage26ResultColumns, getGPTImage26ResultColumnOrder } from '../../utils/gpt-image-26-result-layout';
 import {
   getImageTaskResultDimensions,
   resolveImageTaskInsertionDimensions,
 } from '../../utils/task-utils';
-import { bindImageTaskToCanvasInsertion } from '../../utils/canvas-media-preview';
+import {
+  bindImageTaskToCanvasInsertion,
+  getCachedImageInsertionUrls,
+} from '../../utils/canvas-media-preview';
 import { normalizeImageDataUrl } from '@aitu/utils';
 import {
   buildTaskDownloadItems,
@@ -68,9 +77,15 @@ import { analytics } from '../../utils/umami-analytics';
 import { DRAWER_PIN_KEYS } from '../../utils/drawer-pin';
 import {
   buildImageTaskAIInputPrefillData,
+  buildImageRerollPrefillData,
   buildImageTaskPrefillInitialData,
 } from '../../utils/image-task-prefill';
-import { requestAIInputPrefill } from '../../services/ai-input-ui-events';
+import { requestAIInputReroll } from '../../services/ai-input-ui-events';
+import { getCanvasBoardBinding } from '../../services/canvas-operations/canvas-board-ref';
+import {
+  getPreparedImageRecipe,
+  prepareImageGenerationRecipe,
+} from '../../services/image-generation-recipe';
 import './task-queue.scss';
 import { HoverTip } from '../shared';
 import { createMiniMaxH3RegenerationTask } from '../../services/minimax-h3-regeneration-service';
@@ -151,6 +166,11 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
     'completed'
   );
   const [searchText, setSearchText] = useState<string>('');
+  const [dateRange, setDateRange] = useState<TaskDateRange>([]);
+  const taskFilters = useMemo(
+    () => buildTaskQueueFilters(searchText, dateRange),
+    [searchText, dateRange]
+  );
   const [typeFilter, setTypeFilter] = useState<
     'all' | 'image' | 'video' | 'audio' | 'text' | 'character'
   >('all');
@@ -187,7 +207,8 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
   const [syncProgress, setSyncProgress] = useState(0);
 
   // Check if showing characters view
-  const isCharacterView = typeFilter === 'character';
+  const isCharacterView =
+    typeFilter === 'character' && activeTab !== 'archived';
 
   // Initialize media cache status on component mount
   useEffect(() => {
@@ -261,29 +282,9 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
       );
     }
 
-    // Apply search filter
-    if (searchText.trim()) {
-      const searchLower = searchText.toLowerCase().trim();
-      tasksToFilter = tasksToFilter.filter(
-        (task) =>
-          task.params.prompt.toLowerCase().includes(searchLower) ||
-          String(task.result?.title || '')
-            .toLowerCase()
-            .includes(searchLower) ||
-          String(task.result?.lyricsTitle || '')
-            .toLowerCase()
-            .includes(searchLower) ||
-          String(task.result?.lyricsText || '')
-            .toLowerCase()
-            .includes(searchLower) ||
-          String(task.result?.chatResponse || '')
-            .toLowerCase()
-            .includes(searchLower) ||
-          (task.result?.lyricsTags || []).some((tag) =>
-            String(tag).toLowerCase().includes(searchLower)
-          )
-      );
-    }
+    tasksToFilter = tasksToFilter.filter((task) =>
+      matchesTaskQueueFilters(task, taskFilters)
+    );
 
     // Sort by time - newest first (reverse chronological)
     return [...tasksToFilter].sort((a, b) => b.createdAt - a.createdAt);
@@ -295,7 +296,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
     failedTasks,
     cancelledTasks,
     typeFilter,
-    searchText,
+    taskFilters,
   ]);
 
   // Handle clear action
@@ -594,6 +595,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
               metadata: {
                 prompt: task.params.prompt,
                 generationTaskId: task.id,
+                ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
               },
             },
           ],
@@ -611,23 +613,63 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
     try {
       const taskResult = task.result!;
       if (task.type === TaskType.IMAGE) {
+        const binding = getCanvasBoardBinding();
+        const boardGuard = () => {
+          const current = getCanvasBoardBinding();
+          return current?.board === board && current?.boardId === binding?.boardId;
+        };
+        try {
+          await taskQueueService.waitForTaskPersistence?.(task.id);
+          const completeTask = await taskStorageReader.getTask(task.id);
+          if (completeTask) {
+            await prepareImageGenerationRecipe(task, completeTask, board.children);
+          }
+        } catch (error) {
+          console.warn('[TaskQueue] Unable to retain generation inputs:', error);
+        }
+        if (!boardGuard()) return;
+        const recipe = getPreparedImageRecipe(task);
         const urls = taskResult.urls?.length
           ? taskResult.urls
           : [taskResult.url];
         const insertionResult = await executeCanvasInsertion({
           board,
+          imageInsertionPolicy: 'generated-result',
+          boardGuard,
           items: urls.map((url) => ({
             type: 'image',
             content: normalizeImageDataUrl(url),
             groupId: urls.length > 1 ? `task-image-${task.id}` : undefined,
+            columnOrder: getGPTImage26ResultColumnOrder(task, url),
             dimensions: resolveImageTaskInsertionDimensions(task),
+            metadata: {
+              prompt: task.params.prompt,
+              generationTaskId: task.id,
+                ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
+              ...(recipe ? { imageGenerationRecipe: recipe } : {}),
+            },
             waitForImageLoad: true,
           })),
+          imageLayout: usesGPTImage26ResultColumns(task) ? 'task-columns' : undefined,
         });
         if (!insertionResult.success) {
           throw new Error(insertionResult.error || '图片插入失败');
         }
         bindImageTaskToCanvasInsertion(board, insertionResult, task.id);
+        const cachedUrls = await getCachedImageInsertionUrls(
+          board,
+          insertionResult
+        );
+        if (cachedUrls?.length === urls.length) {
+          taskQueueService.updateTaskStatus(task.id, task.status, {
+            result: {
+              ...taskResult,
+              url: cachedUrls[0],
+              urls: cachedUrls.length > 1 ? cachedUrls : undefined,
+              cacheWarning: undefined,
+            },
+          });
+        }
         MessagePlugin.success(
           urls.length > 1 ? '多图已插入到白板' : '图片已插入到白板'
         );
@@ -641,6 +683,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
               metadata: {
                 prompt: task.params.prompt,
                 generationTaskId: task.id,
+                ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
               },
             },
           ],
@@ -673,6 +716,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
                   tags: getLyricsTags(taskResult),
                   prompt: task.params.prompt,
                   generationTaskId: task.id,
+                ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
                 },
               },
             ],
@@ -704,6 +748,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
             taskResult.clipIds?.[0],
           clipIds: taskResult.clipIds,
           generationTaskId: task.id,
+                ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
         };
 
         const insertionResult = await executeCanvasInsertion({
@@ -760,6 +805,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
               metadata: {
                 prompt: task.params.prompt,
                 generationTaskId: task.id,
+                ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
               },
             },
           ],
@@ -783,20 +829,26 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
   };
 
   const handleRegenerate = async (taskId: string) => {
-    const task =
-      (await taskStorageReader.getTask(taskId)) ||
-      taskQueueService.getTask(taskId) ||
-      tasks.find((item) => item.id === taskId);
-    if (!task || task.type !== TaskType.IMAGE) {
-      MessagePlugin.warning('未找到可回填的图片任务');
-      return;
-    }
+    try {
+      const binding = getCanvasBoardBinding();
+      const task = await taskStorageReader.getTask(taskId);
+      if (getCanvasBoardBinding()?.boardId !== binding?.boardId) return;
+      if (!task || task.type !== TaskType.IMAGE) {
+        MessagePlugin.warning('未找到可回填的图片任务');
+        return;
+      }
 
-    requestAIInputPrefill({
-      ...buildImageTaskAIInputPrefillData(task),
-      source: 'task-queue',
-    });
-    onTaskAction?.('regenerate', taskId);
+      requestAIInputReroll({
+        ...buildImageRerollPrefillData(buildImageTaskAIInputPrefillData(task)),
+        source: 'task-queue',
+        boardId: binding?.boardId || undefined,
+      });
+      onTaskAction?.('regenerate', taskId);
+    } catch (error) {
+      MessagePlugin.error(
+        error instanceof Error ? error.message : '无法恢复原生成输入'
+      );
+    }
   };
 
   const handleUpgradeTo2K = async (taskId: string) => {
@@ -922,6 +974,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
                   : task.result?.duration,
               prompt: task.params.prompt,
               generationTaskId: task.id,
+                ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
               tags:
                 typeof task.params.tags === 'string'
                   ? task.params.tags
@@ -949,6 +1002,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
                 duration: task.result?.duration,
                 prompt: task.params.prompt,
                 generationTaskId: task.id,
+                ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
                 tags:
                   typeof task.params.tags === 'string'
                     ? task.params.tags
@@ -980,6 +1034,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
               urls.length > 1 ? `${title} (${i + 1}/${urls.length})` : title,
             prompt: task.params.prompt,
             generationTaskId: task.id,
+                ...(task.params.generationNodeId ? { generationNodeId: task.params.generationNodeId } : {}),
           });
         }
       }
@@ -1089,9 +1144,13 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
         <TabPanel value="archived" label={archivedTabLabel} />
       </Tabs>
 
-      {activeTab !== 'archived' && (
-        <div className="task-queue-panel__filters">
-          {/* Simplified Type Filters */}
+      <div
+        className={`task-queue-panel__filters${
+          activeTab === 'archived' ? ' task-queue-panel__filters--archived' : ''
+        }`}
+      >
+        {/* Simplified Type Filters */}
+        {activeTab !== 'archived' && (
           <div className="task-queue-panel__type-filters">
             <HoverTip content={`全部 (${typeCounts.all})`}>
               <Button
@@ -1184,57 +1243,54 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
               </Button>
             </HoverTip>
           </div>
+        )}
 
-          {/* Search row integrated in the same line */}
-          <div className="task-queue-panel__search-row">
-            <Input
-              value={searchText}
-              onChange={(value) => setSearchText(value)}
-              placeholder="搜索..."
-              clearable
-              prefixIcon={<SearchIcon />}
-              size="small"
-              className="task-queue-panel__search-input"
-            />
-
-            <div className="task-queue-panel__filter-actions">
-              <HoverTip content={selectionMode ? '退出多选' : '批量操作'}>
-                <Button
-                  size="small"
-                  variant={selectionMode ? 'base' : 'outline'}
-                  theme={selectionMode ? 'primary' : 'default'}
-                  icon={<CheckDoubleIcon />}
-                  data-track="task_click_toggle_selection"
-                  onClick={handleToggleSelectionMode}
-                >
-                  {selectionMode ? '退出' : '多选'}
-                </Button>
-              </HoverTip>
-
-              {failedTasks.length > 0 && !selectionMode && (
-                <HoverTip content="清除失败">
+        <TaskQueueSearchFilters
+          searchText={searchText}
+          onSearchTextChange={setSearchText}
+          dateRange={dateRange}
+          onDateRangeChange={setDateRange}
+          actions={
+            activeTab !== 'archived' ? (
+              <div className="task-queue-panel__filter-actions">
+                <HoverTip content={selectionMode ? '退出多选' : '批量操作'}>
                   <Button
                     size="small"
-                    variant="text"
-                    theme="default"
-                    icon={
-                      <DeleteIcon
-                        style={{ color: 'var(--td-text-color-placeholder)' }}
-                      />
-                    }
-                    data-track="task_click_clear_failed"
-                    onClick={() => handleClear('failed')}
-                    className="task-queue-panel__clear-btn"
-                  />
+                    variant={selectionMode ? 'base' : 'outline'}
+                    theme={selectionMode ? 'primary' : 'default'}
+                    icon={<CheckDoubleIcon />}
+                    data-track="task_click_toggle_selection"
+                    onClick={handleToggleSelectionMode}
+                  >
+                    {selectionMode ? '退出' : '多选'}
+                  </Button>
                 </HoverTip>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+
+                {failedTasks.length > 0 && !selectionMode && (
+                  <HoverTip content="清除失败">
+                    <Button
+                      size="small"
+                      variant="text"
+                      theme="default"
+                      icon={
+                        <DeleteIcon
+                          style={{ color: 'var(--td-text-color-placeholder)' }}
+                        />
+                      }
+                      data-track="task_click_clear_failed"
+                      onClick={() => handleClear('failed')}
+                      className="task-queue-panel__clear-btn"
+                    />
+                  </HoverTip>
+                )}
+              </div>
+            ) : undefined
+          }
+        />
+      </div>
 
       {/* Batch action bar - shown when in selection mode */}
-      {selectionMode && !isCharacterView && (
+      {selectionMode && !isCharacterView && activeTab !== 'archived' && (
         <div className="task-queue-panel__batch-actions">
           <div className="task-queue-panel__batch-select">
             <Checkbox
@@ -1339,6 +1395,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
         ) : activeTab === 'archived' ? (
           /* Archived Task List View */
           <ArchivedTaskList
+            filters={taskFilters}
             onPreviewOpen={handlePreviewOpen}
             onDownload={handleDownload}
             className="task-queue-panel__list"
@@ -1378,7 +1435,9 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
                 <div className="task-queue-panel__empty">
                   <div className="task-queue-panel__empty-icon">📋</div>
                   <div className="task-queue-panel__empty-text">
-                    {activeTab === 'all'
+                    {searchText.trim() || dateRange[0] || dateRange[1]
+                      ? '没有符合筛选条件的任务'
+                      : activeTab === 'all'
                       ? '暂无任务'
                       : `暂无${
                           activeTab === 'active'

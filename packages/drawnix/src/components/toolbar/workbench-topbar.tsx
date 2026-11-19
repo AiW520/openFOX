@@ -1,6 +1,6 @@
 import React from 'react';
 import { ATTACHED_ELEMENT_CLASS_NAME, BoardTransforms, PlaitBoard } from '@plait/core';
-import { ArrowLeft, Focus, Layers, SlidersHorizontal, Upload } from 'lucide-react';
+import { Focus, Layers, SlidersHorizontal, Upload } from 'lucide-react';
 import { useDrawnix, DialogType } from '../../hooks/use-drawnix';
 import { useI18n } from '../../i18n';
 import { generateUUID } from '../../utils/runtime-helpers';
@@ -32,17 +32,10 @@ export const WorkbenchTopbar = React.memo(function WorkbenchTopbar({
       className={`workbench-topbar ${ATTACHED_ELEMENT_CLASS_NAME}`}
       data-testid="workbench-topbar"
     >
-      <button
-        type="button"
-        className="workbench-topbar__brand"
-        aria-label={zh ? '返回工作台首页' : 'Back to workbench home'}
-        title={zh ? '返回工作台首页' : 'Back to workbench home'}
-        onClick={onBackToNewHome}
-      >
-        <ArrowLeft size={14} aria-hidden="true" />
+      <div className="workbench-topbar__brand" aria-label="OpenFox">
         {!compact && <img src="/brand/openfox-mark.png" alt="" width={24} height={24} style={{ borderRadius: 6 }} />}
-        <span>{compact ? (zh ? '首页' : 'Home') : 'OpenFox'}</span>
-      </button>
+        <span>OpenFox</span>
+      </div>
       <div
         className="workbench-topbar__version"
         role="group"

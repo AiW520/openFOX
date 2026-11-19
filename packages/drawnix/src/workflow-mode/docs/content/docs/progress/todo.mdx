@@ -5,9 +5,9 @@ description: Planned follow-up work
 
 # TODO
 
-- 服务器恢复后，一并部署首页仅首次自动展示和更新后自动获取模型；恢复连接前不将本地完成描述为已上线。
+- 双画布上游后续：取得 OpenFox 对 Seedream 5.5/Flash、Kling 4、Vidu Q3/Q4、Suno v2、MJ V8.2/Mix 和 GPT Image 2.6 扩展参数的明确接口契约与可用测试权限后，再逐项启用。模型目录出现型号不等于供应商专属协议已获支持。
 
-- 阿里云实例 47.107.92.13 恢复连接后，部署并验收更新后自动刷新模型目录。当前本机与 TX-server 均无法访问网站，SSH 握手超时；需通过阿里云控制台确认实例健康、资源使用和网络状态后定位，不将故障直接归因于前端发布。
+- 回归套件后续：将 Tuzi 专属协议/代理/目录与 OpenFox 合同测试明确分开，保留上游断言用于兼容性对照，处理既有失败；本轮不宣称全量测试通过。见根目录 `docs/qa-dual-canvas-upstream.md`。
 
 - GPT Image 2.6 后续：使用 OpenFox 测试令牌逐型号验收真实生图、参考图编辑、GIF、计费和批量动图性能；尺寸/画质等参数在当前渠道确认后再开放。SVG、markup、complexity 需要 API 服务端与上游独立验证，不通过前端放开参数宣称完成。见根目录 `docs/qa-gpt-image-26.md`。
 

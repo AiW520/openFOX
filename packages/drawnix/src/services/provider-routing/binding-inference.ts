@@ -1,6 +1,14 @@
+import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
+import { getSunoNativeAction, isSunoNativeModel } from '../suno-native';
+import {
+  SEEDREAM_FLASH_MODEL_ID,
+  SEEDREAM_FLASH_PATH,
+  SEEDREAM_FLASH_REQUEST_SCHEMA,
+} from '../../constants/seedream-flash';
 import {
   isAsyncImageModel,
   ModelVendor,
+  SEEDREAM_55_MODEL_ID,
   type ModelConfig,
 } from '../../constants/model-config';
 import type { PricingEndpointInfo } from '../../utils/model-pricing-types';
@@ -10,12 +18,13 @@ import {
 } from '../../utils/seedance-model';
 import type { ImageApiCompatibility } from '../../utils/settings-types';
 import {
-  isTuziGPTImageLegacyAlias,
+  isTuziGPTImageAlias,
   OFFICIAL_GPT_IMAGE_EDIT_REQUEST_SCHEMA,
   TUZI_GPT_IMAGE_EDIT_REQUEST_SCHEMA,
 } from '../model-adapters/image-request-schemas';
 import { isTuziCompatibleBaseUrl } from './tuzi-api-endpoints';
 import { inferAllBindingHintsFromEndpoints } from './endpoint-binding-inference';
+import { getSunoV2Action, isSunoV2Model } from '../suno-v2';
 import type { ProviderModelBinding, ProviderProfileSnapshot } from './types';
 
 function buildBindingId(
@@ -138,7 +147,7 @@ function isKlingO1Model(model: ModelConfig): boolean {
 }
 
 function isStandardKlingVideoModel(model: ModelConfig): boolean {
-  if (model.type !== 'video' || isKlingO1Model(model)) {
+  if (model.type !== 'video' || isKlingO1Model(model) || model.id.toLowerCase() === 'kling-4.0') {
     return false;
   }
 
@@ -257,7 +266,7 @@ function resolveImageApiCompatibility(
 
   if (
     isTuziProfile(profile) &&
-    (isGptImageModel(model) || isTuziGPTImageLegacyAlias(model.id))
+    (isGptImageModel(model) || isTuziGPTImageAlias(model.id))
   ) {
     return 'tuzi-gpt-image';
   }
@@ -401,8 +410,20 @@ function inferImageBindings(
     isGeminiFamilyModel(model) && !isAsyncImageModel(model.id);
   const isGPTImageCompatibleModel =
     isGptImageModel(model) ||
-    (isTuziProfile(profile) && isTuziGPTImageLegacyAlias(model.id));
+    (isTuziProfile(profile) && isTuziGPTImageAlias(model.id));
   const isNanoBanana21 = model.id === 'gemini-nano-banana-2.1';
+
+  if (model.id === SEEDREAM_FLASH_MODEL_ID) {
+    return [buildBinding(profile, model, {
+      protocol: 'openai.images.generations',
+      requestSchema: SEEDREAM_FLASH_REQUEST_SCHEMA,
+      responseSchema: 'openai.image.data',
+      submitPath: SEEDREAM_FLASH_PATH,
+      baseUrlStrategy: 'trim-v1',
+      metadata: { image: { action: 'generation', maxImageCount: 10, supportsMask: false } },
+      priority: 630, confidence: 'high', source: 'template',
+    })];
+  }
 
   if (isTuziProfile(profile) && model.id === 'flux-3-image') {
     return [buildBinding(profile, model, {
@@ -449,12 +470,18 @@ function inferImageBindings(
   }
 
   if (isSeedreamModel(model)) {
+    const useTuziSeedream55V3 =
+      isTuziProfile(profile) &&
+      model.id.toLowerCase() === SEEDREAM_55_MODEL_ID.toLowerCase();
     bindings.push(
       buildBinding(profile, model, {
         protocol: 'openai.images.generations',
         requestSchema: 'openai.image.seedream-json',
         responseSchema: 'openai.image.data',
-        submitPath: '/images/generations',
+        submitPath: useTuziSeedream55V3
+          ? '/api/v3/images/generations'
+          : '/images/generations',
+        ...(useTuziSeedream55V3 ? { baseUrlStrategy: 'trim-v1' } : {}),
         priority: 520,
         confidence: 'high',
         source: 'template',
@@ -608,6 +635,7 @@ function inferVideoBindings(
   model: ModelConfig
 ): ProviderModelBinding[] {
   const bindings: ProviderModelBinding[] = [];
+  const tuziConfig = getTuziVideoModelConfig(model.id);
 
   if (isStandardKlingVideoModel(model)) {
     bindings.push(
@@ -658,6 +686,7 @@ function inferVideoBindings(
   if (isHappyHorseModel(model)) {
     bindings.push(
       buildBinding(profile, model, {
+        baseUrlStrategy: tuziConfig ? 'ensure-v1' : undefined,
         protocol: 'happyhorse.video',
         requestSchema: 'happyhorse.video.json',
         responseSchema: 'happyhorse.video.task',
@@ -731,15 +760,25 @@ function inferVideoBindings(
 
     bindings.push(
       buildBinding(profile, model, {
+        baseUrlStrategy: tuziConfig ? 'ensure-v1' : undefined,
         protocol: 'openai.async.video',
-        requestSchema: isSeedance2Model(model)
+        requestSchema: tuziConfig ? 'tuzi.video.generation-json'
+          : isSeedance2Model(model)
           ? 'doubao.seedance-2.video.content-json'
           : 'openai.video.form-input-reference',
         responseSchema: 'openai.async.task',
         submitPath: '/videos',
         pollPathTemplate: '/videos/{taskId}',
         metadata:
-          seedance2Metadata ||
+          (tuziConfig ? {
+            video: {
+              allowedDurations: [...tuziConfig.durationOptions.map((option) => option.value), ...(model.id === 'wan3.0-video' ? ['-1'] : [])],
+              defaultDuration: tuziConfig.defaultDuration,
+              durationField: model.id === 'wan3.0-video' || tuziConfig.provider === 'vidu' ? 'duration' : 'seconds',
+              strictDurationValidation: true,
+              downloadPathTemplate: '/videos/{taskId}/content',
+            },
+          } : undefined) || seedance2Metadata ||
           (isSoraModel(model) && isOfficialOpenAIProfile(profile)
             ? {
                 video: {
@@ -769,6 +808,33 @@ function inferAudioBindings(
   model: ModelConfig
 ): ProviderModelBinding[] {
   const bindings: ProviderModelBinding[] = [];
+
+  if (isSunoNativeModel(model.id)) {
+    if (!isTuziProfile(profile)) return [];
+    const action = getSunoNativeAction(model.id);
+    return [buildBinding(profile, model, {
+      protocol: 'tuzi.suno.native', requestSchema: 'tuzi.suno.native.submit', responseSchema: 'tuzi.suno.native.task',
+      submitPath: action.path, pollPathTemplate: action.pollPath ? action.pollPath.includes('{taskId}') ? action.pollPath : `${action.pollPath}?taskId={taskId}` : undefined, baseUrlStrategy: 'trim-v1',
+      metadata: { audio: { action: action.action } }, priority: 400, confidence: 'high', source: 'template',
+    })];
+  }
+
+  if (isSunoV2Model(model.id)) {
+    const action = getSunoV2Action(model.id);
+    if (action?.supported && isTuziProfile(profile)) {
+      bindings.push(buildBinding(profile, model, {
+        protocol: 'tuzi.suno.v2',
+        requestSchema: 'tuzi.suno.v2.submit',
+        responseSchema: 'tuzi.suno.v2.task',
+        submitPath: `/suno/v2/${action.action}`,
+        pollPathTemplate: '/suno/v2/fetch/{taskId}',
+        baseUrlStrategy: 'trim-v1',
+        metadata: { audio: { action: action.action } },
+        priority: 400, confidence: 'high', source: 'template',
+      }));
+    }
+    return bindings;
+  }
 
   if (
     isSunoModel(model) &&
@@ -831,6 +897,13 @@ function shouldUseDiscoveredEndpointHintForModel(
   profile: ProviderProfileSnapshot,
   model: ModelConfig
 ): boolean {
+  if (model.id === SEEDREAM_FLASH_MODEL_ID) return false;
+  if (isSunoNativeModel(model.id)) return false;
+  if (isSunoV2Model(model.id)) {
+    const action = getSunoV2Action(model.id);
+    return !!action?.supported && hint.protocol === 'tuzi.suno.v2' && hint.submitPath === `/suno/v2/${action.action}`;
+  }
+  if (hint.protocol === 'tuzi.suno.v2' || hint.protocol === 'tuzi.suno.native') return false;
   if (isTuziProfile(profile) && model.id === 'flux-3-image') {
     return hint.protocol === 'openai.images.generations';
   }
@@ -870,6 +943,8 @@ export function inferBindingsForProviderModel(
   endpointHints?: Record<string, PricingEndpointInfo> | null
 ): ProviderModelBinding[] {
   let bindings: ProviderModelBinding[];
+  // Native Suno IDs remain audio even in stale catalogs marked as chat models.
+  if (isSunoNativeModel(model.id) || isSunoV2Model(model.id)) model = { ...model, type: 'audio' };
   switch (model.type) {
     case 'text':
       bindings = inferTextBindings(profile, model);

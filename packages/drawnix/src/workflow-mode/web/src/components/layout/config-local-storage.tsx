@@ -120,7 +120,8 @@ function storeLabel(name: string, t: TFunction) {
     return key ? t(`config.localStorage.stores.${key}`) : name;
 }
 
-function formatStorageBytes(bytes: number) {
+function formatStorageBytes(bytes: number | null) {
+    if (bytes === null) return "—";
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;

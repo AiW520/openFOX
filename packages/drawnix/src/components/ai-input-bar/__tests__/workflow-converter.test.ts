@@ -14,7 +14,12 @@ import {
 } from '../workflow-converter';
 import type { ParsedGenerationParams } from '../../../utils/ai-input-parser';
 import type { CanvasAssociationRef } from '../../../types/task.types';
+import { buildBoundTargetGenerationParams } from '../target-bound-taskbar-state';
+import { buildImageTaskAIInputPrefillData, buildImageRerollPrefillData } from '../../../utils/image-task-prefill';
+import { TaskType, TaskStatus } from '../../../types/task.types';
 import { initializeMCP } from '../../../mcp';
+import { buildGPTImageGenerationBody } from '../../../services/model-adapters/gpt-image-adapter';
+import { buildTuziGPTImageRequestBody } from '../../../services/model-adapters/tuzi-gpt-image-adapter';
 
 vi.hoisted(() => {
   const storage = new Map<string, string>();
@@ -135,7 +140,103 @@ describe('workflow-converter', () => {
   });
 
   describe('convertDirectGenerationToWorkflow', () => {
+    it('keeps Flash controls and reference images across separately expanded batch steps', () => {
+      const workflow = convertDirectGenerationToWorkflow(createMockParams({
+        modelId: 'doubao-seedream-5-0-flash-260915', count: 2, size: '1.5K',
+        extraParams: { background: 'transparent', output_format: 'png', watermark: 'false', optimize_prompt_mode: 'standard' },
+      }), ['https://example.com/alpha.png']);
+      expect(workflow.steps).toHaveLength(2);
+      for (const step of workflow.steps) {
+        expect(step.args).toMatchObject({ model: 'doubao-seedream-5-0-flash-260915', size: '1.5K',
+          referenceImages: ['https://example.com/alpha.png'], params: { background: 'transparent', output_format: 'png', watermark: 'false', optimize_prompt_mode: 'standard' } });
+        expect(step.args.params).not.toHaveProperty('n');
+      }
+    });
     describe('图片生成场景', () => {
+      it('preserves original inputs and output parameters through reroll workflow construction', () => {
+        const input = buildImageRerollPrefillData(buildImageTaskAIInputPrefillData({
+          id: 'source-task', type: TaskType.IMAGE, status: TaskStatus.COMPLETED, createdAt: 1, updatedAt: 1,
+          params: { prompt: 'original', model: 'gpt-image-2', referenceImages: ['/a.png', '/b.png', '/c.png'],
+            batchTotal: 4, outputFormat: 'webp', outputCompression: 0, background: 'transparent', params: { seed: 123 } },
+        }));
+        const workflow = convertDirectGenerationToWorkflow(createMockParams({
+          modelId: input.model!, prompt: input.prompt, count: input.count!, extraParams: input.params,
+        }), input.images!.map((image) => image.url));
+        expect(workflow.steps).toHaveLength(1);
+        expect(workflow.steps[0].args).toMatchObject({ referenceImages: ['/a.png', '/b.png', '/c.png'], sourceTaskId: 'source-task' });
+        const body = buildGPTImageGenerationBody({ model: 'gpt-image-2', prompt: 'original', params: workflow.steps[0].args.params as Record<string, unknown> });
+        expect(body).toMatchObject({ background: 'transparent', output_format: 'webp', output_compression: 0 });
+        expect(workflow.steps[0].args.params).not.toHaveProperty('seed');
+      });
+      it.each(['gif', 'gif_official'])('keeps %s hints out of displayed batch prompts while including them in every request and retry', (output) => {
+        const workflow = convertDirectGenerationToWorkflow(createMockParams({
+          modelId: 'gpt-image-2.6', prompt: '生成一张好看的风景图片', count: 2,
+          extraParams: { gpt_image_26_output: output, background: 'transparent', frame_count: '48' },
+        }));
+        for (const step of workflow.steps) {
+          const before = JSON.stringify(step.args);
+          const request = {
+            model: step.args.model as string,
+            prompt: step.args.prompt as string,
+            params: step.args.params as Record<string, unknown>,
+          };
+          for (const build of [buildGPTImageGenerationBody, buildTuziGPTImageRequestBody]) {
+            for (let attempt = 0; attempt < 2; attempt++) {
+              expect(build(request)).toMatchObject({
+                prompt: '生成一张好看的风景图片\n透明图\n生成 GIF 图',
+                background: 'transparent', output_format: 'gif', frame_count: 48,
+              });
+            }
+          }
+          expect(step.args.prompt).toBe('生成一张好看的风景图片');
+          expect(JSON.stringify(step.args)).toBe(before);
+        }
+      });
+
+      it.each(['gpt-image-2.6', 'gpt-image-2.6-sunburst'])('keeps the output type and format options on each queued %s task', (modelId) => {
+        const workflow = convertDirectGenerationToWorkflow(createMockParams({
+          modelId, count: 2,
+          extraParams: { gpt_image_26_output: 'svg', svg_model: 'gpt-5.5' },
+        }));
+        expect(workflow.steps).toHaveLength(2);
+        for (const step of workflow.steps) {
+          expect(step.args).toMatchObject({
+            model: modelId,
+            params: { gpt_image_26_output: 'svg', svg_model: 'gpt-5.5' },
+          });
+        }
+      });
+
+      it.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'])('preserves %s transparent image options on every task in a batch', (modelId) => {
+        const extraParams = {
+          gpt_image_26_output: 'auto', background: 'transparent',
+          output_format: 'webp', output_compression: '80', quality: 'high', input_fidelity: 'high',
+        };
+        const workflow = convertDirectGenerationToWorkflow(createMockParams({
+          modelId, count: 2, extraParams,
+        }));
+        expect(workflow.steps).toHaveLength(2);
+        for (const step of workflow.steps) {
+          expect(step.args).toMatchObject({ model: modelId, params: extraParams });
+          expect(step.args.prompt).toBe('test prompt');
+        }
+      });
+
+      it('preserves parameter GIF transparency and quality on every queued task', () => {
+        const extraParams = {
+          gpt_image_26_output: 'gif_official', background: 'transparent',
+          quality: 'high', frame_count: '9',
+        };
+        const workflow = convertDirectGenerationToWorkflow(createMockParams({
+          modelId: 'gpt-image-2.6-flare', count: 2, extraParams,
+        }));
+        expect(workflow.steps).toHaveLength(2);
+        for (const step of workflow.steps) {
+          expect(step.args).toMatchObject({ model: 'gpt-image-2.6-flare', params: extraParams });
+          expect(step.args.prompt).toBe('test prompt');
+        }
+      });
+
       it('应该正确转换单张图片生成请求', () => {
         const params = createMockParams({
           generationType: 'image',
@@ -210,20 +311,18 @@ describe('workflow-converter', () => {
             expect(workflow.steps[0].args.params).toMatchObject({
               background, resolution: '2k', quality: 'high',
             });
-            expect(workflow.steps[0].args.prompt).toBe(
-              background === 'transparent' ? 'test prompt\n透明图' : 'test prompt'
-            );
+            expect(workflow.steps[0].args.prompt).toBe('test prompt');
           }
         }
       );
 
-      it('appends the transparent suffix even when already present across batch steps', () => {
+      it('preserves user-written transparency text across batch steps', () => {
         const params = createMockParams({
           prompt: '一朵荷花\n透明图', count: 3,
           extraParams: { background: 'transparent' },
         });
         for (const step of convertDirectGenerationToWorkflow(params).steps) {
-          expect(step.args.prompt).toBe('一朵荷花\n透明图\n透明图');
+          expect(step.args.prompt).toBe('一朵荷花\n透明图');
         }
         expect(params.prompt).toBe('一朵荷花\n透明图');
       });
@@ -321,6 +420,22 @@ describe('workflow-converter', () => {
           referenceImages: ['https://example.com/source.png'],
           generationMode: 'image_edit',
           maskImage: '/__aitu_cache__/image/mask.png',
+        });
+      });
+
+      it('绑定图片编辑参数不会将蒙版模式覆盖为普通图生图', () => {
+        const extraParams = buildBoundTargetGenerationParams({
+          elementId: 'cup-image', prompt: '陶瓷杯',
+        }, 1, { url: '/source-resized.png', maskImage: '/mask.png' });
+        const params = createMockParams({
+          modelId: 'image-2.5', generationType: 'image', prompt: '把杯子改为红色',
+          extraParams: extraParams || {},
+        });
+        const workflow = convertDirectGenerationToWorkflow(params, ['/original.png']);
+        expect(workflow.steps[0].args).toMatchObject({
+          model: 'image-2.5', generationMode: 'image_edit',
+          referenceImages: ['/source-resized.png'], maskImage: '/mask.png',
+          replaceElementId: 'cup-image', targetElementId: 'cup-image',
         });
       });
 
@@ -553,6 +668,27 @@ describe('workflow-converter', () => {
     });
 
     describe('音频生成场景', () => {
+      it.each(['suno/create-voice', 'suno/add-instrumental', 'suno/add-vocals'])('rejects excluded v2 model %s before building a workflow', (modelId) => {
+        expect(() => convertDirectGenerationToWorkflow(createMockParams({
+          generationType: 'audio', modelId, prompt: 'test', extraParams: { sunoV2Body: {} },
+        }))).toThrow('不可用');
+      });
+      it('forwards native v2 bodies without legacy Markdown transformation', () => {
+        const sunoV2Body = { custom: true, instrumental: false, prompt: '[Verse]\nHello', duration: 10 };
+        const sunoV2Resources = [{ id: 'm', kind: 'music_id', profileId: 'p' }];
+        const workflow = convertDirectGenerationToWorkflow(createMockParams({
+          generationType: 'audio', modelId: 'suno/music', prompt: '# Song\n标签: pop\n[Verse]\nHello',
+          extraParams: { sunoV2Body, sunoV2Resources },
+        }));
+        expect(workflow.steps[0].args).toMatchObject({
+          sunoAction: 'music', prompt: '# Song\n标签: pop\n[Verse]\nHello', params: { sunoV2Body, sunoV2Resources },
+        });
+        expect(workflow.steps[0].args.title).toBeUndefined();
+      });
+
+      it('rejects unavailable legacy aliases instead of sending a music request', () => {
+        expect(() => convertDirectGenerationToWorkflow(createMockParams({ generationType: 'audio', modelId: 'suno_persona_unknown' }))).toThrow('不可用');
+      });
       it('应该正确转换音频生成请求并保留工作流元数据', () => {
         const params = createMockParams({
           generationType: 'audio',

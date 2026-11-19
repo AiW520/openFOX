@@ -26,6 +26,7 @@ import {
   resolveTaskbarDraftAfterSubmission,
   shouldBindGenerationTarget,
   shouldReleaseBoundTargetPromptDismissal,
+  shouldUseBoundTargetAsReference,
   shouldUseBoundTargetForSubmission,
   supportsBoundTargetFollowControls,
   storeBoundTargetTaskbarDraft,
@@ -54,6 +55,13 @@ function createFollowStorage(initialValue?: string) {
 }
 
 describe('target-bound-taskbar-state', () => {
+  it('本地缩放图片复用来源提示词，同时优先保留自身的生成提示词', () => {
+    const localImageOperation = { type: 'resize', sourcePrompt: '  原图风景提示词  ' };
+    expect(readBoundTargetGenerationPrompt({ localImageOperation }, 'image')).toBe('原图风景提示词');
+    expect(readBoundTargetGenerationPrompt({ localImageOperation, generationPrompt: '新生成提示词' }, 'image')).toBe('新生成提示词');
+    expect(readBoundTargetGenerationPrompt({ localImageOperation }, 'video')).toBe('');
+    expect(readBoundTargetGenerationPrompt({ localImageOperation: { sourcePrompt: 123 } }, 'image')).toBe('');
+  });
   it('跨媒体目标只读取明确的生成提示词元数据', () => {
     expect(
       readBoundTargetGenerationPrompt(
@@ -578,6 +586,53 @@ describe('target-bound-taskbar-state', () => {
     expect(shouldUseBoundTargetForSubmission('text', 'reference')).toBe(false);
   });
 
+  it.each([
+    ['agent', 'image'],
+    ['agent', 'video'],
+    ['agent', 'audio'],
+    ['agent', 'text'],
+    ['video', 'image'],
+    ['image', 'video'],
+    ['text', 'audio'],
+    ['audio', 'text'],
+  ] as const)(
+    '%s 模式选中 %s 时只作参考，不生成原位替换参数',
+    (generationType, targetType) => {
+      const useAsReference = shouldUseBoundTargetAsReference(
+        generationType,
+        targetType,
+        false,
+        false
+      );
+      const mode = useAsReference ? 'reference' : 'follow';
+      const target = { elementId: 'selected-target', prompt: '原生成提示词' };
+      const replacementTarget = shouldUseBoundTargetForSubmission(generationType, mode)
+        ? target
+        : null;
+
+      expect(useAsReference).toBe(true);
+      expect(buildBoundTargetGenerationParams(replacementTarget)).toBeNull();
+    }
+  );
+
+  it.each(['image', 'video', 'audio', 'text'] as const)(
+    '%s 模式选中同类目标时保留跟随行为',
+    (targetType) => {
+      expect(
+        shouldUseBoundTargetAsReference(targetType, targetType, false, false)
+      ).toBe(false);
+    }
+  );
+
+  it('模式相同时仍尊重本次和始终只作参考设置', () => {
+    expect(
+      shouldUseBoundTargetAsReference('image', 'image', false, true)
+    ).toBe(true);
+    expect(
+      shouldUseBoundTargetAsReference('image', 'image', true, false)
+    ).toBe(true);
+  });
+
   it('仅作参考时不生成覆盖参数，跟随时保持原参数', () => {
     const target = {
       elementId: 'image-a',
@@ -645,5 +700,15 @@ describe('target-bound-taskbar-state', () => {
         5
       )
     ).toBeNull();
+  });
+
+  it('绑定图片带蒙版时保留编辑模式、匹配原图和原位替换参数', () => {
+    expect(buildBoundTargetGenerationParams({
+      elementId: 'image-a', prompt: '旧提示词', generationTaskId: 'old-task',
+    }, 1, { url: '/asset-library/source.png', maskImage: '/__aitu_cache__/mask.png' })).toMatchObject({
+      generationMode: 'image_edit', replaceElementId: 'image-a',
+      targetElementId: 'image-a', sourceTaskId: 'old-task',
+      referenceImages: ['/asset-library/source.png'], maskImage: '/__aitu_cache__/mask.png',
+    });
   });
 });

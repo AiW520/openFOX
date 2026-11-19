@@ -290,6 +290,7 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
     const videos = await Promise.all((options?.videos || []).map((video) => referenceMediaToFile(video, "ref.mp4", "invalidReferenceVideo", options)));
     const audios = await Promise.all((options?.audios || []).map((audio) => referenceMediaToFile(audio, "ref.mp3", "invalidReferenceAudio", options)));
     const mode = resolveVideoMode(config.videoMode, images.length);
+    const ratio = inferVideoRatio(config.size || "16:9");
     const body = new FormData();
     const submission = params ? resolveVideoSubmission(modelOptionName(model), params.duration === undefined ? undefined : String(params.duration), undefined, params) : undefined;
     body.append("model", submission?.model || modelOptionName(model));
@@ -309,7 +310,10 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
         if (images[0]) body.append("first_frame", images[0], "first.png");
         if (images[1]) body.append("last_frame", images[1], "last.png");
     } else {
-        images.forEach((file) => body.append("image[]", file, "ref.png"));
+        images.forEach((file, idx) => {
+            body.append("image[]", file, `ref_${idx + 1}.png`);
+            body.append("images", file, `ref_${idx + 1}.png`);
+        });
     }
     videos.forEach((file) => body.append("video[]", file));
     audios.forEach((file) => body.append("audio[]", file));

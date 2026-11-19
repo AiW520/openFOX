@@ -107,6 +107,8 @@ function collectErrorSignals(error: unknown): ErrorSignalSnapshot {
     candidate.detail,
     candidate.msg,
     candidate.code,
+    (candidate.diagnostics as Record<string, unknown> | undefined)?.apiErrorCode,
+    (candidate.details as Record<string, unknown> | undefined)?.apiErrorCode,
     typeof candidate.error === 'string' ? candidate.error : undefined,
     (candidate.error as Record<string, unknown> | undefined)?.message,
     (candidate.error as Record<string, unknown> | undefined)?.code,

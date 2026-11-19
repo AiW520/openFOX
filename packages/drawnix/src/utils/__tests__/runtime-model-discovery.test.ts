@@ -191,7 +191,7 @@ describe('runtime-model-discovery', () => {
       handleProfileSettingsChange?.();
 
       expect(getConfiguredSelectableModels('video')).toEqual([]);
-      expect(getSelectableModels('video').map((model) => model.id)).toContain(
+      expect(getSelectableModels('video').map((model) => model.id)).not.toContain(
         'veo3-fast-frames'
       );
       expect(runtimeModelDiscovery.getRevision()).toBeGreaterThan(0);
@@ -248,10 +248,98 @@ describe('runtime-model-discovery', () => {
       settingsManager: { getSetting: () => ({}), addListener: () => {}, removeListener: () => {} },
     }));
     const { runtimeModelDiscovery, getConfiguredSelectableModels } = await import('../runtime-model-discovery');
-    expect(getConfiguredSelectableModels('image').map(model => model.id)).toContain(modelId);
+    expect(getConfiguredSelectableModels('image')).toEqual([
+      expect.objectContaining({
+        id: modelId,
+        label: modelId,
+        shortLabel: modelId,
+      }),
+    ]);
     expect(getConfiguredSelectableModels('text').map(model => model.id)).not.toContain(modelId);
     const models = await runtimeModelDiscovery.discover('provider-banana', 'https://api.tu-zi.com', 'test-key');
-    expect(models).toEqual([expect.objectContaining({ id: modelId, type: 'image', supportsTools: false })]);
+    expect(models).toEqual([expect.objectContaining({
+      id: modelId,
+      label: modelId,
+      shortLabel: modelId,
+      type: 'image',
+      supportsTools: false,
+    })]);
+  });
+
+  it('模型广场只补充已鉴权型号的信息并移除旧型号', async () => {
+    const fetchMock = vi.fn(async () => {
+      return Response.json({ data: [{ id: 'gpt-image-2.5' }] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.doMock('../settings-manager', () => ({
+      LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
+      providerCatalogsSettings: {
+        get: () => [
+          {
+            profileId: 'tuzi-token-default',
+            discoveredModels: [
+              { id: 'gpt-image-2.5-exact', type: 'image', vendor: 'GPT' },
+            ],
+            selectedModelIds: ['gpt-image-2.5-exact'],
+          },
+        ],
+        addListener: () => {},
+        removeListener: () => {},
+        update: async () => {},
+      },
+      providerProfilesSettings: {
+        get: () => [
+          {
+            id: 'tuzi-token-default',
+            enabled: true,
+            baseUrl: 'https://api.tu-zi.com/v1',
+            apiKey: 'test-key',
+          },
+        ],
+        addListener: () => {},
+        removeListener: () => {},
+      },
+      invocationPresetsSettings: {
+        addListener: () => {},
+        removeListener: () => {},
+      },
+      settingsManager: {
+        getSetting: () => ({}),
+        addListener: () => {},
+        removeListener: () => {},
+      },
+    }));
+
+    const { runtimeModelDiscovery } = await import('../runtime-model-discovery');
+    const models = await runtimeModelDiscovery.discover(
+      'tuzi-token-default',
+      'https://api.tu-zi.com/v1',
+      'test-key',
+      [],
+      {
+        loadModelMetadata: async () => [
+          {
+            id: 'gpt-image-2.5',
+            description: '模型广场已配置',
+            supported_endpoint_types: ['image-generation'],
+          },
+        ],
+      }
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(models.map((model) => model.id)).toEqual(['gpt-image-2.5']);
+    expect(
+      runtimeModelDiscovery
+        .getState('tuzi-token-default')
+        .discoveredModels.map((model) => model.id)
+    ).toEqual(['gpt-image-2.5']);
+    expect(runtimeModelDiscovery.getPinnedSelectableModel(
+      'image', 'gpt-image-2.5-exact',
+      { profileId: 'tuzi-token-default', modelId: 'gpt-image-2.5-exact' }
+    )).toBeNull();
+    expect(runtimeModelDiscovery.getCatalogs(['tuzi-token-default'])[0].discoverySource)
+      .toBe('models-endpoint');
   });
 
   it.each(['doubao-seedream-5-0-lite-260128', 'seedream-5.0'])(

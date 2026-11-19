@@ -302,3 +302,4 @@ class CharacterAPIService {
 
 // Export singleton instance
 export const characterAPIService = new CharacterAPIService();
+import { fetchWithTuziClientChannel } from './tuzi-client-attribution';

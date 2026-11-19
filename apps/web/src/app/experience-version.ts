@@ -3,15 +3,9 @@ export type ExperienceVersion = 'legacy' | 'new';
 export const EXPERIENCE_VERSION_STORAGE_KEY = 'opentu_experience_version_v1';
 export const WORKBENCH_HOME_SEEN_KEY = 'opentu_workbench_home_seen';
 
-export function shouldShowWorkbenchHome(url: URL): boolean {
-  if (url.pathname === '/workflow' || url.pathname.startsWith('/workflow/')) return false;
-  if (url.searchParams.get('view') === 'home') return true;
-  if (url.searchParams.get('view') === 'canvas' || url.searchParams.get('experience') === 'legacy' || url.searchParams.has('board')) return false;
-  try {
-    return window.localStorage.getItem(WORKBENCH_HOME_SEEN_KEY) !== '1';
-  } catch {
-    return true;
-  }
+// Keep the home component available for a future launch, but never route users to it.
+export function shouldShowWorkbenchHome(_url: URL): boolean {
+  return false;
 }
 
 export function markWorkbenchHomeSeen(): void {

@@ -11,23 +11,114 @@ import {
   isSeedance25ModelId,
   SEEDANCE_25_MODEL_ID,
 } from '../utils/seedance-model';
+import { isSunoV2Model, isUnavailableSunoModel } from '../services/suno-v2';
+import { isSunoNativeModel } from '../services/suno-native';
+import { getSunoNativeParams } from '../services/suno-native-params';
+import { getSunoV2Params } from '../services/suno-v2-params';
+import { SEEDREAM_FLASH_MODEL_ID, SEEDREAM_FLASH_SIZES } from './seedream-flash';
+import { KLING_4_RATIO_OPTIONS, TUZI_VIDEO_MODEL_CONFIGS, TUZI_VIDEO_MODEL_SHORT_CODES } from './tuzi-video-models';
+import { getViduVideoContract, VIDU_ACTION_LABELS, VIDU_MIX_MODEL, VIDU_MIX_RATIOS } from './vidu-video-models';
 
 /**
  * 模型类型
  */
 export type ModelType = 'image' | 'video' | 'text' | 'audio';
 
-export const GPT_IMAGE_26_MODEL_IDS = [
-  'gpt-image-2.6-flare',
-  'gpt-image-2.6-sunburst',
-  'gpt-image-2.6-1k',
-];
+export type ModelVisibilityFamily =
+  | 'happyhorse-1.0'
+  | 'gemini-omni-1.1-flash'
+  | 'veo2'
+  | 'veo3';
 
-export function isGPTImage26ModelId(modelId?: string): boolean {
-  return GPT_IMAGE_26_MODEL_IDS.includes(modelId?.trim().toLowerCase() || '');
+export interface ModelVisibilitySettings {
+  hideConfiguredModels: boolean;
+}
+
+export const MODEL_VISIBILITY_FAMILY_META: Readonly<
+  Record<
+    ModelVisibilityFamily,
+    { label: string; description: string; prefixes: readonly string[] }
+  >
+> = {
+  'happyhorse-1.0': {
+    label: 'HappyHorse 1.0 系列',
+    description: '控制 happyhorse-1.0-* 模型是否出现在前端选择器中。',
+    prefixes: ['happyhorse-1.0-'],
+  },
+  'gemini-omni-1.1-flash': {
+    label: 'Gemini Omni 1.1 Flash',
+    description: '控制 gemini-omni-1.1-flash* 模型是否出现在前端选择器中。',
+    prefixes: ['gemini-omni-1.1-flash'],
+  },
+  veo2: {
+    label: 'Veo 2 系列',
+    description: '控制 veo2* 和 veo-2* 模型是否出现在前端选择器中。',
+    prefixes: ['veo2', 'veo-2'],
+  },
+  veo3: {
+    label: 'Veo 3 系列',
+    description: '控制 veo3* 和 veo-3* 模型是否出现在前端选择器中。',
+    prefixes: ['veo3', 'veo-3'],
+  },
+};
+
+export const DEFAULT_MODEL_VISIBILITY_SETTINGS: ModelVisibilitySettings = {
+  hideConfiguredModels: true,
+};
+
+export function normalizeModelVisibilitySettings(
+  settings?: Partial<ModelVisibilitySettings> | null
+): ModelVisibilitySettings {
+  return {
+    hideConfiguredModels: settings?.hideConfiguredModels !== false,
+  };
 }
 
 export const FLUX_3_IMAGE_MODEL_ID = 'flux-3-image';
+export const SEEDREAM_55_MODEL_ID = 'doubao-seedream-5-5-261028';
+export const GPT_IMAGE_26_1K_MODEL_ID = 'gpt-image-2.6-1k';
+export const GPT_IMAGE_26_MODEL_IDS = [
+  'gpt-image-2.6',
+  GPT_IMAGE_26_1K_MODEL_ID,
+  'gpt-image-2.6-flare',
+  'gpt-image-2.6-sunburst',
+];
+export const GPT_IMAGE_26_SIZE_OPTIONS = [
+  { value: 'auto', label: '自动（原始尺寸）' },
+  { value: '1024x1024', label: '1:1 方形' },
+  { value: '1024x1536', label: '2:3 竖版' },
+  { value: '1536x1024', label: '3:2 横版' },
+  { value: '16x9', label: '16:9 横屏' },
+  { value: '9x16', label: '9:16 竖屏' },
+];
+const GPT_IMAGE_26_RASTER_SIZE_OPTIONS = [
+  { value: 'auto', label: '自动' },
+  { value: '1x1', label: '1:1 方形' },
+  { value: '2x3', label: '2:3 竖版' },
+  { value: '3x2', label: '3:2 横版' },
+  { value: '3x4', label: '3:4 竖版' },
+  { value: '4x3', label: '4:3 横版' },
+  { value: '4x5', label: '4:5 竖版' },
+  { value: '5x4', label: '5:4 横版' },
+  { value: '9x16', label: '9:16 竖版' },
+  { value: '16x9', label: '16:9 横版' },
+  { value: '21x9', label: '21:9 超宽' },
+];
+
+export function getGPTImage26SizeOptions(modelId?: string | null, output = 'auto') {
+  if (!supportsGPTImage26Resolution(modelId)) return GPT_IMAGE_26_SIZE_OPTIONS;
+  return output === 'auto' ? GPT_IMAGE_26_RASTER_SIZE_OPTIONS
+    : GPT_IMAGE_26_RASTER_SIZE_OPTIONS.filter(({ value }) =>
+      ['auto', '1x1', '2x3', '3x2', '16x9', '9x16'].includes(value));
+}
+
+export function isGPTImage26ModelId(modelId?: string | null): boolean {
+  return GPT_IMAGE_26_MODEL_IDS.includes(modelId?.trim().toLowerCase() || '');
+}
+
+export function supportsGPTImage26Resolution(modelId?: string | null): boolean {
+  return isGPTImage26ModelId(modelId) && modelId?.trim().toLowerCase() !== GPT_IMAGE_26_1K_MODEL_ID;
+}
 export const FLUX_3_IMAGE_ASPECT_RATIOS = [
   'auto', '21:9', '2:1', '16:9', '3:2', '7:5', '4:3', '5:4',
   '1:1', '4:5', '3:4', '5:7', '2:3', '9:16', '1:2', '9:21',
@@ -62,6 +153,7 @@ export enum ModelVendor {
   GOOGLE = 'GOOGLE',
   DOUBAO = 'DOUBAO',
   HAPPYHORSE = 'HAPPYHORSE',
+  VIDU = 'VIDU',
   OTHER = 'OTHER',
 }
 
@@ -92,6 +184,7 @@ export const VENDOR_NAMES: Record<ModelVendor, string> = {
   [ModelVendor.GOOGLE]: 'Google',
   [ModelVendor.DOUBAO]: '即梦',
   [ModelVendor.HAPPYHORSE]: 'HappyHorse',
+  [ModelVendor.VIDU]: 'Vidu',
   [ModelVendor.OTHER]: '其它',
 };
 
@@ -117,7 +210,7 @@ export interface ParamConfig {
   /** 可选值列表（enum 类型时使用） */
   options?: Array<{ value: string; label: string }>;
   /** 二元枚举的展示控件 */
-  control?: 'switch';
+  control?: 'switch' | 'select' | 'multiselect' | 'textarea' | 'file' | 'video-media';
   advanced?: boolean;
   /** 默认值 */
   defaultValue?: string;
@@ -308,10 +401,8 @@ function applyBuiltInRecommendedScores(models: ModelConfig[]): ModelConfig[] {
   });
 }
 
-// ============================================
-// 模型颜色配置
-// ============================================
-
+// =====================================// 模型颜色配置
+// =====================================
 /**
  * 模型类型对应的颜色
  */
@@ -322,10 +413,8 @@ export const MODEL_TYPE_COLORS = {
   audio: '#1E88E5', // 蓝色
 } as const;
 
-// ============================================
-// 图片模型配置
-// ============================================
-
+// =====================================// 图片模型配置
+// =====================================
 /** 图片模型通用默认参数 */
 const IMAGE_DEFAULT_PARAMS: ImageModelDefaults = {
   aspectRatio: 'auto',
@@ -488,6 +577,53 @@ export const IMAGE_MODEL_MORE_OPTIONS: ModelConfig[] = [
     tags: ['new'],
   },
   {
+    id: 'gpt-image-2.6',
+    label: 'gpt-image-2.6',
+    shortLabel: 'GPT Image 2.6',
+    shortCode: 'gpt26',
+    description: 'Tuzi GPT Image 2.6 图片模型；输出格式和编辑能力以所选渠道为准。',
+    type: 'image',
+    vendor: ModelVendor.GPT,
+    supportsTools: true,
+    imageDefaults: IMAGE_DEFAULT_PARAMS,
+    tags: ['new'],
+  },
+  {
+    id: GPT_IMAGE_26_1K_MODEL_ID,
+    label: GPT_IMAGE_26_1K_MODEL_ID,
+    shortCode: 'gpt261k',
+    description: 'Tuzi 图像生成渠道；提示词写“生成 GIF 图”可生成动图。保留实际输出尺寸，1k 不代表固定 1024×1024。',
+    type: 'image',
+    vendor: ModelVendor.GPT,
+    supportsTools: true,
+    imageDefaults: IMAGE_DEFAULT_PARAMS,
+    tags: ['new'],
+  },
+  {
+    id: 'gpt-image-2.6-flare',
+    label: 'gpt-image-2.6-flare',
+    shortLabel: 'GPT Image 2.6 Flare',
+    shortCode: 'gpt26f',
+    description: 'Tuzi 图片生成与编辑模型；default 分组可通过提示词或参数请求 GIF，SVG 需官方 / 官方优惠分组。',
+    type: 'image',
+    vendor: ModelVendor.GPT,
+    supportsTools: true,
+    imageDefaults: IMAGE_DEFAULT_PARAMS,
+    tags: ['new'],
+  },
+  {
+    id: 'gpt-image-2.6-sunburst',
+    label: 'gpt-image-2.6-sunburst',
+    shortLabel: 'GPT Image 2.6 Sunburst',
+    shortCode: 'gpt26s',
+    description: 'Tuzi 图片生成与编辑模型；default 分组可通过提示词或参数请求 GIF，SVG 需官方 / 官方优惠分组。',
+    type: 'image',
+    vendor: ModelVendor.GPT,
+    supportsTools: true,
+    imageDefaults: IMAGE_DEFAULT_PARAMS,
+    tags: ['new'],
+  },
+  {
     id: 'gpt-image-2.5-1k',
     label: 'gpt-image-2.5-1k',
     shortCode: 'gpt251k',
@@ -498,17 +634,6 @@ export const IMAGE_MODEL_MORE_OPTIONS: ModelConfig[] = [
     imageDefaults: IMAGE_DEFAULT_PARAMS,
     tags: ['new'],
   },
-  ...GPT_IMAGE_26_MODEL_IDS.map((id): ModelConfig => ({
-    id,
-    label: id,
-    shortLabel: id,
-    description: '图片生成与原图编辑；生成动图请在提示词中写「生成 GIF 图」。尺寸以实际返回为准，能力以当前渠道为准。',
-    type: 'image',
-    vendor: ModelVendor.GPT,
-    supportsTools: true,
-    imageDefaults: IMAGE_DEFAULT_PARAMS,
-    tags: ['new'],
-  })),
   {
     id: 'gpt-image-2.5',
     label: 'gpt-image-2.5',
@@ -738,6 +863,19 @@ export const IMAGE_MODEL_MORE_OPTIONS: ModelConfig[] = [
     tags: ['seedream', 'pro'],
   },
   {
+    id: SEEDREAM_55_MODEL_ID,
+    label: 'Seedream 5.5',
+    shortLabel: 'Seedream 5.5',
+    shortCode: 'sd55',
+    description:
+      '即梦 Seedream 5.5 图片生成与编辑，支持多参考图、透明输出和原生图层拆分',
+    type: 'image',
+    vendor: ModelVendor.DOUBAO,
+    supportsTools: false,
+    imageDefaults: IMAGE_2K_DEFAULT_PARAMS,
+    tags: ['seedream', 'new'],
+  },
+  {
     id: 'seedream-v4',
     label: 'Seedream V4',
     shortLabel: 'Seedream V4',
@@ -748,6 +886,18 @@ export const IMAGE_MODEL_MORE_OPTIONS: ModelConfig[] = [
     supportsTools: false,
     imageDefaults: IMAGE_2K_DEFAULT_PARAMS,
     tags: ['seedream', 'new'],
+  },
+  {
+    id: SEEDREAM_FLASH_MODEL_ID,
+    label: 'Seedream 5.0 Flash',
+    shortLabel: 'Seedream Flash',
+    shortCode: 'sd5f',
+    description: 'Seedream 5.0 Flash，支持 1K/1.5K/2K 和透明 PNG 参考图生成',
+    type: 'image',
+    vendor: ModelVendor.DOUBAO,
+    supportsTools: false,
+    imageDefaults: IMAGE_DEFAULT_PARAMS,
+    tags: ['seedream', 'flash'],
   },
   {
     id: 'gpt-4o-image',
@@ -804,10 +954,8 @@ export const IMAGE_MODELS: ModelConfig[] = applyBuiltInRecommendedScores([
   ...IMAGE_MODEL_MORE_OPTIONS,
 ]);
 
-// ============================================
-// 视频模型配置
-// ============================================
-
+// =====================================// 视频模型配置
+// =====================================
 /** Veo 模型默认参数（8秒） */
 const VEO_DEFAULT_PARAMS: VideoModelDefaults = {
   duration: '8',
@@ -1164,6 +1312,21 @@ const BUILT_IN_VIDEO_MODELS: ModelConfig[] = [
     supportsTools: true,
     videoDefaults: KLING_DEFAULT_PARAMS,
   },
+  ...Object.values(TUZI_VIDEO_MODEL_CONFIGS).map((config): ModelConfig => ({
+    id: config.id, label: config.label, description: config.description || config.label,
+    shortCode: TUZI_VIDEO_MODEL_SHORT_CODES[config.id],
+    type: 'video',
+    vendor: config.provider === 'happyhorse' ? ModelVendor.HAPPYHORSE
+      : config.provider === 'kling' ? ModelVendor.KLING
+      : config.provider === 'wan' ? ModelVendor.QWEN
+      : config.provider === 'vidu' ? ModelVendor.VIDU : ModelVendor.GEMINI,
+    videoDefaults: {
+      duration: config.defaultDuration, size: config.defaultSize,
+      aspectRatio: config.sizeOptions.find((option) => option.value === config.defaultSize)?.aspectRatio === 'resolution'
+        ? config.provider === 'wan' || config.provider === 'kling' || config.provider === 'vidu' ? 'adaptive' : '16:9'
+        : config.sizeOptions.find((option) => option.value === config.defaultSize)?.aspectRatio || '16:9',
+    },
+  })),
 ];
 
 /**
@@ -1271,10 +1434,8 @@ export const VIDEO_MODELS: ModelConfig[] = applyBuiltInRecommendedScores([
   ...BUILT_IN_VIDEO_MODELS,
 ]);
 
-// ============================================
-// 文本模型配置
-// ============================================
-
+// =====================================// 文本模型配置
+// =====================================
 /**
  * 文本/Agent 模型配置
  */
@@ -1651,8 +1812,46 @@ export const DEFAULT_HIDDEN_MODEL_IDS = new Set([
   'gpt-5.4-mini',
 ]);
 
+function matchesModelIdPattern(modelId: string, pattern: string): boolean {
+  const normalizedModelId = modelId.trim().toLowerCase();
+  const normalizedPattern = pattern.trim().toLowerCase();
+  return normalizedPattern.endsWith('*')
+    ? normalizedModelId.startsWith(normalizedPattern.slice(0, -1))
+    : normalizedModelId === normalizedPattern;
+}
+
 export function isDefaultModelHidden(modelId: string): boolean {
-  return DEFAULT_HIDDEN_MODEL_IDS.has(modelId.toLowerCase());
+  return Array.from(DEFAULT_HIDDEN_MODEL_IDS).some((pattern) =>
+    matchesModelIdPattern(modelId, pattern)
+  );
+}
+
+export function matchesModelVisibilityFamily(
+  modelId: string,
+  family: ModelVisibilityFamily
+): boolean {
+  return MODEL_VISIBILITY_FAMILY_META[family].prefixes.some((prefix) =>
+    modelId.trim().toLowerCase().startsWith(prefix)
+  );
+}
+
+export function isModelHiddenByVisibility(
+  modelId: string,
+  settings?: Partial<ModelVisibilitySettings> | null
+): boolean {
+  const normalizedSettings = normalizeModelVisibilitySettings(settings);
+  if (!normalizedSettings.hideConfiguredModels) return false;
+  if (isDefaultModelHidden(modelId)) return true;
+  return (Object.keys(MODEL_VISIBILITY_FAMILY_META) as ModelVisibilityFamily[]).some(
+    (family) => matchesModelVisibilityFamily(modelId, family)
+  );
+}
+
+export function filterModelsByVisibility(
+  models: ModelConfig[],
+  settings?: Partial<ModelVisibilitySettings> | null
+): ModelConfig[] {
+  return models.filter((model) => !isModelHiddenByVisibility(model.id, settings));
 }
 
 export const TEXT_MODELS: ModelConfig[] = BUILT_IN_TEXT_MODELS.filter(
@@ -1678,10 +1877,8 @@ export const AUDIO_MODELS: ModelConfig[] = applyBuiltInRecommendedScores([
   },
 ]);
 
-// ============================================
-// 所有模型
-// ============================================
-
+// =====================================// 所有模型
+// =====================================
 /**
  * 图片和视频模型（用于 ModelSelector）
  */
@@ -1781,10 +1978,8 @@ export function getAllBuiltInModelConfigs(): ModelConfig[] {
   ]);
 }
 
-// ============================================
-// 辅助函数
-// ============================================
-
+// =====================================// 辅助函数
+// =====================================
 /**
  * 根据类型获取模型列表
  */
@@ -1896,10 +2091,8 @@ export function getVendorOrder(models: ModelConfig[]): ModelVendor[] {
   return order;
 }
 
-// ============================================
-// 兼容旧格式的导出（用于 Select 组件）
-// ============================================
-
+// =====================================// 兼容旧格式的导出（用于 Select 组件）
+// =====================================
 /**
  * 图片模型选项（用于 Select 组件）
  */
@@ -1955,7 +2148,7 @@ export const AUDIO_MODEL_SELECT_OPTIONS = AUDIO_MODELS.map((model) => ({
 /**
  * 默认图片模型 ID
  */
-export const DEFAULT_IMAGE_MODEL_ID = 'gpt-image-2';
+export const DEFAULT_IMAGE_MODEL_ID = 'gpt-image-2.5-sunburst';
 
 /**
  * 获取默认图片模型 ID（优先使用环境变量）
@@ -1971,10 +2164,10 @@ export function getDefaultImageModel(): string {
 /**
  * 默认视频模型 ID
  */
-export const DEFAULT_VIDEO_MODEL_ID = 'seedance-1.5-pro';
+export const DEFAULT_VIDEO_MODEL_ID = SEEDANCE_25_MODEL_ID;
 
 /**
- * 获取默认视频模型 ID（目前固定为 veo3）
+ * 获取默认视频模型 ID
  */
 export function getDefaultVideoModel(): string {
   return DEFAULT_VIDEO_MODEL_ID;
@@ -1989,7 +2182,7 @@ export const DEFAULT_VIDEO_MODEL = DEFAULT_VIDEO_MODEL_ID;
 /**
  * 默认文本模型 ID
  */
-export const DEFAULT_TEXT_MODEL_ID = 'gpt-5.5';
+export const DEFAULT_TEXT_MODEL_ID = 'gpt-6-sol';
 
 /**
  * 获取默认文本模型 ID
@@ -2015,10 +2208,8 @@ export function getDefaultAudioModel(): string {
   return DEFAULT_AUDIO_MODEL_ID;
 }
 
-// ============================================
-// 参数配置（用于 SmartSuggestionPanel）
-// ============================================
-
+// =====================================// 参数配置（用于 SmartSuggestionPanel）
+// =====================================
 /** Veo 系列模型 ID（标清，只支持 8 秒） */
 const VEO_MODEL_IDS = [
   'veo3',
@@ -2101,6 +2292,7 @@ const SEEDREAM_IMAGE_MODEL_IDS = [
   'doubao-seedream-4-5-251128',
   'doubao-seedream-5-0-260128',
   'doubao-seedream-5-0-pro-260628',
+  SEEDREAM_55_MODEL_ID,
 ];
 
 /** 支持独立分辨率档位的 GPT Image 2.5 模型。 */
@@ -2135,9 +2327,8 @@ export function isGPTImage25ModelId(modelId: string): boolean {
 
 export function isGPTImage2ModelId(modelId: string): boolean {
   return (
-    /^(?:gpt-?)?image-?2(?:[-.]|$)/i.test(modelId.trim()) &&
-    !isGPTImage25ModelId(modelId) &&
-    !isGPTImage26ModelId(modelId)
+    /^(?:gpt-?)?image-?2(?:-|$)/i.test(modelId.trim()) &&
+    !isGPTImage25ModelId(modelId)
   );
 }
 
@@ -2831,6 +3022,75 @@ export const VIDEO_PARAMS: ParamConfig[] = [
     compatibleModels: ['kling_video'],
     modelType: 'video',
   },
+  ...Object.values(TUZI_VIDEO_MODEL_CONFIGS).flatMap((config): ParamConfig[] => {
+    const common = { compatibleModels: [config.id], modelType: 'video' as const };
+    const params: ParamConfig[] = [
+      { ...common, id: 'duration', label: '视频时长', shortLabel: '时长', valueType: 'enum',
+        options: config.durationOptions.map((option) => ({ value: option.value, label: option.label })), defaultValue: config.defaultDuration },
+      { ...common, id: 'size', label: '视频尺寸', shortLabel: '尺寸', valueType: 'enum',
+        options: config.sizeOptions.map((option) => ({ value: option.value, label: option.label })), defaultValue: config.defaultSize },
+    ];
+    const vidu = getViduVideoContract(config.id);
+    if (vidu) {
+      if (config.id === VIDU_MIX_MODEL) {
+        const advanced = { ...common, advanced: true };
+        params.push(
+          { ...common, id: 'aspect_ratio', label: '视频画幅', shortLabel: '画幅', valueType: 'enum', defaultValue: '16:9',
+            options: VIDU_MIX_RATIOS.map((value) => ({ value, label: value === 'auto' ? '自动' : value })) },
+          { ...advanced, id: 'seed', label: '随机种子', valueType: 'number', step: 1, integer: true },
+          { ...advanced, id: 'vidu_sound_urls', label: '参考音频 URL', valueType: 'string', control: 'textarea',
+            description: '每行一个公网音频地址，和音频附件合计最多 3 段。' },
+          { ...advanced, id: 'watermark', label: '水印', valueType: 'enum', control: 'switch',
+            options: [{ value: 'true', label: '开启' }, { value: 'false', label: '关闭' }] },
+          { ...advanced, id: 'wm_position', label: '水印位置', valueType: 'enum', control: 'select',
+            options: ['左上', '右上', '右下', '左下'].map((label, index) => ({ value: String(index + 1), label })) },
+          { ...advanced, id: 'wm_url', label: '水印图片 URL', valueType: 'string' },
+          { ...advanced, id: 'meta_data', label: '视频元数据（JSON）', valueType: 'string', control: 'textarea' },
+          { ...advanced, id: 'payload', label: '透传文本', valueType: 'string', control: 'textarea' },
+          { ...advanced, id: 'callback_url', label: '回调地址', valueType: 'string' },
+        );
+      }
+      if (vidu.actions.length > 1) params.push({
+        ...common, id: 'vidu_action', label: '视频模式', shortLabel: '模式', valueType: 'enum', defaultValue: 'auto',
+        options: [{ value: 'auto', label: '按图片自动判断' }, ...vidu.actions.map((action) => ({ value: action, label: VIDU_ACTION_LABELS[action] }))],
+        description: '无图文生、单图图生、两图首尾帧，多图参考；仅使用当前型号支持的模式。',
+      });
+      return params;
+    }
+    if (config.id === 'gemini-omni-1.2-flash' || (config.provider === 'happyhorse' && !config.id.endsWith('-i2v')) || config.provider === 'wan' || config.provider === 'kling') {
+      params.push({ ...common, id: 'ratio', label: '视频比例', shortLabel: '比例', valueType: 'enum',
+        options: (config.provider === 'kling' ? KLING_4_RATIO_OPTIONS : config.id === 'gemini-omni-1.2-flash' ? ['16:9', '9:16'] : config.provider === 'wan' ? ['adaptive', '16:9', '9:16', '1:1', '4:3', '3:4', '21:9'] : ['16:9', '9:16', '1:1', '4:3', '3:4'])
+          .map((value) => ({ value, label: value === 'adaptive' ? '自适应' : value })),
+        defaultValue: config.provider === 'wan' || config.provider === 'kling' ? 'adaptive' : '16:9' });
+    }
+    if (config.provider === 'kling' || config.provider === 'wan') {
+      params.push({ ...common, id: 'watermark', label: '水印', valueType: 'enum',
+        options: [{ value: 'false', label: '关闭' }, { value: 'true', label: '开启' }], defaultValue: 'false' });
+    }
+    if (config.id === 'wan3.0-video') {
+      params[0] = { ...params[0], options: [...(params[0].options || []), { value: '-1', label: '智能时长' }] };
+      params.push(
+        { ...common, id: 'reference_mode', label: '参考模式', valueType: 'enum', options: [{ value: 'frames', label: '首尾帧' }, { value: 'mixed', label: '混合参考' }], defaultValue: 'frames' },
+        { ...common, id: 'audio', label: '生成音轨', valueType: 'enum', control: 'switch', advanced: true, options: [{ value: 'false', label: '关闭' }, { value: 'true', label: '开启' }] },
+        { ...common, id: 'prompt_extend', label: '提示词改写', valueType: 'enum', control: 'switch', advanced: true, options: [{ value: 'false', label: '关闭' }, { value: 'true', label: '开启' }] },
+        { ...common, id: 'seed', label: '随机种子', valueType: 'number', min: -1, max: 2147483647, step: 1, integer: true, advanced: true },
+        { ...common, id: 'file', label: '辅助文档 URL', valueType: 'string', advanced: true, description: '与网页二选一，需要开启提示词改写。' },
+        { ...common, id: 'link', label: '辅助网页 URL', valueType: 'string', advanced: true, description: '与文档二选一，需要开启提示词改写。' },
+      );
+    }
+    if (config.id === 'gemini-omni-1.2-flash') {
+      params.push(
+        { ...common, id: 'video_task', label: '视频动作', valueType: 'enum', defaultValue: 'auto', options: [
+          { value: 'auto', label: '自动' }, { value: 'text_to_video', label: '文生视频' }, { value: 'image_to_video', label: '图生视频' },
+          { value: 'reference_to_video', label: '多模态参考' }, { value: 'edit', label: '编辑已有视频' }, { value: 'extend', label: '延展已有视频' },
+        ] },
+        { ...common, id: 'previous_interaction_id', label: '前序任务 ID', valueType: 'string', advanced: true, description: '编辑或延展时，填写同一供应商下本人可访问的已完成 task_ 任务 ID；每次延展最多 10 秒。' },
+      );
+    }
+    if (config.provider !== 'happyhorse') params.push({ ...common, id: 'video_media', label: '参考素材', valueType: 'string', control: 'video-media', advanced: true,
+      description: config.provider === 'kling' ? '选择素材角色；主体与音色使用已有 ID。视频需为公网 URL，总时长最多 30 秒。' : config.provider === 'wan' ? '首尾帧与混合参考互斥；视频和音频需为公网 URL。智能时长和参考视频需要渠道支持。' : '支持图片与视频；本地素材直接作为多模态内容提交。服务尚未开放时会保留接口错误。' });
+    return params;
+  }),
 ];
 
 /**
@@ -2988,7 +3248,10 @@ export const IMAGE_PARAMS: ParamConfig[] = [
   ).map((param) => ({
     ...param,
     advanced: true,
-    compatibleModels: GPT_IMAGE_25_ALL_MODEL_IDS,
+    compatibleModels: [
+      ...GPT_IMAGE_25_ALL_MODEL_IDS,
+      ...GPT_IMAGE_26_MODEL_IDS,
+    ],
     modelType: 'image' as const,
   })),
   // GPT Image 2 模型尺寸
@@ -3003,6 +3266,83 @@ export const IMAGE_PARAMS: ParamConfig[] = [
     })),
     defaultValue: 'auto',
     compatibleModels: [FLUX_3_IMAGE_MODEL_ID],
+    modelType: 'image',
+  },
+  // Seedream 5.5 将分辨率档位与比例组合为 v3 像素尺寸。
+  {
+    id: 'size',
+    label: '图片分辨率',
+    shortLabel: '分辨率',
+    description: '与图片比例组合决定输出像素尺寸',
+    valueType: 'enum',
+    options: [
+      { value: '1K', label: '1K（≤261万像素）' },
+      { value: '1.5K', label: '1.5K（≤261万像素）' },
+      { value: '2K', label: '2K（高档）' },
+    ],
+    defaultValue: '2K',
+    compatibleModels: [SEEDREAM_55_MODEL_ID],
+    modelType: 'image',
+  },
+  {
+    id: 'aspect_ratio',
+    label: '图片比例',
+    shortLabel: '比例',
+    valueType: 'enum',
+    options: [
+      { value: '1x1', label: '1:1 方形' },
+      { value: '16x9', label: '16:9 横版' },
+      { value: '9x16', label: '9:16 竖版' },
+      { value: '3x2', label: '3:2 横版' },
+      { value: '2x3', label: '2:3 竖版' },
+      { value: '4x3', label: '4:3 横版' },
+      { value: '3x4', label: '3:4 竖版' },
+      { value: '21x9', label: '21:9 超宽' },
+    ],
+    defaultValue: '1x1',
+    compatibleModels: [SEEDREAM_55_MODEL_ID],
+    modelType: 'image',
+  },
+  {
+    id: 'background',
+    label: '图片背景',
+    shortLabel: '背景',
+    description: '支持原生透明输出；透明背景请使用 PNG',
+    valueType: 'enum',
+    options: [
+      { value: 'auto', label: '自动' },
+      { value: 'transparent', label: '透明' },
+      { value: 'opaque', label: '不透明' },
+    ],
+    defaultValue: 'auto',
+    compatibleModels: [SEEDREAM_55_MODEL_ID],
+    modelType: 'image',
+  },
+  {
+    id: 'output_format',
+    label: '输出格式',
+    shortLabel: '格式',
+    description: '透明输出请使用 PNG；JPEG 不包含透明通道',
+    valueType: 'enum',
+    options: [
+      { value: 'png', label: 'PNG' },
+      { value: 'jpeg', label: 'JPEG' },
+    ],
+    defaultValue: 'png',
+    compatibleModels: [SEEDREAM_55_MODEL_ID],
+    modelType: 'image',
+  },
+  {
+    id: 'watermark',
+    label: '图片水印',
+    shortLabel: '水印',
+    valueType: 'enum',
+    options: [
+      { value: 'false', label: '无水印' },
+      { value: 'true', label: '有水印' },
+    ],
+    defaultValue: 'false',
+    compatibleModels: [SEEDREAM_55_MODEL_ID],
     modelType: 'image',
   },
   {
@@ -3037,6 +3377,110 @@ export const IMAGE_PARAMS: ParamConfig[] = [
     ],
     defaultValue: 'auto',
     compatibleModels: GPT_IMAGE_2_MODEL_IDS,
+    modelType: 'image',
+  },
+  {
+    id: 'gpt_image_26_output',
+    label: '输出类型',
+    description: 'GIF 使用参数请求，default 分组也可使用；SVG 需官方 / 官方优惠分组。此选项不会切换分组。',
+    valueType: 'enum',
+    options: [
+      { value: 'auto', label: '自动' },
+      { value: 'gif_official', label: 'GIF' },
+      { value: 'svg', label: 'SVG' },
+    ],
+    defaultValue: 'auto',
+    compatibleModels: GPT_IMAGE_26_MODEL_IDS.filter((id) => id !== GPT_IMAGE_26_1K_MODEL_ID),
+    modelType: 'image',
+  },
+  {
+    id: 'gpt_image_26_output',
+    label: '输出类型',
+    valueType: 'enum',
+    options: [
+      { value: 'auto', label: '自动' },
+      { value: 'gif', label: 'GIF' },
+    ],
+    defaultValue: 'auto',
+    compatibleModels: [GPT_IMAGE_26_1K_MODEL_ID],
+    modelType: 'image',
+  },
+  {
+    id: 'frame_count',
+    label: 'GIF 帧数',
+    description: '仅 GIF 生效；留空使用渠道默认值，实际帧数以返回文件为准。',
+    valueType: 'number',
+    min: 1,
+    step: 1,
+    integer: true,
+    advanced: true,
+    compatibleModels: GPT_IMAGE_26_MODEL_IDS.filter((id) => id !== GPT_IMAGE_26_1K_MODEL_ID),
+    modelType: 'image',
+  },
+  {
+    id: 'svg_model',
+    label: 'SVG 编写模型',
+    description: '仅 SVG 生效；渠道示例使用 gpt-5.5，其他模型需确认渠道支持。',
+    valueType: 'string',
+    defaultValue: 'gpt-5.5',
+    advanced: true,
+    compatibleModels: GPT_IMAGE_26_MODEL_IDS.filter((id) => id !== GPT_IMAGE_26_1K_MODEL_ID),
+    modelType: 'image',
+  },
+  {
+    id: 'size',
+    label: '图片尺寸',
+    shortLabel: '尺寸',
+    description: '选择请求比例，实际像素以返回图片为准；GIF 建议使用自动尺寸，并在提示词中描述动效。',
+    valueType: 'enum',
+    options: GPT_IMAGE_26_SIZE_OPTIONS,
+    defaultValue: 'auto',
+    compatibleModels: GPT_IMAGE_26_MODEL_IDS,
+    modelType: 'image',
+  },
+  {
+    id: 'resolution',
+    label: '图片分辨率',
+    shortLabel: '分辨率',
+    description: '与图片比例组合请求；4K 为渠道档位，实际像素以返回原图为准。',
+    valueType: 'enum',
+    options: [
+      { value: 'auto', label: '自动' },
+      { value: '1k', label: '1K' },
+      { value: '2k', label: '2K' },
+      { value: '4k', label: '4K' },
+    ],
+    defaultValue: 'auto',
+    compatibleModels: GPT_IMAGE_26_MODEL_IDS.filter(supportsGPTImage26Resolution),
+    modelType: 'image',
+  },
+  {
+    id: 'quality',
+    label: '画质',
+    shortLabel: '画质',
+    description: '图片画质，实际支持情况由所选渠道决定。',
+    valueType: 'enum',
+    options: [
+      { value: 'auto', label: '自动' },
+      { value: 'low', label: '快速' },
+      { value: 'medium', label: '标准' },
+      { value: 'high', label: '高清' },
+    ],
+    defaultValue: 'auto',
+    compatibleModels: GPT_IMAGE_26_MODEL_IDS,
+    modelType: 'image',
+  },
+  {
+    id: 'input_fidelity',
+    label: '参考图保真度',
+    description: '仅参考图编辑生效；高保真度更注重保留原图细节，需渠道支持。',
+    valueType: 'enum',
+    options: [
+      { value: 'low', label: '低' },
+      { value: 'high', label: '高' },
+    ],
+    advanced: true,
+    compatibleModels: GPT_IMAGE_26_MODEL_IDS,
     modelType: 'image',
   },
   // GPT Image 2.5 官方像素尺寸
@@ -3105,6 +3549,7 @@ export const IMAGE_PARAMS: ParamConfig[] = [
     defaultValue: 'auto',
     compatibleModels: GPT_IMAGE_MODEL_IDS.filter(
       (modelId) =>
+        !isGPTImage26ModelId(modelId) &&
         modelId !== 'gpt-image-2.5' &&
         modelId !== 'gpt-image-2.5-vip' &&
         modelId !== 'gpt-image-2.5-sunburst' &&
@@ -3149,6 +3594,7 @@ export const IMAGE_PARAMS: ParamConfig[] = [
     compatibleModels: [
       ...GPT_IMAGE_25_EXTENDED_MODEL_IDS,
       ...GPT_IMAGE_25_MODEL_IDS,
+      ...GPT_IMAGE_26_MODEL_IDS,
     ],
     modelType: 'image',
   },
@@ -3220,6 +3666,57 @@ export const IMAGE_PARAMS: ParamConfig[] = [
       ...GEMINI_31_FLASH_IMAGE_MODEL_IDS,
       GEMINI_NANO_BANANA_21_MODEL_ID,
     ],
+    modelType: 'image',
+  },
+  {
+    id: 'size',
+    label: '输出规模',
+    shortLabel: '尺寸',
+    description: '分辨率档位，实际宽高由模型返回',
+    valueType: 'enum',
+    options: SEEDREAM_FLASH_SIZES.map((value) => ({ value, label: value })),
+    defaultValue: '1K',
+    compatibleModels: [SEEDREAM_FLASH_MODEL_ID],
+    modelType: 'image',
+  },
+  {
+    id: 'output_format',
+    label: '输出格式',
+    shortLabel: '格式',
+    valueType: 'enum',
+    options: [{ value: 'png', label: 'PNG' }, { value: 'jpeg', label: 'JPEG' }],
+    defaultValue: 'png',
+    compatibleModels: [SEEDREAM_FLASH_MODEL_ID],
+    modelType: 'image',
+  },
+  {
+    id: 'background',
+    label: '背景',
+    valueType: 'enum',
+    description: '透明背景需要一张带透明通道的 PNG 参考图，并使用 PNG 输出',
+    options: [{ value: 'opaque', label: '不透明' }, { value: 'transparent', label: '透明' }],
+    defaultValue: 'opaque',
+    compatibleModels: [SEEDREAM_FLASH_MODEL_ID],
+    modelType: 'image',
+  },
+  {
+    id: 'watermark',
+    label: '水印',
+    valueType: 'enum',
+    control: 'switch',
+    options: [{ value: 'false', label: '关闭' }, { value: 'true', label: '开启' }],
+    defaultValue: 'false',
+    compatibleModels: [SEEDREAM_FLASH_MODEL_ID],
+    modelType: 'image',
+  },
+  {
+    id: 'optimize_prompt_mode',
+    label: '提示词优化',
+    shortLabel: '优化',
+    valueType: 'enum',
+    options: [{ value: 'default', label: '服务默认' }, { value: 'standard', label: '标准优化' }],
+    defaultValue: 'default',
+    compatibleModels: [SEEDREAM_FLASH_MODEL_ID],
     modelType: 'image',
   },
   // Seedream 图片模型尺寸（支持 8 种宽高比，label 显示具体像素）
@@ -3345,6 +3842,7 @@ export const IMAGE_PARAMS: ParamConfig[] = [
     valueType: 'enum',
     options: [
       { value: 'default', label: '默认 (V7)' },
+      { value: '8.2', label: 'V8.2' },
       { value: '8.1', label: 'V8.1' },
       { value: '8', label: 'V8' },
       { value: '7', label: 'V7' },
@@ -3499,6 +3997,15 @@ export function getCompatibleParams(modelId: string): ParamConfig[] {
     compatibleModels: GPT_IMAGE_26_MODEL_IDS,
     modelType: 'image',
   }];
+
+  if (modelId === SEEDREAM_FLASH_MODEL_ID) {
+    return ALL_PARAMS.filter(
+      (param) => param.compatibleModels.length === 1 && param.compatibleModels[0] === modelId
+    );
+  }
+  if (isSunoNativeModel(modelId)) return getSunoNativeParams(modelId);
+  if (isUnavailableSunoModel(modelId)) return [];
+  if (isSunoV2Model(modelId)) return getSunoV2Params(modelId);
   const modelConfig = getModelConfig(modelId);
   if (!modelConfig) return [];
   const normalizedModelId = modelConfig.id.toLowerCase();
@@ -3531,6 +4038,9 @@ export function getCompatibleParams(modelId: string): ParamConfig[] {
   const compatibleParams = ALL_PARAMS.filter((param) => {
     // 检查模型类型是否匹配
     if (param.modelType !== modelConfig.type) return false;
+    if (param.compatibleModels.length === 1 && param.compatibleModels[0] === SEEDREAM_FLASH_MODEL_ID) {
+      return false;
+    }
     // 检查标签兼容（可选）
     const tagMatched = param.compatibleTags
       ? param.compatibleTags.some((tag) => modelTags.has(tag.toLowerCase()))
@@ -3543,6 +4053,10 @@ export function getCompatibleParams(modelId: string): ParamConfig[] {
       (param.compatibleModels.length === 0 && !param.compatibleTags?.length);
     if (
       param.id === 'background' &&
+      !param.compatibleModels.some(
+        (compatibleModel) =>
+          compatibleModel.toLowerCase() === SEEDREAM_55_MODEL_ID.toLowerCase()
+      ) &&
       (isGPTImage2ModelId(normalizedModelId) ||
         isGPTImage25ModelId(normalizedModelId))
     ) {
@@ -3553,6 +4067,46 @@ export function getCompatibleParams(modelId: string): ParamConfig[] {
     }
     return idMatched || tagMatched;
   });
+
+  // Seedream 5.5 exposes native resolution tiers instead of the legacy
+  // ratio-to-pixel mapping used by the other Seedream models.
+  if (normalizedModelId === SEEDREAM_55_MODEL_ID.toLowerCase()) {
+    const nativeSizeParam = compatibleParams.find(
+      (param) =>
+        param.id === 'size' &&
+        param.compatibleModels.some(
+          (compatibleModel) =>
+            compatibleModel.toLowerCase() === SEEDREAM_55_MODEL_ID.toLowerCase()
+        )
+    );
+    return compatibleParams.filter(
+      (param) => param.id !== 'size' || param === nativeSizeParam
+    );
+  }
+
+  if (
+    modelConfig.type === 'image' &&
+    modelConfig.vendor === ModelVendor.GEMINI &&
+    !compatibleParams.some((param) => param.id === 'size')
+  ) {
+    const geminiSizeParam = IMAGE_PARAMS.find(
+      (param) =>
+        param.id === 'size' &&
+        param.compatibleModels.some((id) =>
+          GEMINI_IMAGE_MODEL_IDS_EXCLUDING_FLASH31.includes(id)
+        )
+    );
+    if (geminiSizeParam) compatibleParams.push(geminiSizeParam);
+  }
+
+  if (supportsGPTImage26Resolution(normalizedModelId)) {
+    return compatibleParams.map((param) => param.id === 'size'
+      ? {
+        ...param, label: '图片比例', shortLabel: '比例', options: getGPTImage26SizeOptions(normalizedModelId),
+        description: 'GIF 使用自动尺寸，所选比例通过提示词请求；实际比例和像素以返回文件为准。',
+      }
+      : param);
+  }
 
   if (!isSeedance25ModelId(modelId)) {
     return compatibleParams;

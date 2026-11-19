@@ -1,3 +1,8 @@
+import { useWorkflowRoute } from './workflow-mode/host/use-workflow-route';
+import { queueProviderSettingsNavigation } from './components/settings-dialog/provider-settings-navigation';
+import { WorkflowModeHost } from './workflow-mode/host/WorkflowModeHost';
+import { isGenerationSource } from './services/generation-node';
+import { withGenerationNode } from './plugins/with-generation-node';
 import { Board, BoardChangeData, Wrapper } from '@plait-board/react-board';
 import {
   PlaitBoard,
@@ -119,7 +124,7 @@ import { isFrameElement } from './types/frame.types';
 import { openCardInKnowledgeBase } from './utils/card-actions';
 import { useI18n } from './i18n';
 import { hasPersistedRecoverableTasks, safeReload } from './utils/active-tasks';
-import { useTabSync } from './hooks/useTabSync';
+import { useTabSync, type TabSyncHandler } from './hooks/useTabSync';
 import { canvasAudioPlaybackService } from './services/canvas-audio-playback-service';
 import { useCanvasAudioPlaybackSelector } from './hooks/useCanvasAudioPlayback';
 import { isAudioNodeElement } from './types/audio-node.types';
@@ -135,9 +140,7 @@ import {
 import { syncEditedPPTSlideImage } from './utils/frame-insertion-utils';
 import type { MediaLibraryModalProps } from './types/asset.types';
 import { SelectionMode } from './types/asset.types';
-import { WorkflowModeHost } from './workflow-mode/host/WorkflowModeHost';
-import { queueProviderSettingsNavigation } from './components/settings-dialog/provider-settings-navigation';
-import { useWorkflowRoute } from './workflow-mode/host/use-workflow-route';
+import { normalizeLegacyCanvasLocation } from './utils/legacy-canvas-location';
 const PopupToolbar = lazy(() =>
   import('./components/toolbar/popup-toolbar/popup-toolbar').then((module) => ({
     default: module.PopupToolbar,
@@ -266,7 +269,7 @@ export type DrawnixProps = {
   /** Called when board is switched */
   onBoardSwitch?: (board: WorkspaceBoard) => void;
   /** Called when tab sync is needed (other tab modified data) */
-  onTabSyncNeeded?: () => void;
+  onTabSyncNeeded?: TabSyncHandler;
   /** 数据是否已准备好（用于判断画布是否为空） */
   isDataReady?: boolean;
   /** 当前画板 ID（用于 tab 同步过滤） */
@@ -334,7 +337,26 @@ export const Drawnix: React.FC<DrawnixProps> = ({
   isDataReady = false,
   currentBoardId,
 }) => {
-  const workflowRoute = useWorkflowRoute(currentBoardId);
+  useEffect(() => { normalizeLegacyCanvasLocation(); }, []);
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    // Refresh catalogs after initial rendering without waking the tools runtime.
+    const timer = window.setTimeout(() => {
+      void import('./services/version-model-refresh')
+        .then(({ startVersionModelRefresh }) => {
+          if (!disposed) stop = startVersionModelRefresh();
+        })
+        .catch(() => {
+          // A failed optional startup chunk must not prevent using the canvas.
+        });
+    }, 500);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      stop?.();
+    };
+  }, []);
   const options: PlaitBoardOptions = {
     readonly: false,
     hideScrollbar: false,
@@ -366,7 +388,7 @@ export const Drawnix: React.FC<DrawnixProps> = ({
     useState<MediaLibraryOpenConfig>({
       mode: SelectionMode.BROWSE,
     });
-  const [backupRestoreOpen, setBackupRestoreOpen] = useState(false);
+  const [backupRestoreOpen, setBackupRestoreOpen] = useState(() => /^\/workflow(?:\/|$)/.test(window.location.pathname) || new URLSearchParams(window.location.search).get('legacyData') === '1');
   const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
   const [deferredRuntimeEnabled, setDeferredRuntimeEnabled] = useState(false);
   const [versionUpdateEnabled, setVersionUpdateEnabled] = useState(false);
@@ -378,6 +400,7 @@ export const Drawnix: React.FC<DrawnixProps> = ({
 
   // 使用 ref 来保存 board 的最新引用,避免 useCallback 依赖问题
   const boardRef = useRef<DrawnixBoard | null>(null);
+  const workflowRoute = useWorkflowRoute(currentBoardId);
   const resumeCanvas = useRef<{ boardId?: string | null; source: string; value: PlaitElement[]; viewport: Viewport; theme: PlaitTheme } | null>(null);
   const enterWorkflowRoute = workflowRoute.enter;
   const enterWorkflow = useCallback(() => {
@@ -827,6 +850,7 @@ export const Drawnix: React.FC<DrawnixProps> = ({
     withToolResize, // 工具缩放功能 - 拖拽缩放手柄
     withToolFocus, // 工具焦点管理 - 双击编辑
     withImageGenerationAnchor, // 生图锚点 - 结果对象化反馈的独立画布元素
+    withGenerationNode,
     withWorkZone, // 工作区元素 - 在画布上显示工作流进度
     withArrowLineAutoCompleteExtend, // 自动完成形状选择 - hover 中点时选择下一个节点形状
     withFlowchartShortcut, // 流程图快速创建 - 方向键创建连接节点，Tab 导航
@@ -978,10 +1002,7 @@ export const Drawnix: React.FC<DrawnixProps> = ({
                       onViewportChange={onViewportChange}
                       onThemeChange={onThemeChange}
                       onValueChange={onValueChange}
-                      afterInit={(initializedBoard) => {
-                        resumeCanvas.current = null;
-                        afterInit?.(initializedBoard);
-                      }}
+                      afterInit={afterInit}
                       onBoardSwitch={onBoardSwitch}
                       onTabSyncNeeded={onTabSyncNeeded}
                       handleProjectDrawerToggle={handleProjectDrawerToggle}
@@ -1060,7 +1081,7 @@ interface DrawnixContentProps {
   onValueChange?: (value: PlaitElement[]) => void;
   afterInit?: (board: PlaitBoard) => void;
   onBoardSwitch?: (board: WorkspaceBoard) => void;
-  onTabSyncNeeded?: () => void;
+  onTabSyncNeeded?: TabSyncHandler;
   handleProjectDrawerToggle: () => void;
   handleToolboxDrawerToggle: () => void;
   handleKnowledgeBaseToggle: () => void;
@@ -1162,7 +1183,7 @@ const DrawnixContent: React.FC<DrawnixContentProps> = ({
     onSyncNeeded: useCallback(() => {
       // 如果父组件提供了回调，使用无刷新同步
       if (onTabSyncNeeded) {
-        onTabSyncNeeded();
+        return onTabSyncNeeded();
       } else {
         // 否则降级到刷新页面（向后兼容）
         void safeReload();
@@ -1518,6 +1539,7 @@ const DrawnixContent: React.FC<DrawnixContentProps> = ({
     state: autoCompleteState,
     selectShape: selectAutoCompleteShape,
     closePicker: closeAutoCompletePicker,
+    selectGeneration,
   } = useAutoCompleteShapePicker(board);
 
   // 浮动文本输入：自动聚焦
@@ -1827,7 +1849,6 @@ const DrawnixContent: React.FC<DrawnixContentProps> = ({
             onTaskPanelToggle={handleTaskPanelToggle}
             onOpenBackupRestore={handleOpenBackupRestore}
             onOpenCloudSync={handleOpenCloudSync}
-            onOpenWorkflowMode={onOpenWorkflowMode}
             onKnowledgeBaseToggle={handleKnowledgeBaseToggle}
             onOpenMediaLibrary={handleOpenMediaLibrary}
             deferredFeaturesEnabled={toolWindowManagerEnabled}
@@ -1947,6 +1968,8 @@ const DrawnixContent: React.FC<DrawnixContentProps> = ({
             <Suspense fallback={null}>
               <AutoCompleteShapePicker
                 visible={autoCompleteState.visible}
+                generationOptions={isGenerationSource(autoCompleteState.sourceElement || undefined)}
+                onSelectGeneration={selectGeneration}
                 position={autoCompleteState.position}
                 currentShape={autoCompleteState.currentShape || undefined}
                 onSelectShape={selectAutoCompleteShape}

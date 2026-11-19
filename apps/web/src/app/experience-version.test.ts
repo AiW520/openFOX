@@ -9,48 +9,17 @@ import {
   WORKBENCH_HOME_SEEN_KEY,
 } from './experience-version';
 
-describe('first-visit workbench home', () => {
-  const url = (path = '/') => new URL(path, 'https://openfox.vip');
+describe('canvas-only entry', () => {
   beforeEach(() => localStorage.clear());
-
-  it('shows home once, then skips it for subsequent entry and history navigation', () => {
-    expect(shouldShowWorkbenchHome(url())).toBe(true);
-    markWorkbenchHomeSeen();
-    expect(shouldShowWorkbenchHome(url())).toBe(false);
-    expect(shouldShowWorkbenchHome(url('/?experience=new'))).toBe(false);
-    expect(localStorage.getItem(WORKBENCH_HOME_SEEN_KEY)).toBe('1');
+  it.each(['/', '/?view=home', '/?experience=new', '/?experience=legacy', '/workflow/canvas/project-a', '/?board=a'])('hides home for %s including legacy bookmarks', path => {
+    expect(shouldShowWorkbenchHome(new URL(path, 'https://openfox.vip'))).toBe(false);
   });
-
-  it('keeps the remembered canvas preference when skipping home', () => {
-    markWorkbenchHomeSeen();
+  it('preserves the selected canvas independently of the old home marker', () => {
     for (const version of ['legacy', 'new'] as const) {
       writeExperienceVersion(version);
-      expect(shouldShowWorkbenchHome(url())).toBe(false);
       expect(readExperienceVersion()).toBe(version);
+      expect(shouldShowWorkbenchHome(new URL('https://openfox.vip'))).toBe(false);
     }
-  });
-
-  it('honors direct canvas and board links on the first visit', () => {
-    for (const path of ['/workflow/canvas/project-a', '/workflow', '/?view=canvas', '/?experience=legacy', '/?board=board-a']) {
-      expect(shouldShowWorkbenchHome(url(path))).toBe(false);
-    }
-  });
-
-  it('allows an explicit home visit without resetting the preference', () => {
-    markWorkbenchHomeSeen();
-    expect(shouldShowWorkbenchHome(url('/?view=home&board=a'))).toBe(true);
-    expect(shouldShowWorkbenchHome(url())).toBe(false);
-  });
-
-  it('keeps first-use navigation usable when storage access is denied', () => {
-    const blocked = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
-      throw new DOMException('Blocked', 'SecurityError');
-    });
-    try {
-      expect(shouldShowWorkbenchHome(url())).toBe(true);
-      expect(() => markWorkbenchHomeSeen()).not.toThrow();
-      expect(shouldShowWorkbenchHome(url('/?view=canvas'))).toBe(false);
-    } finally { blocked.mockRestore(); }
   });
 });
 

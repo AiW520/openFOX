@@ -1,6 +1,8 @@
+import { readImageApiError, createImageApiError } from '../../utils/image-error-details';
 import {
   base64ToBlob,
   getFileExtension,
+  inferImageMimeTypeFromBase64,
   normalizeImageDataUrl,
 } from '@aitu/utils';
 import { isGPTImage26ModelId } from '../../constants/model-config';
@@ -14,8 +16,16 @@ import {
   shouldRetryTuziGPTImageAlias,
 } from './image-request-schemas';
 import { sendAdapterRequest } from './context';
-import { readProviderResponseJson } from '../provider-routing';
+import { readProviderResponseJson, readProviderResponseText } from '../provider-routing';
 import { registerModelAdapter } from './registry';
+import {
+  getGPTImage26OutputFields,
+  isGPTImage26GifEditRequest,
+  normalizeGPTImage26Request,
+  validateGPTImage26Output,
+} from './gpt-image-26-request';
+import { isVirtualMediaUrl } from '../../utils/virtual-media-url';
+import { buildImageRequestPrompt } from './image-request-prompt';
 import type {
   ImageGenerationRequest,
   ImageGenerationResult,
@@ -23,6 +33,7 @@ import type {
 } from './types';
 
 const GPT_IMAGE_OUTPUT_FORMATS = new Set(['png', 'jpeg', 'webp']);
+const GPT_IMAGE_GIF_OUTPUT_FORMATS = new Set([...GPT_IMAGE_OUTPUT_FORMATS, 'gif']);
 const GPT_IMAGE_BACKGROUND_VALUES = new Set(['transparent', 'opaque', 'auto']);
 const GPT_IMAGE_MODERATION_VALUES = new Set(['low', 'auto']);
 const GPT_IMAGE_INPUT_FIDELITY_VALUES = new Set(['high', 'low']);
@@ -175,7 +186,9 @@ function applyCommonGPTImageOptions(
     body,
     'output_format',
     outputFormat,
-    GPT_IMAGE_OUTPUT_FORMATS
+    mode === 'edit' && isGPTImage26GifEditRequest(request)
+      ? GPT_IMAGE_GIF_OUTPUT_FORMATS
+      : GPT_IMAGE_OUTPUT_FORMATS
   );
   setAllowedStringValue(
     body,
@@ -194,13 +207,14 @@ function applyCommonGPTImageOptions(
 export function buildGPTImageGenerationBody(
   request: ImageGenerationRequest
 ): Record<string, unknown> {
+  request = normalizeGPTImage26Request(request);
   if (!request.model) {
     throw new Error('GPT Image 请求缺少模型 ID');
   }
 
   const body: Record<string, unknown> = {
     model: request.model,
-    prompt: request.prompt,
+    prompt: buildImageRequestPrompt(request),
   };
   const responseFormat = getGPTImageResponseFormat(request.params);
   if (responseFormat) {
@@ -208,6 +222,7 @@ export function buildGPTImageGenerationBody(
   }
 
   applyCommonGPTImageOptions(body, request, 'generation');
+  Object.assign(body, getGPTImage26OutputFields(request));
 
   return body;
 }
@@ -233,11 +248,13 @@ function getBlobExtension(blob: Blob, source: string): string {
   return mimeExtension === 'bin' ? 'png' : mimeExtension;
 }
 
-async function imageInputToBlob(
+export async function imageInputToBlob(
   value: string,
   filenamePrefix: string,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal
 ): Promise<{ blob: Blob; filename: string }> {
+  signal?.throwIfAborted();
   const normalized = normalizeImageDataUrl(value, 'image/png');
 
   if (normalized.startsWith('data:')) {
@@ -248,7 +265,24 @@ async function imageInputToBlob(
     };
   }
 
-  const response = await fetcher(normalized);
+  if (isVirtualMediaUrl(normalized)) {
+    const { unifiedCacheService } = await import('../unified-cache-service');
+    const blob = await unifiedCacheService.getCachedBlob(normalized, {
+      allowNetwork: false,
+    });
+    signal?.throwIfAborted();
+    if (!blob) {
+      throw new Error('GPT Image 编辑图片读取失败: 本地图片缓存已失效');
+    }
+    return {
+      blob,
+      filename: `${filenamePrefix}.${getBlobExtension(blob, normalized)}`,
+    };
+  }
+
+  const response = await (signal
+    ? fetcher(normalized, { signal })
+    : fetcher(normalized));
   if (!response.ok) {
     throw new Error(
       `GPT Image 编辑图片读取失败: ${response.status} ${response.statusText}`
@@ -266,6 +300,7 @@ export async function buildGPTImageEditFormData(
   request: ImageGenerationRequest,
   fetcher?: typeof fetch
 ): Promise<FormData> {
+  request = normalizeGPTImage26Request(request);
   if (!request.model) {
     throw new Error('GPT Image 编辑请求缺少模型 ID');
   }
@@ -286,7 +321,7 @@ export async function buildGPTImageEditFormData(
     getStringParam(params, 'mask_image');
   const fields: Record<string, unknown> = {
     model: request.model,
-    prompt: request.prompt,
+    prompt: buildImageRequestPrompt(request),
   };
   const responseFormat = getGPTImageResponseFormat(params);
   if (responseFormat) {
@@ -303,6 +338,7 @@ export async function buildGPTImageEditFormData(
     GPT_IMAGE_INPUT_FIDELITY_VALUES
   );
   applyCommonGPTImageOptions(fields, request, 'edit');
+  Object.assign(fields, getGPTImage26OutputFields(request));
 
   const formData = new FormData();
   for (const [key, value] of Object.entries(fields)) {
@@ -339,6 +375,9 @@ function isGPTImageEditRequest(
     request.maskImage;
   if (!hasReferenceImages) {
     return false;
+  }
+  if (isGPTImage26GifEditRequest(request)) {
+    return true;
   }
   if (requestSchema === 'openai.image.gpt-edit-form') {
     return true;
@@ -377,8 +416,23 @@ function normalizeImageValue(
     return undefined;
   }
 
-  const mimeType = fallbackFormat ? `image/${fallbackFormat}` : 'image/png';
-  return normalizeImageDataUrl(value, mimeType);
+  const mimeType =
+    fallbackFormat === 'svg'
+      ? 'image/svg+xml'
+      : fallbackFormat ? `image/${fallbackFormat}` : 'image/png';
+  const normalized = normalizeImageDataUrl(value, mimeType);
+  const encodedImage = normalized.match(/^data:image\/[^;,]+;base64,([\s\S]+)$/i);
+  if (encodedImage) {
+    // Trust the returned bytes over a stale requested format (especially GIF).
+    const actualMime = inferImageMimeTypeFromBase64(encodedImage[1]);
+    return actualMime
+      ? `data:${actualMime};base64,${encodedImage[1]}`
+      : undefined;
+  }
+  // Provider sandbox links and explanatory text are not downloadable images.
+  return /^(?:https?:\/\/|blob:|\/(?!\/)|data:image\/svg\+xml(?:;[^,]*)?,)/i.test(normalized)
+    ? normalized
+    : undefined;
 }
 
 function normalizeImageDimension(value: unknown): number | undefined {
@@ -440,10 +494,10 @@ export function parseGPTImageResponse(
 
   if (Array.isArray(data?.data)) {
     const images = data.data.flatMap((item) => {
-      const url = normalizeImageValue(
-        item.b64_json || item.url,
-        formatHint || 'png'
-      );
+      if (!item || typeof item !== 'object') return [];
+      const url =
+        normalizeImageValue(item.b64_json, formatHint || 'png') ||
+        normalizeImageValue(item.url, formatHint || 'png');
       return url
         ? [{ url, dimensions: readImageDimensions(item) || responseDimensions }]
         : [];
@@ -523,20 +577,11 @@ export async function resolveGeneratedImageDimensions(
   return dimensions ? { ...result, ...dimensions } : result;
 }
 
-async function readErrorMessage(response: Response): Promise<string> {
-  const data = await readProviderResponseJson<Record<string, any>>(
-    response
-  ).catch(() => null);
-  if (typeof data?.error === 'string') {
-    return data.error;
+export function formatGPTImageError<T extends Error>(error: T): T {
+  if (/sandbox:\/(?:mnt\/)?/i.test(error.message)) {
+    error.message = `上游仅返回了无法访问的内部文件链接，未提供可下载的图片。请更换输出格式或联系渠道方。${error.message}`;
   }
-  if (typeof data?.error?.message === 'string') {
-    return data.error.message;
-  }
-  if (typeof data?.message === 'string') {
-    return data.message;
-  }
-  return `GPT Image request failed: ${response.status}`;
+  return error;
 }
 
 export const gptImageAdapter: ImageModelAdapter = {
@@ -611,14 +656,18 @@ export const gptImageAdapter: ImageModelAdapter = {
     }
 
     if (!response.ok) {
-      throw Object.assign(new Error(await readErrorMessage(response)), {
-        httpStatus: response.status,
-      });
+      throw formatGPTImageError(await readImageApiError(response, 'GPT Image request failed', { modelId: request.model || 'gpt-image-2' }, readProviderResponseText));
     }
 
-    const result = await readProviderResponseJson(response);
+    const result = await readProviderResponseJson<Record<string, any>>(response);
+    if (result.error || result.status === 'failed') {
+      throw formatGPTImageError(createImageApiError(result, response, '图片生成失败', { modelId: request.model || 'gpt-image-2' }));
+    }
     return resolveGeneratedImageDimensions(
-      parseGPTImageResponse(result, outputFormat),
+      validateGPTImage26Output(
+        { ...request, model: requestModel },
+        parseGPTImageResponse(result, outputFormat)
+      ),
       context.signal
     );
   },
