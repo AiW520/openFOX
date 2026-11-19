@@ -741,7 +741,6 @@ export function setupErrorCapture(): void {
 
     // 过滤监控服务相关的错误（Umami）
     if (
-      errorMessage.includes('umami.tu-zi.com') ||
       errorStack.includes('umami')
     ) {
       return; // 静默忽略监控服务的网络错误

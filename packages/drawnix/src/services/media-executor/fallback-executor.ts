@@ -57,7 +57,7 @@ import {
 } from '../provider-routing/manual-http-template';
 import type { GeminiMessage as UnifiedGeminiMessage } from '../../utils/gemini-api/types';
 import {
-  classifyApiCredentialError,
+  classifyApiAccountError,
   dispatchApiAuthError,
 } from '../../utils/api-auth-error-event';
 import { extractTextContent, parseToolCalls } from '../agent/tool-parser';
@@ -614,7 +614,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       );
 
       // 检测认证错误，触发设置弹窗
-      const credentialErrorKind = classifyApiCredentialError(error);
+      const credentialErrorKind = classifyApiAccountError(error);
       if (credentialErrorKind) {
         dispatchApiAuthError({
           message: errorMessage,
@@ -809,7 +809,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       }
 
       // 检测认证错误，触发设置弹窗
-      const credentialErrorKind = classifyApiCredentialError(error);
+      const credentialErrorKind = classifyApiAccountError(error);
       if (credentialErrorKind) {
         dispatchApiAuthError({
           message: errorMessage,
@@ -1073,7 +1073,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       const errorMessage = error.message || 'Video generation failed';
 
       // 检测认证错误，触发设置弹窗
-      const credentialErrorKind = classifyApiCredentialError(error);
+      const credentialErrorKind = classifyApiAccountError(error);
       if (credentialErrorKind) {
         dispatchApiAuthError({
           message: errorMessage,
@@ -1245,7 +1245,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       const errorMessage = error.message || 'AI analyze failed';
 
       // 检测认证错误，触发设置弹窗
-      const credentialErrorKind = classifyApiCredentialError(error);
+      const credentialErrorKind = classifyApiAccountError(error);
       if (credentialErrorKind) {
         dispatchApiAuthError({
           message: errorMessage,
@@ -1849,7 +1849,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
     return {
       imageConfig: {
         apiKey: imageRoute.apiKey,
-        baseUrl: imageRoute.baseUrl || 'https://api.tu-zi.com/v1',
+        baseUrl: imageRoute.baseUrl || 'https://api.openfox.vip/v1',
         modelName: imageRoute.modelId,
         authType:
           imagePlan?.provider.authType || inferAuthTypeFromRoute(imageRoute),
@@ -1864,7 +1864,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       },
       textConfig: {
         apiKey: textRoute.apiKey,
-        baseUrl: textRoute.baseUrl || 'https://api.tu-zi.com/v1',
+        baseUrl: textRoute.baseUrl || 'https://api.openfox.vip/v1',
         modelName: textRoute.modelId,
         authType:
           textPlan?.provider.authType || inferAuthTypeFromRoute(textRoute),
@@ -1880,7 +1880,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         model: videoRoute.modelId,
         // 规范化 baseUrl，移除尾部 / 或 /v1，便于拼接 /v1/videos
         baseUrl: this.normalizeApiBase(
-          videoRoute.baseUrl || 'https://api.tu-zi.com'
+          videoRoute.baseUrl || 'https://api.openfox.vip'
         ),
         authType:
           videoPlan?.provider.authType || inferAuthTypeFromRoute(videoRoute),

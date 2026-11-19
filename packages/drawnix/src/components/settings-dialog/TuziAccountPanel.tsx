@@ -1410,7 +1410,7 @@ export function TuziAccountPanel({
           </div>
         )}
         <aside className="tuzi-account-panel__sidebar">
-          <nav className="tuzi-account-panel__nav" aria-label="Tuzi 账户视图">
+          <nav className="tuzi-account-panel__nav" aria-label="OpenFox 账户视图">
             <button
               type="button"
               className={activeView === 'balance' ? 'is-active' : undefined}
@@ -1437,7 +1437,7 @@ export function TuziAccountPanel({
           {activeView === 'balance' || providerSelectionPending ? (
             <header className="tuzi-account-panel__account">
               <div>
-                <h2>Tuzi 账户</h2>
+                <h2>OpenFox 账户</h2>
                 <p>{account?.displayName || account?.username || '当前账户'}</p>
               </div>
               <div
@@ -1507,7 +1507,7 @@ export function TuziAccountPanel({
                     </h3>
                     <p>
                       {embeddedBridge
-                        ? '系统令牌由当前 Tuzi 账户安全提供，不会保存在 OpenTu。'
+                        ? '系统令牌由当前 OpenFox 账户安全提供，不会保存在 OpenTu。'
                         : '使用系统令牌读取账户数据并同步托管 Provider。'}
                     </p>
                     {!embeddedBridge ? (
@@ -1539,7 +1539,7 @@ export function TuziAccountPanel({
                     {bridgeError || bridgeNeedsLogin ? (
                       <>
                         <span role="alert">
-                          {bridgeError || '请先登录 Tuzi 账户'}
+                          {bridgeError || '请先登录 OpenFox 账户'}
                         </span>
                         <button
                           type="button"
@@ -1578,7 +1578,7 @@ export function TuziAccountPanel({
                       }
                       onBlur={() => saveTuziSystemUserId(systemUserId)}
                       placeholder="用户 ID"
-                      aria-label="Tuzi 用户 ID"
+                      aria-label="OpenFox 用户 ID"
                       autoComplete="off"
                     />
                     <input
@@ -1675,12 +1675,12 @@ export function TuziAccountPanel({
               <div className="tuzi-account-panel__not-configured">
                 <KeyRound size={24} aria-hidden="true" />
                 <strong>
-                  {!systemToken ? '尚未配置系统访问令牌' : '尚未连接 Tuzi 账户'}
+                  {!systemToken ? '尚未配置系统访问令牌' : '尚未连接 OpenFox 账户'}
                 </strong>
                 <span>
                   {!systemToken
                     ? embeddedBridge
-                      ? '关联当前 Tuzi 账户后即可添加分组并发送请求。'
+                      ? '关联当前 OpenFox 账户后即可添加分组并发送请求。'
                       : '填写令牌后才能读取账户余额、用量和日志。'
                     : '连接成功后才会显示账户余额和用量。'}
                 </span>
@@ -1709,7 +1709,7 @@ export function TuziAccountPanel({
                         href={TUZI_TOP_UP_URL}
                         target="_blank"
                         rel="noopener noreferrer"
-                        aria-label="充值（打开 Tuzi 充值页面）"
+                        aria-label="充值（打开 OpenFox 充值页面）"
                       >
                         <span>充值</span>
                         <ExternalLink size={14} aria-hidden="true" />
@@ -1846,8 +1846,8 @@ export function TuziAccountPanel({
                       <Plus size={15} aria-hidden="true" />
                       <span>
                         {tokenManagementUnsupported
-                          ? '添加 Tuzi 分组'
-                          : '添加 Tuzi 令牌'}
+                          ? '添加 OpenFox 分组'
+                          : '添加 OpenFox 令牌'}
                       </span>
                     </button>
                   </div>

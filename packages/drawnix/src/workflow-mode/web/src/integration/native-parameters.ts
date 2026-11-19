@@ -16,7 +16,7 @@ export function nativeModel(config: AiConfig, capability: ModelCapability, model
         parameters: entry.parameters?.map(parameter => capability === 'image' && ['n', 'count'].includes(parameter.id)
             ? { ...parameter, max: Math.max(parameter.max || 1, 20) } : parameter),
     };
-    const contract = localModelContract(entry.name, capability, channel?.apiFormat || "openai", channel?.providerKind === "tuzi-fixed" ? "https://api.tu-zi.com" : channel?.baseUrl);
+    const contract = localModelContract(entry.name, capability, channel?.apiFormat || "openai", channel?.baseUrl);
     return contract ? { ...entry, ...contract } : undefined;
 }
 

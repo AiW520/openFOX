@@ -1,9 +1,10 @@
+import { classifyApiAccountError, dispatchApiAuthError } from '../../../../utils/api-auth-error-event';
 import { takeWorkflowTaskTarget } from "./workflow-task-target";
 import { taskStorageWriter } from '../../../../services/media-executor/task-storage-writer';
 import { getDocumentBatchScope } from './document-batch-scope';
 import { resolveModelRequestConfig, resolveModelScript, type AiConfig, type ModelCapability } from '@/stores/use-config-store';
 import type { GenerationResult } from '../../../shared/generation-bridge';
-import { queryWorkflowImageResult } from './api/image-recovery';
+import { OPENFOX_IMAGE_RECOVERY_ENABLED, queryWorkflowImageResult } from './api/image-recovery';
 import { SubmissionPersistenceError } from '../../../../services/submission-persistence';
 import { getImageBlob } from './image-storage';
 import { getMediaBlob } from './file-storage';
@@ -38,7 +39,7 @@ export async function runLocalWorkflowTask<T>(id: string, kind: ModelCapability,
     input = await durableWorkflowValue(input);
     const now = Date.now();
     await taskStorageWriter.prepareWorkflowTask({ id, type: kind === 'text' ? 'chat' : kind, status: 'pending', createdAt: now, updatedAt: now, params: {
-        prompt: '', model, localInput: input, submissionRequestId: id, credentialId: config.channels.find(channel => model.startsWith(`${channel.id}::`))?.activeCredentialId,
+        prompt: '', model, localInput: input, submissionRequestId: id,
         workflow: { scopeId, ...takeWorkflowTaskTarget(id), attemptId: id, routeIdentity },
     } });
     if (scopeId !== getDocumentBatchScope()) throw new Error('账号已切换');
@@ -61,6 +62,8 @@ export async function runLocalWorkflowTask<T>(id: string, kind: ModelCapability,
         })) throw new Error('结果保存失败，原尝试已保留');
         return value;
     } catch (error) {
+        const reason = classifyApiAccountError(error);
+        if (reason) dispatchApiAuthError({ reason, message: 'OpenFox API request rejected', source: 'workflow' });
         // Explicit HTTP/provider rejections are final submission failures. Persist them so a reload can show the real error
         // instead of treating the task as an unknown remote submission.
         if (error instanceof SubmissionPersistenceError) {
@@ -242,11 +245,11 @@ async function recoverStoredWorkflowTask(id: string, config: AiConfig): Promise<
         const output = state.result;
         result = { resultKind: 'video', urls: [output.url || await blobDataUrl(output.blob!)] };
     } else {
-        const { isTuziRequestRecoveryBaseUrl } = await import('../../../../services/provider-routing/tuzi-api-endpoints');
         if (kind === 'text' && typeof task.params.recoveryError === 'string' && !task.params.localTextResponseId) return null;
-        if (kind !== 'image' || route.apiFormat !== 'openai' || resolveModelScript(originalConfig, model, kind) || !isTuziRequestRecoveryBaseUrl(route.baseUrl)) {
+        if (kind !== 'image' || route.apiFormat !== 'openai' || resolveModelScript(originalConfig, model, kind)) {
             throw new WorkflowRecoveryUnavailable(kind === 'text' ? TEXT_RECOVERY_UNAVAILABLE_MESSAGE : '原任务没有可用查询标识，无法安全找回；不会自动重发');
         }
+        if (!OPENFOX_IMAGE_RECOVERY_ENABLED) throw new WorkflowRecoveryUnavailable('OpenFox 暂未启用图片结果查询；不会自动重发，避免重复计费');
         const payload = await queryWorkflowImageResult(route.baseUrl, route.apiKey, String(task.params.submissionRequestId || id));
         if (getDocumentBatchScope() !== owner.scopeId) return null;
         if (payload?.request_id && payload.request_id !== id || payload?.requestId && payload.requestId !== id) throw new Error('查询结果与原任务不匹配');

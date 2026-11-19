@@ -1,6 +1,7 @@
 import { generateNative } from './native-generation';
 import { isGenerationRequest, type GenerationRequest, type GenerationResult } from '../shared/generation-bridge';
 import { safeTextError } from '../../services/media-executor/text-response';
+import { classifyApiAccountError, dispatchApiAuthError } from '../../utils/api-auth-error-event';
 
 const pendingRequests = new Set<() => void>();
 
@@ -30,7 +31,7 @@ export async function executeNative(request: GenerationRequest, signal?: AbortSi
     return await Promise.race([generateNative(request, controller.signal), cancelled]);
   } catch (error) {
     if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-    const fallback = 'OpenTu 生成失败，请检查渠道模型绑定、额度和请求参数。';
+    const fallback = 'OpenFox 生成失败，请检查模型、额度和请求参数。';
     let message = fallback;
     try {
       const { settingsManager } = await import('../../utils/settings-manager');
@@ -42,10 +43,11 @@ export async function executeNative(request: GenerationRequest, signal?: AbortSi
     } catch {
       // Keep the generic message when credentials cannot be read for redaction.
     }
-    if (typeof window !== 'undefined' && message.includes('当前渠道未配置 API Key')) {
-      window.dispatchEvent(new CustomEvent('publisher-credentials-required'));
+    const reason = message.includes('当前渠道未配置 API Key') ? 'missing' : classifyApiAccountError(error);
+    if (typeof window !== 'undefined' && reason) {
+      dispatchApiAuthError({ reason, message: 'OpenFox API request rejected', source: 'workflow-native' });
     }
-    throw new Error(request.capability === 'text' || message === fallback ? message : `OpenTu 生成失败：${message}`);
+    throw new Error(request.capability === 'text' || message === fallback ? message : `OpenFox 生成失败：${message}`);
   } finally {
     pendingRequests.delete(abort);
     signal?.removeEventListener('abort', abort);

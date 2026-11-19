@@ -282,31 +282,18 @@ export const ErrorFallbackUI: React.FC<ErrorFallbackProps> = (props) => {
         {/* 分隔线 */}
         <div style={styles.divider} />
 
-        {/* 底部帮助区域 */}
         <div style={styles.helpSection}>
-          <div style={styles.helpRow}>
-            {/* 二维码 */}
-            <img
-              src="https://nav.ourzhishi.top/api/dynamic-image/qr-code"
-              alt="企业微信二维码"
-              style={styles.qrcode}
-              referrerPolicy="no-referrer"
+          <div style={styles.helpText}>
+            <p style={styles.helpTitle}>需要帮助？</p>
+            <p style={styles.helpDesc}>可以打开调试页面导出完整日志与备份数据。</p>
+            <HoverButton
+              label="打开调试页面"
+              onClick={onGoToDebug}
+              bg="#f0eefa"
+              bgHover="#e2ddf7"
+              color="#5A4FCF"
+              small
             />
-            {/* 右侧文字 + 按钮 */}
-            <div style={styles.helpText}>
-              <p style={styles.helpTitle}>需要帮助？</p>
-              <p style={styles.helpDesc}>
-                扫码联系客服，或前往调试页面导出完整日志与备份数据
-              </p>
-              <HoverButton
-                label="打开调试页面"
-                onClick={onGoToDebug}
-                bg="#f0eefa"
-                bgHover="#e2ddf7"
-                color="#5A4FCF"
-                small
-              />
-            </div>
           </div>
         </div>
       </div>

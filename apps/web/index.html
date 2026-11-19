@@ -166,7 +166,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
-    <meta name="app-version" content="1.1.34" />
+    <meta name="app-version" content="1.1.37" />
     <style>
       :root {
         --app-boot-bg: radial-gradient(
@@ -1208,25 +1208,4 @@
     </script>
   </body>
   <!-- Umami Analytics -->
-  <!-- 本地开发环境（localhost/127.0.0.1）默认不加载，除非 URL 带 report=1 参数 -->
-  <script>
-    (function () {
-      var isLocalDev =
-        window.location.hostname === "localhost" ||
-        window.location.hostname === "127.0.0.1";
-      var forceReport =
-        new URLSearchParams(window.location.search).get("report") === "1";
-
-      if (isLocalDev && !forceReport) {
-        return;
-      }
-
-      var script = document.createElement("script");
-      script.defer = true;
-      script.src = "https://umami.tu-zi.com/script.js";
-      script.dataset.websiteId = "e6bd249e-bc68-4857-b6a5-02131b4ea286";
-      script.dataset.excludeSearch = "true";
-      document.head.appendChild(script);
-    })();
-  </script>
 </html>

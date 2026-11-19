@@ -77,7 +77,7 @@ function managedProviderName(provider: TuziManagedProvider): string {
   if (displayName && displayName !== group) {
     return displayName;
   }
-  return group ? `${group} 分组` : 'Tuzi 分组';
+  return group ? `${group} 分组` : 'OpenFox 分组';
 }
 
 function defaultTemplate(profiles: ProviderProfile[]): ProviderProfile | null {

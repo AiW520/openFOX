@@ -195,7 +195,7 @@ function requestParent(
         const errorPayload = response.payload || {};
         reject(
           new TuziParentResponseError(
-            String(errorPayload.message || errorPayload.code || 'Tuzi 请求失败')
+            String(errorPayload.message || errorPayload.code || 'OpenFox 请求失败')
           )
         );
         return;
@@ -223,79 +223,7 @@ function requestParent(
 export async function requestTuziParentContext(options?: {
   refresh?: boolean;
 }): Promise<TuziBridgeContext | null> {
-  if (!options?.refresh && mode === 'tuzi' && context) return context;
-  if (!options?.refresh && mode === 'standalone') return null;
-  if (contextRequest) return contextRequest;
-
-  contextRequest = requestParent(
-    'TUZI_OPENTU_READY',
-    {},
-    'TUZI_OPENTU_CONTEXT',
-    TUZI_HANDSHAKE_TIMEOUT_MS,
-    TUZI_HANDSHAKE_RETRY_MS
-  )
-    .then(async (payload) => {
-      const nextContext = acceptContext(payload);
-      if (!nextContext) throw new Error('TUZI_PARENT_INVALID_CONTEXT');
-      let previousUserId = context?.userId || '';
-      const ownerScope = parentOrigin || '';
-      if (!previousUserId) {
-        try {
-          const owner = JSON.parse(
-            localStorage.getItem(MANAGED_OWNER_KEY) || 'null'
-          );
-          if (owner?.origin === ownerScope) previousUserId = owner.userId;
-        } catch {
-          /* Storage is optional; unknown owners are cleared safely. */
-        }
-      }
-      if (
-        previousUserId !== nextContext.userId ||
-        nextContext.status !== 'ready'
-      ) {
-        await clearManagedProvidersForAccountBoundary();
-      }
-      try {
-        localStorage.setItem(
-          MANAGED_OWNER_KEY,
-          JSON.stringify({
-            origin: ownerScope,
-            userId: nextContext.userId,
-          })
-        );
-      } catch {
-        /* Do not persist credentials when storage is unavailable. */
-      }
-      context = nextContext;
-      mode = 'tuzi';
-      connectionError = null;
-      setTuziBridgeCredentials(
-        nextContext.userId,
-        nextContext.systemToken || ''
-      );
-      notify();
-      return nextContext;
-    })
-    .catch((error) => {
-      context = null;
-      if (mode === 'tuzi' || error instanceof TuziParentResponseError) {
-        // A temporary failure cannot change the identity of a verified host.
-        // Keep bridge credentials active but empty to prevent legacy fallback.
-        mode = 'tuzi';
-        connectionError = '暂时无法连接 Tuzi 账户，请重试';
-        resetTuziProviderVerification();
-        setTuziBridgeCredentials('', '');
-      } else {
-        mode = 'standalone';
-        clearTuziBridgeCredentials();
-      }
-      notify();
-      return null;
-    })
-    .finally(() => {
-      contextRequest = null;
-    });
-  return contextRequest;
+  return null;
 }
 
 export async function requestTuziParentAuthentication(): Promise<boolean> {
@@ -323,7 +251,7 @@ export async function requestTuziParentAuthentication(): Promise<boolean> {
 
 export async function createTuziSystemToken(): Promise<TuziBridgeContext> {
   if (mode !== 'tuzi' || context?.status !== 'need_system_token') {
-    throw new Error('当前不是可创建系统令牌的 Tuzi 环境');
+    throw new Error('当前不是可创建系统令牌的 OpenFox 环境');
   }
   const expectedUserId = context.userId;
   const payload = await requestParent(
@@ -351,7 +279,7 @@ export async function ensureTuziProviders(
   groups: readonly string[]
 ): Promise<TuziBridgeProvider[]> {
   if (mode !== 'tuzi' || context?.status !== 'ready')
-    throw new Error('请先关联 Tuzi 账户');
+    throw new Error('请先关联 OpenFox 账户');
   const expectedContext = context;
   const payload = await requestParent(
     'TUZI_ENSURE_PROVIDERS',
@@ -397,7 +325,7 @@ export async function verifyTuziProviders(
   candidates: { id: string; fingerprint: string }[]
 ): Promise<TuziProviderVerification[]> {
   if (mode !== 'tuzi' || context?.status !== 'ready')
-    throw new Error('请先关联 Tuzi 账户');
+    throw new Error('请先关联 OpenFox 账户');
   const expected = context;
   const payload = await requestParent(
     'TUZI_VERIFY_PROVIDERS',
@@ -418,15 +346,15 @@ export async function verifyTuziProviders(
 }
 
 export function isTuziBridgeConnected(): boolean {
-  return mode === 'tuzi';
+  return false;
 }
 
 export function getTuziBridgeContext(): TuziBridgeContext | null {
-  return context;
+  return null;
 }
 
 export function getTuziBridgeMode(): BridgeMode {
-  return mode;
+  return 'standalone';
 }
 
 export function getTuziBridgeError(): string | null {
@@ -436,7 +364,7 @@ export function getTuziBridgeError(): string | null {
 export function getTuziTokenManagementUrl(): string {
   return new URL(
     '/console/token',
-    mode === 'tuzi' && parentOrigin ? parentOrigin : 'https://api.tu-zi.com'
+    mode === 'tuzi' && parentOrigin ? parentOrigin : 'https://api.openfox.vip'
   ).href;
 }
 

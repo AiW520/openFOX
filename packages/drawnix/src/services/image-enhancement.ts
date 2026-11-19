@@ -88,6 +88,7 @@ export function trackEnhancement(ref: EnhancementRef, getSource: () => Promise<B
       }
       snapshots.set(ref.requestId, record.task); notify();
       if (!record.task.id) {
+        if (record.source?.type === 'image/gif') throw new Error('GIF 动图暂不支持超分，原始动画已保留');
         if (cancellations.has(ref.requestId)) return;
         const submitted = await request<EnhancementTask>(`?scale=${ref.scale}&model=${ref.model}`, {
           method: 'POST', body: record.source, headers: { 'Idempotency-Key': ref.requestId, 'Content-Type': record.source?.type || 'application/octet-stream' },

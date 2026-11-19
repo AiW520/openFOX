@@ -3,6 +3,7 @@ import {
   getFileExtension,
   normalizeImageDataUrl,
 } from '@aitu/utils';
+import { isGPTImage26ModelId } from '../../constants/model-config';
 import {
   resolveOfficialGPTImageQuality,
   resolveOfficialGPTImageEditSize,
@@ -28,23 +29,7 @@ const GPT_IMAGE_INPUT_FIDELITY_VALUES = new Set(['high', 'low']);
 const GPT_IMAGE_RESPONSE_FORMAT_VALUES = new Set(['url', 'b64_json']);
 const IMAGE_DIMENSIONS_TIMEOUT_MS = 15_000;
 
-function isTuziProviderBaseUrl(baseUrl?: string | null): boolean {
-  const normalized = (baseUrl || '').trim().toLowerCase();
-  if (!normalized) {
-    return false;
-  }
-
-  try {
-    const url = new URL(
-      /^[a-z][a-z\d+\-.]*:\/\//i.test(normalized)
-        ? normalized
-        : `https://${normalized}`
-    );
-    return url.hostname === 'tu-zi.com' || url.hostname.endsWith('.tu-zi.com');
-  } catch {
-    return false;
-  }
-}
+function isTuziProviderBaseUrl(_baseUrl?: string | null): boolean { return false; }
 
 function getStringParam(
   params: Record<string, unknown> | undefined,
@@ -124,6 +109,19 @@ function applyCommonGPTImageOptions(
   mode: 'generation' | 'edit' = 'generation'
 ): void {
   const params = request.params;
+  if (isGPTImage26ModelId(request.model)) {
+    const outputFormat = request.outputFormat || getStringParam(params, 'output_format');
+    if (outputFormat === 'gif') throw new Error('请在提示词中写「生成 GIF 图」，不要设置 GIF 输出格式');
+    if (outputFormat === 'svg' || params?.svg !== undefined || params?.markup !== undefined || params?.complexity !== undefined) {
+      throw new Error('当前渠道尚未验证 SVG、圈画编辑或规划强度，请使用普通生图或图片编辑');
+    }
+    // Do not carry dimensions/quality/format defaults from older model selections.
+    // The returned bytes determine the format, including prompt-generated GIFs.
+    body.response_format ??= 'b64_json';
+    const n = getNumberParam(params, 'n') ?? getNumberParam(params, 'count');
+    if (n !== undefined && n >= 1 && n <= 10) body.n = n;
+    return;
+  }
   const requestedSize = getStringParam(params, 'size') || request.size;
   const size =
     mode === 'edit'
@@ -295,7 +293,10 @@ export async function buildGPTImageEditFormData(
     fields.response_format = responseFormat;
   }
 
-  setAllowedStringValue(
+  if (isGPTImage26ModelId(request.model) && maskImage) {
+    throw new Error('当前型号尚未验证遮罩编辑，请上传原图并用文字描述修改内容');
+  }
+  if (!isGPTImage26ModelId(request.model)) setAllowedStringValue(
     fields,
     'input_fidelity',
     inputFidelity,

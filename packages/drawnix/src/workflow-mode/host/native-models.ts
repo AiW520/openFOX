@@ -334,7 +334,8 @@ export async function readNativeModels(selection?: NativeModelSelection): Promis
       }
       model.parameters = extendAdapterParameters(
         model.parameters || [],
-        adapter?.id
+        adapter?.id,
+        model.name
       );
       model.parameters = applyNativeAdapterContract(
         model.parameters,

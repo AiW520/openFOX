@@ -507,7 +507,7 @@ async function waitForFetchResponse(
 }
 
 /**
- * 通过稳定 Request ID 恢复可信 Tuzi 图片任务。
+ * 通过稳定 Request ID 恢复可信 OpenFox 图片任务。
  *
  * 服务仅保存任务 ID、原调用路由和截止时间，不复制任务图片参数或 API Key。
  * 每轮查询都会重新解析原 profile，以使用用户当前配置中的凭据。

@@ -16,9 +16,9 @@ import {
   swChannelClient,
   safeReload,
   analytics,
+  refreshModelsAfterAppUpdate,
 } from '@drawnix/drawnix/runtime';
 import { initSWConsoleCapture } from '../utils/sw-console-capture';
-import { PublisherGate, clearSharedSettings } from './PublisherGate';
 
 function isLocalDevelopmentHost(hostname: string): boolean {
   return (
@@ -663,17 +663,18 @@ updateBootStatus({
   progress: 88,
 });
 
-if (import.meta.env.VITE_PUBLISHER_MODE !== '1') {
-  void clearSharedSettings().catch((error) => console.warn('Unable to clear trial settings', error));
-}
-
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
 );
 root.render(
   <StrictMode>
     <ErrorBoundary>
-      {import.meta.env.VITE_PUBLISHER_MODE === '1' ? <PublisherGate><App /></PublisherGate> : <App />}
+      <App />
     </ErrorBoundary>
   </StrictMode>
 );
+
+// Refresh the shared catalog after mount without delaying either canvas.
+void refreshModelsAfterAppUpdate(import.meta.env.VITE_APP_VERSION).catch(() => {
+  console.warn('[Models] 自动获取模型未完成，下次启动时重试');
+});

@@ -27,9 +27,7 @@ export async function storeWorkflowImageResults(urls: string[], slotId: string, 
     return images;
 }
 
-export function imageExtension(dataUrl: string) {
-    return dataUrl.match(/^data:image[/]([^;]+)/)?.[1] || dataUrl.match(/image[/]([^;]+)/)?.[1] || "png";
-}
+export { imageExtension } from '../image-utils';
 
 export function audioExtension(mimeType?: string) {
     if (mimeType?.includes("wav")) return "wav";

@@ -31,6 +31,10 @@ export { swChannelClient } from './services/sw-channel/client';
 export { unifiedLogService } from './services/unified-log-service';
 export { MessagePlugin } from './utils/message-plugin';
 export { analytics } from './utils/umami-analytics';
+export async function refreshModelsAfterAppUpdate(version: string): Promise<void> {
+  const { runtimeModelDiscovery } = await import('./utils/runtime-model-discovery');
+  await runtimeModelDiscovery.refreshAfterAppUpdate(version);
+}
 export {
   hasTuziSystemToken,
   importLocalTuziCredentials,

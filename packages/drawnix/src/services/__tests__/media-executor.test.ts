@@ -255,7 +255,7 @@ describe('Media Executor Module', () => {
         };
       });
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../model-adapters', async (importOriginal) => {
@@ -386,7 +386,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../model-adapters', async (importOriginal) => {
@@ -499,7 +499,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -629,7 +629,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../model-adapters', async (importOriginal) => {
@@ -807,7 +807,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../media-executor/fallback-utils', async (importOriginal) => {
@@ -922,7 +922,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -1117,7 +1117,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -1198,7 +1198,7 @@ describe('Media Executor Module', () => {
         unifiedCacheService: { getImageForAI: vi.fn() },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../model-adapters', async (importOriginal) => {
@@ -1292,7 +1292,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -1401,7 +1401,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {

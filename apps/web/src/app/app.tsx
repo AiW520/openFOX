@@ -1,3 +1,4 @@
+import { API_AUTH_ERROR_EVENT, type ApiAuthErrorDetail, classifyApiAccountError } from '../../../../packages/drawnix/src/utils/api-auth-error-event';
 import {
   useState,
   useEffect,
@@ -21,11 +22,6 @@ import {
   markTabSyncVersion,
   requestServiceWorkerIdlePrefetch,
   MessagePlugin,
-  hasTuziSystemToken,
-  importLocalTuziCredentials,
-  isLocalTuziSession,
-  isTuziEmbeddedMode,
-  syncTuziSessionProvidersOnStartup,
 } from '@drawnix/drawnix/runtime';
 import type {
   PlaitBoard,
@@ -38,6 +34,8 @@ import { collectAndDownloadErrorLog } from '../utils/error-log-exporter';
 import {
   readExperienceVersion,
   writeExperienceVersion,
+  shouldShowWorkbenchHome,
+  markWorkbenchHomeSeen,
   type ExperienceVersion,
 } from './experience-version';
 import styles from './app.module.scss';
@@ -57,8 +55,6 @@ const NewExperienceSettingsOverlay = lazy(() =>
     default: module.NewExperienceSettingsOverlay,
   }))
 );
-
-importLocalTuziCredentials();
 
 const loadDrawnix = createCachedLoader(() =>
   import('@drawnix/drawnix').then((module) => ({
@@ -144,39 +140,6 @@ function updateBootStatus(options: { progress?: number; tip?: string }): void {
   getBootController()?.setProgress?.(options.progress, {
     tip: options.tip,
     source: 'phase',
-  });
-}
-
-let tuziStartupPromise: Promise<boolean> | null = null;
-
-function shouldWaitForTuziStartup(): boolean {
-  return (isTuziEmbeddedMode() || isLocalTuziSession()) && hasTuziSystemToken();
-}
-
-function getTuziStartupPromise(): Promise<boolean> | null {
-  if (!shouldWaitForTuziStartup()) {
-    return null;
-  }
-  if (!tuziStartupPromise) {
-    updateBootStatus({
-      progress: 88,
-      tip: '正在加载 Tuzi 供应商和模型，请稍候...',
-    });
-    tuziStartupPromise = syncTuziSessionProvidersOnStartup();
-  }
-  return tuziStartupPromise;
-}
-
-async function waitForTuziStartup(
-  startupPromise: Promise<boolean> | null
-): Promise<void> {
-  if (!startupPromise) return;
-  const synchronized = await startupPromise;
-  updateBootStatus({
-    progress: synchronized ? 96 : 92,
-    tip: synchronized
-      ? 'Tuzi 供应商模型已就绪，正在进入工作台...'
-      : 'Tuzi 数据同步未完成，正在进入工作台...',
   });
 }
 
@@ -272,9 +235,26 @@ export function App() {
     }
   );
   const [showNewHome, setShowNewHome] = useState(
-    () => !window.location.pathname.startsWith('/workflow') && new URLSearchParams(window.location.search).get('view') !== 'canvas' && new URLSearchParams(window.location.search).get('experience') !== 'legacy'
+    () => shouldShowWorkbenchHome(new URL(window.location.href))
   );
   const [showHomeSettings, setShowHomeSettings] = useState(false);
+  useEffect(() => {
+    const handleAccountError = (event: Event) => {
+      const detail = (event as CustomEvent<ApiAuthErrorDetail>).detail;
+      const reason = detail.reason || classifyApiAccountError(detail.message);
+      if (!reason) return;
+      event.preventDefault();
+      if (reason === 'balance') {
+        MessagePlugin.warning({ content: <span>余额或令牌额度不足。<a href="https://api.openfox.vip/wallet" target="_blank" rel="noopener noreferrer">查看余额</a> · <a href="https://api.openfox.vip/keys" target="_blank" rel="noopener noreferrer">管理令牌额度</a></span>, duration: 12000 });
+        return;
+      }
+      MessagePlugin.info({ content: reason === 'missing' ? '请先完成 OpenFox 令牌与模型配置，输入内容已保留。' : '令牌无效或已过期，请重新配置。', duration: 5000 });
+      setShowHomeSettings(true);
+    };
+    window.addEventListener(API_AUTH_ERROR_EVENT, handleAccountError, true);
+    return () => window.removeEventListener(API_AUTH_ERROR_EVENT, handleAccountError, true);
+  }, []);
+
   const { pending, failed, navigate, cancel } = useEntryTransition(preloadEntry);
   const isNewExperience = experienceVersion === 'new';
   const isNewHome = showNewHome;
@@ -299,7 +279,7 @@ export function App() {
       const workflow = url.pathname === '/workflow' || url.pathname.startsWith('/workflow/');
       const version = workflow ? 'new' : url.searchParams.get('experience');
       if (version === 'new' || version === 'legacy') setExperienceVersion(version);
-      setShowNewHome(!workflow && url.searchParams.get('view') !== 'canvas' && version !== 'legacy');
+      setShowNewHome(shouldShowWorkbenchHome(url));
     };
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
@@ -327,7 +307,7 @@ export function App() {
       const url = new URL(window.location.href);
       url.pathname = '/';
       url.searchParams.delete('experience');
-      url.searchParams.delete('view');
+      url.searchParams.set('view', 'home');
       window.history.pushState(window.history.state, '', url);
     });
   };
@@ -464,7 +444,6 @@ export function App() {
   // Initialize workspace and handle migration
   useEffect(() => {
     const initialize = async () => {
-      importLocalTuziCredentials();
       // 检查是否需要显示崩溃恢复对话框
       if (
         crashRecoveryService.shouldShowSafeModePrompt() &&
@@ -475,20 +454,13 @@ export function App() {
         return;
       }
 
-      const tuziStartup = crashRecoveryService.isSafeMode()
-        ? null
-        : getTuziStartupPromise();
-
       // Prevent duplicate initialization in StrictMode
       if (appInitialized) {
         // 等待 workspaceService 完全初始化
         const workspaceService = WorkspaceService.getInstance();
         // 首屏壳子已可挂载，不再等待工作区数据恢复完成才结束启动遮罩。
-        if (!tuziStartup) {
-          setIsLoading(false);
-        }
+        setIsLoading(false);
         await workspaceService.waitForInitialization();
-        void waitForTuziStartup(tuziStartup);
         // 使用 switchBoard 确保加载完整数据
         const currentBoardId = workspaceService.getState().currentBoardId;
         // 验证画板是否存在，防止旧状态中的 currentBoardId 指向不存在的画板
@@ -523,9 +495,7 @@ export function App() {
       try {
         const workspaceService = WorkspaceService.getInstance();
         // boot loading 只覆盖首屏壳子资源，不阻塞后续工作区初始化与缓存预热。
-        if (!tuziStartup) {
-          setIsLoading(false);
-        }
+        setIsLoading(false);
         await workspaceService.initialize();
 
         // Check and perform migration if needed
@@ -717,8 +687,6 @@ export function App() {
             });
         }
 
-        // Tuzi 供应商/模型同步在后台进行，不阻塞工作区首屏进入。
-        void waitForTuziStartup(tuziStartup);
       } catch (error) {
         console.error('[App] Initialization failed:', error);
         setInitError(error instanceof Error ? error : new Error(String(error)));
@@ -1139,6 +1107,7 @@ export function App() {
       {isNewHome && (
         <Suspense fallback={<CanvasEntryLoading target="home" />}>
           <NewExperienceHome
+            onShown={markWorkbenchHomeSeen}
             currentBoardId={currentBoardId}
             hasCanvasContent={value.children.length > 0}
             canvasType={experienceVersion}

@@ -4,123 +4,14 @@
 
 import { GeminiConfig } from './types';
 import { geminiSettings } from '../settings-manager';
-import { isTuziEmbeddedMode } from '../../services/tuzi-embedded-config';
-import './auth-dialog.scss';
+import { dispatchApiAuthError } from '../api-auth-error-event';
 
-/**
- * DOM弹窗获取API Key
- */
+/** Open shared settings and cancel this attempt; saving never starts a paid request. */
 export function promptForApiKey(): Promise<string | null> {
-  if (typeof window === 'undefined') return Promise.resolve(null);
-
-  return new Promise((resolve) => {
-    // 创建弹窗遮罩
-    const overlay = document.createElement('div');
-    overlay.className = 'api-key-overlay';
-
-    // 创建弹窗内容
-    const dialog = document.createElement('div');
-    dialog.className = 'api-key-dialog';
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-labelledby', 'api-key-dialog-title');
-
-    dialog.innerHTML = `
-      <header class="api-key-dialog__header">
-        <h3 id="api-key-dialog-title">配置 API Key</h3>
-        <p>填写后将自动保存到本地，下次无需重复输入。</p>
-      </header>
-      <div class="api-key-dialog__guide">
-        <div class="api-key-dialog__links">
-          <a href="https://api.tu-zi.com/token" target="_blank" rel="noopener noreferrer">获取 API Key</a>
-          <a class="api-key-dialog__tutorial" href="https://www.bilibili.com/video/BV1k4PqzPEKz/" target="_blank" rel="noopener noreferrer">视频教程（B站）</a>
-        </div>
-        <p>新建令牌时，渠道分组请选择 <strong>default</strong></p>
-      </div>
-      <div class="api-key-dialog__support">
-        <figure>
-          <div class="api-key-dialog__qr">
-            <img src="${import.meta.env.BASE_URL}logo/opentu-community-qr.png" alt="OpenTu 交流群二维码" />
-          </div>
-          <figcaption>OpenTu 交流群</figcaption>
-        </figure>
-        <figure>
-          <div class="api-key-dialog__qr">
-            <img src="${import.meta.env.BASE_URL}logo/opentu-support-qr.png" alt="微信客服二维码" />
-          </div>
-          <figcaption>微信客服</figcaption>
-        </figure>
-      </div>
-      <label class="api-key-dialog__label" for="apiKeyInput">API Key</label>
-      <input class="api-key-dialog__input" type="text" id="apiKeyInput" placeholder="粘贴你的 API Key" />
-      <div class="api-key-dialog__actions">
-        <button id="cancelBtn" type="button">取消</button>
-        <button id="confirmBtn" type="button" class="api-key-dialog__confirm">确认</button>
-      </div>
-    `;
-
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
-
-    // 获取元素
-    const input = dialog.querySelector('#apiKeyInput') as HTMLInputElement;
-    const cancelBtn = dialog.querySelector('#cancelBtn') as HTMLButtonElement;
-    const confirmBtn = dialog.querySelector('#confirmBtn') as HTMLButtonElement;
-
-    // 阻止所有键盘事件冒泡到页面其他元素（防止输入被捕获到表格等）
-    const stopKeyboardPropagation = (e: KeyboardEvent) => {
-      e.stopPropagation();
-    };
-    overlay.addEventListener('keydown', stopKeyboardPropagation, true);
-    overlay.addEventListener('keyup', stopKeyboardPropagation, true);
-    overlay.addEventListener('keypress', stopKeyboardPropagation, true);
-
-    // 自动聚焦到输入框
-    setTimeout(() => input.focus(), 100);
-
-    // 清理函数
-    const cleanup = () => {
-      overlay.removeEventListener('keydown', stopKeyboardPropagation, true);
-      overlay.removeEventListener('keyup', stopKeyboardPropagation, true);
-      overlay.removeEventListener('keypress', stopKeyboardPropagation, true);
-      document.body.removeChild(overlay);
-    };
-
-    // 确认按钮点击
-    confirmBtn.addEventListener('click', async () => {
-      const apiKey = input.value.trim();
-      if (apiKey) {
-        // 更新本地设置（内部会 await syncToIndexedDB，确保 SW 能拿到最新配置）
-        await geminiSettings.update({ apiKey });
-        cleanup();
-        resolve(apiKey);
-      } else {
-        input.style.borderColor = '#ff4d4f';
-        input.focus();
-      }
-    });
-
-    // 取消按钮点击
-    cancelBtn.addEventListener('click', () => {
-      cleanup();
-      resolve(null);
-    });
-
-    // 回车键确认
-    input.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') {
-        confirmBtn.click();
-      }
-    });
-
-    // 点击遮罩关闭
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) {
-        cleanup();
-        resolve(null);
-      }
-    });
-  });
+  if (typeof window !== 'undefined') {
+    dispatchApiAuthError({ message: 'Missing API key', reason: 'missing' });
+  }
+  return Promise.resolve(null);
 }
 
 /**
@@ -159,77 +50,6 @@ export async function validateAndEnsureConfig(
 }
 
 /**
- * 检查字符串是否是占位符格式
- * 如 {key}、${key}、{{key}}、{apiKey} 等
- */
-function isPlaceholder(value: string | null | undefined): boolean {
-  if (!value || typeof value !== 'string') return false;
-  // 匹配 {xxx}、${xxx}、{{xxx}} 等占位符格式
-  return (
-    /^[{$]*\{?\w+\}?\}*$/.test(value) ||
-    value.includes('{key}') ||
-    value.includes('${')
-  );
-}
-
-/**
- * 从URL参数中获取apiKey
- */
-function getApiKeyFromUrl(): string | null {
-  if (typeof window === 'undefined') return null;
-  if (isTuziEmbeddedMode()) return null;
-
-  const urlParams = new URLSearchParams(window.location.search);
-  const apiKey = urlParams.get('apiKey');
-
-  // 验证 apiKey 不是占位符格式
-  if (isPlaceholder(apiKey)) {
-    console.warn(
-      '[Auth] Detected placeholder in URL apiKey, ignoring:',
-      apiKey
-    );
-    return null;
-  }
-
-  return apiKey;
-}
-
-/**
- * 从URL参数中获取settings配置
- */
-function getSettingsFromUrl(): { apiKey?: string; baseUrl?: string } | null {
-  if (typeof window === 'undefined') return null;
-  if (isTuziEmbeddedMode()) return null;
-
-  const urlParams = new URLSearchParams(window.location.search);
-  const settingsParam = urlParams.get('settings');
-
-  if (!settingsParam) return null;
-
-  try {
-    const decoded = decodeURIComponent(settingsParam);
-    const settings = JSON.parse(decoded);
-
-    // 验证 apiKey 不是占位符格式
-    const apiKey = isPlaceholder(settings.key) ? undefined : settings.key;
-    if (settings.key && isPlaceholder(settings.key)) {
-      console.warn(
-        '[Auth] Detected placeholder in settings.key, ignoring:',
-        settings.key
-      );
-    }
-
-    return {
-      apiKey,
-      baseUrl: settings.url,
-    };
-  } catch (error) {
-    console.warn('Failed to parse settings parameter:', error);
-    return null;
-  }
-}
-
-/**
  * 从URL中移除apiKey参数
  */
 function removeApiKeyFromUrl(): void {
@@ -253,55 +73,9 @@ function removeApiKeyFromUrl(): void {
   }
 }
 
-/**
- * 初始化设置：从URL获取settings参数并处理
- */
+/** URL credentials are no longer accepted; configuration is manual. */
 export function initializeSettings(): void {
-  if (isTuziEmbeddedMode()) {
-    removeApiKeyFromUrl();
-    return;
-  }
-  // 处理settings参数
-  const settings = getSettingsFromUrl();
-  // 处理单独的apiKey参数
-  const apiKey = getApiKeyFromUrl();
-
-  if (settings?.apiKey || settings?.baseUrl || apiKey) {
-    geminiSettings.update({
-      ...(settings?.apiKey && { apiKey: settings.apiKey }),
-      ...(settings?.baseUrl && { baseUrl: settings.baseUrl }),
-      ...(apiKey && { apiKey: apiKey }),
-    });
-
-    // Remove parameters from URL after processing
-    const url = new URL(window.location.href);
-    if (settings?.apiKey || settings?.baseUrl) {
-      url.searchParams.delete('settings');
-    }
-    if (apiKey) {
-      url.searchParams.delete('apiKey');
-    }
-    window.history.replaceState({}, '', url.toString());
-  }
+  removeApiKeyFromUrl();
 }
 
-// Initialize settings from URL if present
-if (typeof window !== 'undefined') {
-  if (isTuziEmbeddedMode()) {
-    removeApiKeyFromUrl();
-  } else {
-    // 处理settings参数
-    const settings = getSettingsFromUrl();
-    // 处理单独的apiKey参数
-    const apiKey = getApiKeyFromUrl();
-
-    if (settings?.apiKey || settings?.baseUrl || apiKey) {
-      geminiSettings.update({
-        ...(settings?.apiKey && { apiKey: settings.apiKey }),
-        ...(settings?.baseUrl && { baseUrl: settings.baseUrl }),
-        ...(apiKey && { apiKey: apiKey }),
-      });
-      removeApiKeyFromUrl();
-    }
-  }
-}
+if (typeof window !== 'undefined') initializeSettings();

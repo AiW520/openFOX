@@ -84,6 +84,13 @@ afterEach(() => {
 });
 
 describe('new home model and count handoff', () => {
+  it('records a visit after the home content mounts', () => {
+    const onShown = vi.fn();
+    const { rerender } = render(<NewExperienceHome onShown={onShown} onOpenCanvas={vi.fn()} onOpenSettings={vi.fn()} />);
+    expect(onShown).toHaveBeenCalledTimes(1);
+    rerender(<NewExperienceHome onShown={onShown} canvasType="legacy" onOpenCanvas={vi.fn()} onOpenSettings={vi.fn()} />);
+    expect(onShown).toHaveBeenCalledTimes(1);
+  });
   it('hands the same model and parameters to the free canvas consumer', () => {
     const openCanvas = vi.fn();
     const selectCanvas = vi.fn();

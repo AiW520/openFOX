@@ -135,7 +135,7 @@ export async function generateNative(
   };
   if (!context.baseUrl?.trim()) throw new Error('当前渠道未配置接口地址，请在配置中填写 Base URL。');
   if ((!context.authType || context.authType === 'bearer') && !context.apiKey?.trim()) {
-    throw new Error('当前渠道未配置 API Key。使用平台共享模型请先点击“平台体验”并输入体验码；使用自己的供应商请在配置中填写 API Key。');
+    throw new Error('当前渠道未配置 API Key，请在配置中粘贴 OpenFox 令牌后再次点击生成。');
   }
   persistence?.assertAvailable?.(context);
   signal.throwIfAborted();

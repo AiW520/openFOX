@@ -28,7 +28,6 @@ import React, {
   lazy,
   Suspense,
 } from 'react';
-import { useTuziAccountOnboarding } from './hooks/useTuziAccountOnboarding';
 import { useCanvasBackground } from './hooks/useCanvasBackground';
 const FreeCanvasEnhancement = lazy(() => import('./components/image-enhancement/FreeCanvasEnhancement'));
 import { withGroup } from '@plait/common';
@@ -780,11 +779,11 @@ export const Drawnix: React.FC<DrawnixProps> = ({
     };
   }, []);
 
-  useTuziAccountOnboarding(setAppState);
 
   // 监听 API 认证错误事件，自动打开设置对话框
   useEffect(() => {
     const handleApiAuthError = (event: Event) => {
+      if (event.defaultPrevented) return;
       const customEvent = event as CustomEvent<ApiAuthErrorDetail>;
       const { message, reason } = customEvent.detail;
       const credentialReason = reason || classifyApiCredentialError(message);
@@ -798,7 +797,7 @@ export const Drawnix: React.FC<DrawnixProps> = ({
         duration: 5000,
       });
 
-      console.error('[Drawnix] API auth error:', message);
+
 
       // 打开设置对话框
       setAppState((prev) => ({ ...prev, openSettings: true }));

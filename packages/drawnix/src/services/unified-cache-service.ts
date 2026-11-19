@@ -972,7 +972,7 @@ class UnifiedCacheService {
       }
 
       // 7. 如果图片过大，进行压缩
-      if (blob.size > maxSize && blob.type.startsWith('image/')) {
+      if (blob.size > maxSize && blob.type.startsWith('image/') && blob.type !== 'image/gif') {
         // console.log(`[UnifiedCache] Image too large (${(blob.size / 1024 / 1024).toFixed(2)}MB), compressing...`);
         blob = await this.compressImage(blob, quality);
         // console.log(`[UnifiedCache] Compressed to ${(blob.size / 1024 / 1024).toFixed(2)}MB`);

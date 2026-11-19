@@ -10,7 +10,7 @@ export type ApiCredentialErrorKind = 'invalid' | 'missing';
 export interface ApiAuthErrorDetail {
   message: string;
   source?: string; // 错误来源，如 'chat', 'workflow' 等
-  reason?: ApiCredentialErrorKind;
+  reason?: ApiCredentialErrorKind | 'balance';
 }
 
 interface ErrorSignalSnapshot {
@@ -18,6 +18,10 @@ interface ErrorSignalSnapshot {
 }
 
 const INVALID_CREDENTIAL_PATTERNS: RegExp[] = [
+  /(?:令牌|密钥).*(?:无效|失效|过期|撤销|禁用)/,
+  /(?:无效|失效|过期|撤销|禁用).*(?:令牌|密钥)/,
+  /(?:invalid|expired|revoked|disabled)[_ ](?:api[_ ]?)?token\b/i,
+  /^token (?:is )?(?:invalid|expired|revoked|disabled)\b/i,
   /invalid api[- ]?key/i,
   /incorrect api[- ]?key/i,
   /provided api[- ]?key .*invalid/i,
@@ -40,6 +44,7 @@ const INVALID_CREDENTIAL_PATTERNS: RegExp[] = [
 ];
 
 const MISSING_CREDENTIAL_PATTERNS: RegExp[] = [
+  /未提供.*(?:令牌|密钥)|缺少.*(?:令牌|密钥)|未配置.*(?:令牌|密钥)/,
   /missing api[- ]?key/i,
   /api[- ]?key is required/i,
   /api[- ]?key required/i,
@@ -145,6 +150,14 @@ export function classifyApiCredentialError(
   return null;
 }
 
+export function isApiBalanceError(error: unknown): boolean {
+  return /insufficient[_ ](?:user[_ ]|token[_ ])?(?:quota|balance|credit)|(?:quota|balance|credit).*(?:insufficient|exhausted)|(?:余额|额度)不足|令牌额度已用尽/i.test(collectErrorSignals(error).combinedText);
+}
+
+export function classifyApiAccountError(error: unknown): ApiAuthErrorDetail['reason'] | null {
+  return isApiBalanceError(error) ? 'balance' : classifyApiCredentialError(error);
+}
+
 /**
  * 检查错误是否属于“应自动打开设置”的凭证错误
  * 只在凭证明确无效/过期/撤销/缺失时返回 true，避免把泛化 401 误判成 key 错误
@@ -156,6 +169,6 @@ export function isAuthError(error: unknown): boolean {
 /**
  * 触发 API 认证错误事件
  */
-export function dispatchApiAuthError(detail: ApiAuthErrorDetail): void {
-  window.dispatchEvent(new CustomEvent(API_AUTH_ERROR_EVENT, { detail }));
+export function dispatchApiAuthError(detail: ApiAuthErrorDetail): boolean {
+  return !window.dispatchEvent(new CustomEvent(API_AUTH_ERROR_EVENT, { detail, cancelable: true }));
 }

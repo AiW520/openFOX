@@ -1312,7 +1312,7 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
                     aria-label={
                       tuziMode
                         ? language === 'zh'
-                          ? '添加 Tuzi 令牌'
+                          ? '添加 OpenFox 令牌'
                           : 'Add group'
                         : language === 'zh'
                         ? '新增供应商或打开供应商设置'
@@ -1323,7 +1323,7 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
                     <span>
                       {tuziMode
                         ? language === 'zh'
-                          ? '添加 Tuzi 令牌'
+                          ? '添加 OpenFox 令牌'
                           : 'Add group'
                         : language === 'zh'
                         ? '新增供应商'

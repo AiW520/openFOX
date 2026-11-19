@@ -1,4 +1,5 @@
 import { requestLocalModelImage } from "./local-model";
+import { normalizeImageDataUrl } from '@aitu/utils';
 import { persistWorkflowText, runLocalWorkflowTask } from "../workflow-local-task";
 import { getDocumentBatchScope } from "../document-batch-scope";
 import axios from "axios";
@@ -251,7 +252,7 @@ function supportsGeminiImageSize(model: string) {
 
 function resolveImageSource(item: Record<string, unknown>) {
     if (typeof item.b64_json === "string" && item.b64_json) {
-        return `data:image/png;base64,${item.b64_json}`;
+        return normalizeImageDataUrl(item.b64_json);
     }
     if (typeof item.url === "string" && item.url) {
         return item.url;
@@ -1032,13 +1033,6 @@ export async function fetchImageModels(config: Pick<AiConfig, "baseUrl" | "apiKe
                 .sort((a, b) => a.localeCompare(b));
         }
         let modelsUrl = buildApiUrl(config.baseUrl, "/models");
-        // The local OpenTu host already proxies this provider; its error responses omit CORS headers.
-        if (["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
-            const target = new URL(modelsUrl, window.location.origin);
-            if (target.origin === "https://api.tu-zi.com" && target.pathname === "/v1/models") {
-                modelsUrl = `/__opentu_tuzi_session__${target.pathname}`;
-            }
-        }
         const response = await axios.get<{ data?: Array<{ id?: string }>; error?: { message?: string } }>(modelsUrl, {
             headers: {
                 Authorization: `Bearer ${config.apiKey.trim()}`,

@@ -1,13 +1,4 @@
 import {
-  isCurrentTuziEndpoint,
-  isVerifiedTuziProvider,
-  TUZI_PROVIDER_REUSE_EVENT,
-} from '../services/tuzi-provider-reuse-state';
-import {
-  requestTuziParentContext,
-  TUZI_BRIDGE_EVENT,
-} from '../services/tuzi-postmessage-bridge';
-import {
   type ModelConfig,
   type ModelType,
   ModelVendor,
@@ -17,6 +8,7 @@ import {
   DEFAULT_VIDEO_MODEL_ID,
   DEFAULT_TEXT_MODEL_ID,
   GPT_IMAGE_25_MODEL_IDS,
+  isGPTImage26ModelId,
   GPT_IMAGE_2_MODEL_IDS,
   getStaticModelsByType,
   getStaticModelConfig,
@@ -26,6 +18,7 @@ import {
 import { normalizeModelApiBaseUrl } from './provider-base-url';
 import {
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
+  geminiSettings,
   providerCatalogsSettings,
   invocationPresetsSettings,
   providerProfilesSettings,
@@ -40,8 +33,6 @@ import {
   isSunoLikeModelId,
 } from './suno-model-aliases';
 import { sortModelsByDisplayPriority } from './model-sort';
-import { isTuziEmbeddedMode } from '../services/tuzi-embedded-config';
-import { hasTuziSystemToken } from '../services/tuzi-token-auth';
 import { publisherAwareFetch } from '../services/publisher-transport';
 
 const LEGACY_CACHE_KEY = 'drawnix-runtime-model-discovery';
@@ -97,7 +88,9 @@ export interface ManualRuntimeModelInput {
 
 export interface RuntimeModelDiscoveryOptions {
   selectAll?: boolean;
+  selectNew?: boolean;
   signal?: AbortSignal;
+  isCurrent?: () => boolean;
 }
 
 function isAbortSignal(value: unknown): value is AbortSignal {
@@ -225,35 +218,11 @@ async function fetchRemoteModelList(
   }
 }
 
-function getModelListRequestUrl(
-  baseUrl: string,
-  accountManaged: boolean
-): string {
-  if (typeof window === 'undefined') {
-    return `${baseUrl}/models`;
+function getModelListRequestUrl(baseUrl: string, _accountManaged: boolean): string {
+  if (baseUrl.replace(/\/+$/, '') !== 'https://api.openfox.vip/v1') {
+    throw new Error('仅支持 OpenFox API 模型请求');
   }
-
-  try {
-    const parsed = new URL(baseUrl);
-    if (
-      parsed.protocol === 'https:' &&
-      parsed.hostname.toLowerCase() === 'api.tu-zi.com'
-    ) {
-      const path = `${parsed.pathname.replace(/\/+$/, '')}/models`;
-      return new URL(
-        `${
-          accountManaged
-            ? '/__opentu_tuzi_session__'
-            : '/__opentu_tuzi_proxy__/api'
-        }${path.startsWith('/') ? path : `/${path}`}`,
-        window.location.origin
-      ).toString();
-    }
-  } catch {
-    // Fall back to the direct URL for incomplete custom addresses.
-  }
-
-  return `${baseUrl}/models`;
+  return 'https://api.openfox.vip/v1/models';
 }
 
 function buildModelDiscoveryBaseUrls(
@@ -1215,6 +1184,7 @@ export function adaptRuntimeModel(model: RemoteModelListItem): ModelConfig | nul
     const clonedConfig = cloneModelConfig(staticConfig);
     if (
       GPT_IMAGE_25_MODEL_IDS.includes(staticConfig.id) ||
+      isGPTImage26ModelId(staticConfig.id) ||
       GPT_IMAGE_2_MODEL_IDS.includes(staticConfig.id) ||
       staticConfig.id === 'gemini-nano-banana-2.1'
     ) {
@@ -1308,17 +1278,6 @@ function getProfileById(profileId: string): ProviderProfile | null {
 
 function isProfileEnabled(profileId: string): boolean {
   const profile = getProfileById(profileId);
-  if (
-    isTuziEmbeddedMode() &&
-    profile &&
-    isCurrentTuziEndpoint(profile.baseUrl)
-  ) {
-    return profile.id.startsWith('tuzi-managed-')
-      ? profile.enabled !== false && hasTuziSystemToken()
-      : profile.id.startsWith('tuzi-token-')
-      ? isVerifiedTuziProvider(profile)
-      : profile.enabled !== false;
-  }
   return profile?.enabled !== false;
 }
 
@@ -1498,19 +1457,11 @@ class RuntimeModelDiscoveryStore {
   private catalogStates = new Map<string, RuntimeModelDiscoveryState>();
   private listeners = new Set<() => void>();
   private inFlightDiscoveries = new Map<string, Promise<ModelConfig[]>>();
+  private discoverySequences = new Map<string, number>();
+  private updateRefresh: Promise<void> | null = null;
   private revision = 0;
 
   constructor() {
-    if (typeof window !== 'undefined') {
-      window.addEventListener?.(
-        TUZI_PROVIDER_REUSE_EVENT,
-        this.handleProfileSettingsChange
-      );
-      window.addEventListener?.(
-        TUZI_BRIDGE_EVENT,
-        this.handleProfileSettingsChange
-      );
-    }
     this.catalogStates = this.loadCatalogStatesFromSettings();
     this.migrateLegacyCacheIfNeeded();
     this.syncRuntimeModelConfigs();
@@ -1669,6 +1620,67 @@ class RuntimeModelDiscoveryStore {
 
   getRevision(): number {
     return this.revision;
+  }
+
+  refreshAfterAppUpdate(version: string): Promise<void> {
+    if (!this.updateRefresh) {
+      this.updateRefresh = this.refreshForVersion(version).finally(() => {
+        this.updateRefresh = null;
+      });
+    }
+    return this.updateRefresh;
+  }
+
+  private async refreshForVersion(version: string): Promise<void> {
+    await settingsManager.waitForInitialization();
+    const { baseUrl, apiKey } = geminiSettings.get();
+    if (!version || !apiKey?.trim() || normalizeModelApiBaseUrl(baseUrl) !== 'https://api.openfox.vip/v1') return;
+    const profileId = LEGACY_DEFAULT_PROVIDER_PROFILE_ID;
+    const markerKey = 'openfox-model-catalog-version';
+    const signature = buildDiscoverySignature(baseUrl, apiKey);
+    try {
+      const cached = this.getState(profileId);
+      const saved = JSON.parse(localStorage.getItem(markerKey) || 'null');
+      if (saved?.version === version && saved.signature === signature && cached.discoveredAt &&
+          cached.signature === signature && saved.discoveredAt === cached.discoveredAt) return;
+    } catch { /* Storage restrictions must not block discovery. */ }
+    const controller = new AbortController();
+    const checkCredentials = () => {
+      const current = geminiSettings.get();
+      if (buildDiscoverySignature(current.baseUrl, current.apiKey || '') !== signature) controller.abort();
+    };
+    geminiSettings.addListener(checkCredentials);
+    const previousState = this.getState(profileId);
+    let sequence: number | undefined;
+    try {
+      const discovery = this.discover(profileId, baseUrl, apiKey, [], {
+        selectNew: true,
+        signal: controller.signal,
+        isCurrent: () => { checkCredentials(); return !controller.signal.aborted; },
+      });
+      sequence = this.discoverySequences.get(profileId);
+      await discovery;
+      checkCredentials();
+      if (!controller.signal.aborted && this.discoverySequences.get(profileId) === sequence && this.getState(profileId).signature === signature) {
+        const marker = JSON.stringify({ version, signature, discoveredAt: this.getState(profileId).discoveredAt });
+        try { localStorage.setItem(markerKey, marker); } catch { /* Retry on the next startup if the marker cannot be saved. */ }
+      }
+    } catch (error) {
+      checkCredentials();
+      if (this.discoverySequences.get(profileId) !== sequence) return;
+      if (controller.signal.aborted && this.getState(profileId).status === 'loading') {
+        this.setCatalogState(profileId, previousState, false);
+      }
+      if (!controller.signal.aborted && !(error instanceof DOMException && error.name === 'AbortError')) {
+        this.setCatalogState(profileId, {
+          ...previousState,
+          status: 'error',
+          error: '自动获取模型失败，已保留原列表；可在配置中重新获取。',
+        }, false);
+      }
+    } finally {
+      geminiSettings.removeListener(checkCredentials);
+    }
   }
 
   getInFlightDiscovery(profileId: string): Promise<ModelConfig[]> | null {
@@ -2017,23 +2029,6 @@ class RuntimeModelDiscoveryStore {
       throw new Error('缺少 API Key');
     }
 
-    if (isCurrentTuziEndpoint(baseUrl)) {
-      if (
-        typeof window !== 'undefined' &&
-        window.parent &&
-        window.parent !== window
-      )
-        await requestTuziParentContext();
-      if (isTuziEmbeddedMode()) {
-        const profile = getProfileById(profileId);
-        if (
-          !profile ||
-          !isProfileEnabled(profileId) ||
-          profile.apiKey.trim() !== trimmedApiKey
-        )
-          throw new Error('请先关联账户并核验该供应商令牌');
-      }
-    }
     const normalizedBaseUrl = normalizeModelApiBaseUrl(baseUrl);
     const signature = buildDiscoverySignature(normalizedBaseUrl, trimmedApiKey);
     const options = isAbortSignal(optionsOrSignal)
@@ -2051,7 +2046,7 @@ class RuntimeModelDiscoveryStore {
       );
     }
 
-    const discoveryKey = `${profileId}::${signature}::selectAll=${
+    const discoveryKey = `${profileId}::${signature}::selectNew=${options.selectNew === true}::selectAll=${
       options.selectAll === true ? '1' : '0'
     }`;
     const existingDiscovery = this.inFlightDiscoveries.get(discoveryKey);
@@ -2086,6 +2081,8 @@ class RuntimeModelDiscoveryStore {
     options: RuntimeModelDiscoveryOptions
   ): Promise<ModelConfig[]> {
     const state = this.getCatalogState(profileId);
+    const sequence = (this.discoverySequences.get(profileId) || 0) + 1;
+    this.discoverySequences.set(profileId, sequence);
 
     this.setCatalogState(
       profileId,
@@ -2104,9 +2101,11 @@ class RuntimeModelDiscoveryStore {
       trimmedApiKey,
       fallbackBaseUrls,
       options.signal,
-      profileId.startsWith('tuzi-managed-') ||
-        profileId.startsWith('tuzi-token-')
+      false
     );
+    if (options.signal?.aborted || options.isCurrent?.() === false || this.discoverySequences.get(profileId) !== sequence) {
+      throw new DOMException('模型目录请求已被替代或取消', 'AbortError');
+    }
 
     let parsed: unknown;
     try {
@@ -2144,8 +2143,15 @@ class RuntimeModelDiscoveryStore {
         .filter((model) => (model.tags || []).includes('manual'))
         .map((model) => model.id)
     );
+    const latestState = this.getCatalogState(profileId);
+    const previousIds = new Set(state.discoveredModels.map(model => model.id));
     const selectedModelIds = options.selectAll
       ? discoveredModels.map((model) => model.id)
+      : options.selectNew
+      ? normalizeSelectedModelIds(discoveredModels, [
+          ...latestState.selectedModelIds,
+          ...discoveredModels.filter(model => !previousIds.has(model.id)).map(model => model.id),
+        ])
       : state.signature === signature
       ? normalizeSelectedModelIds(discoveredModels, state.selectedModelIds)
       : normalizeSelectedModelIds(
@@ -2167,7 +2173,8 @@ class RuntimeModelDiscoveryStore {
       manualBindings: state.manualBindings,
       models,
       error: null,
-    });
+    }, false);
+    await this.persistCatalogs();
 
     return adaptedModels;
   }

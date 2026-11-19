@@ -4,7 +4,7 @@ import {
   resolveAdapterForModel,
   resolveAdapterForBinding,
 } from '../../services/model-adapters';
-import { getModelConfig } from '../../constants/model-config';
+import { getModelConfig, isGPTImage26ModelId } from '../../constants/model-config';
 import {
   getSunoModelAlias,
   getForcedSunoParams,
@@ -59,6 +59,8 @@ export function localModelContract(
       providerType:
         apiFormat === 'gemini' ? 'gemini-compatible' : 'openai-compatible',
       authType: 'bearer',
+      ...(isGPTImage26ModelId(model) && baseUrl.replace(/\/+$/, '') === 'https://api.openfox.vip/v1'
+        ? { imageApiCompatibility: 'openai-gpt-image' as const } : {}),
     },
     known
   ).sort((a, b) => b.priority - a.priority);
@@ -79,7 +81,7 @@ export function localModelContract(
   if (apiFormat === 'gemini' && adapterId !== 'gemini-image-adapter')
     unavailableReason = '此模型的 OpenTu 适配器需要 OpenAI 兼容渠道';
   const parameters = applyNativeAdapterContract(
-    extendAdapterParameters(contract.parameters || [], adapterId),
+    extendAdapterParameters(contract.parameters || [], adapterId, contractModel),
     capability,
     adapterId,
     binding?.requestSchema

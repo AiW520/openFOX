@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>更新 OpenFox 工作台</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8f5ed;color:#292d29;font:16px/1.7 system-ui}main{max-width:480px;margin:24px;padding:36px;background:white;border:1px solid #e7e2d8;border-radius:20px}h1{font-size:24px}button,a{display:inline-block;background:#292d29;color:white;padding:12px 22px;border:0;border-radius:10px;font:inherit;cursor:pointer}button:disabled{opacity:.5}p{color:#68665f}</style><main><h1>更新 OpenFox 工作台</h1><p>如果仍看到旧版使用码页面，可在这里刷新应用缓存。你的画布、图片、配置和本地数据库会保留。</p><button id="update">更新工作台</button><p id="status" role="status" aria-live="polite"></p><a id="open" href="/?updated=1.1.35" hidden style="display:none">进入工作台</a></main><script>
+const button=document.getElementById('update'),status=document.getElementById('status');
+button.onclick=async()=>{
+ button.disabled=true;status.textContent='正在刷新应用缓存…';
+ try{
+  if('serviceWorker' in navigator){const registrations=await navigator.serviceWorker.getRegistrations();for(const reg of registrations){const worker=reg.active||reg.waiting||reg.installing;if(worker&&new URL(worker.scriptURL).origin===location.origin&&new URL(worker.scriptURL).pathname==='/sw.js')await reg.unregister();}}
+  if('caches' in window){for(const name of await caches.keys()){if(name.startsWith('drawnix-static-v'))await caches.delete(name);}}
+  status.textContent='应用缓存已刷新，画布与图片数据已保留。';button.hidden=true;const link=document.getElementById('open');link.hidden=false;link.style.display='inline-block';
+ }catch(error){status.textContent='更新未完成，请关闭其他 OpenFox 标签页后重试。';button.disabled=false;}
+};
+</script></html>

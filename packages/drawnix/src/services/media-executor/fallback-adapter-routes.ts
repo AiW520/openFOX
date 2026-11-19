@@ -22,7 +22,7 @@ import {
   LLMReferenceImage,
 } from './llm-api-logger';
 import {
-  classifyApiCredentialError,
+  classifyApiAccountError,
   dispatchApiAuthError,
 } from '../../utils/api-auth-error-event';
 import {
@@ -316,7 +316,7 @@ export async function executeImageViaAdapter(
       throw error;
     }
 
-    const credentialErrorKind = classifyApiCredentialError(error);
+    const credentialErrorKind = classifyApiAccountError(error);
     if (credentialErrorKind) {
       dispatchApiAuthError({
         message: errorMessage,
@@ -505,7 +505,7 @@ export async function executeVideoViaAdapter(
       throw error;
     }
 
-    const credentialErrorKind = classifyApiCredentialError(error);
+    const credentialErrorKind = classifyApiAccountError(error);
     if (credentialErrorKind) {
       dispatchApiAuthError({
         message: errorMessage,

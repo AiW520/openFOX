@@ -16,7 +16,7 @@ import {
   type ProviderModelBinding,
 } from './provider-routing';
 
-const DEFAULT_BASE_URL = 'https://api.tu-zi.com/v1';
+const DEFAULT_BASE_URL = 'https://api.openfox.vip/v1';
 
 type MetadataCloneRule =
   | true

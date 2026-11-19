@@ -25,7 +25,7 @@ export function TuziChannelEditor({channel,onSave,onClose}:{channel:ModelChannel
         } catch (error) {if(!controller.signal.aborted)message.error(`${error instanceof Error ? error.message : '模型获取失败'}；原列表已保留`);}
         finally {if(!controller.signal.aborted)setLoading(false);}
     };
-    return <Drawer open title="Tuzi 固定渠道" size={680} onClose={onClose} extra={<Space><Button onClick={onClose}>取消</Button><Button type="primary" disabled={loading} onClick={()=>{
+    return <Drawer open title="OpenFox 固定渠道" size={680} onClose={onClose} extra={<Space><Button onClick={onClose}>取消</Button><Button type="primary" disabled={loading} onClick={()=>{
         if(credentials.some(c=>!c.apiKey.trim())){message.error('请填写 Key 或移除空项');return;}
         if(credentials.length && !credentials.some(c=>c.id===draft.activeCredentialId)){message.error('请选择一个当前使用的 Key');return;}
         let activeCredentialId=draft.activeCredentialId;

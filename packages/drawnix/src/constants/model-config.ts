@@ -17,6 +17,16 @@ import {
  */
 export type ModelType = 'image' | 'video' | 'text' | 'audio';
 
+export const GPT_IMAGE_26_MODEL_IDS = [
+  'gpt-image-2.6-flare',
+  'gpt-image-2.6-sunburst',
+  'gpt-image-2.6-1k',
+];
+
+export function isGPTImage26ModelId(modelId?: string): boolean {
+  return GPT_IMAGE_26_MODEL_IDS.includes(modelId?.trim().toLowerCase() || '');
+}
+
 export const FLUX_3_IMAGE_MODEL_ID = 'flux-3-image';
 export const FLUX_3_IMAGE_ASPECT_RATIOS = [
   'auto', '21:9', '2:1', '16:9', '3:2', '7:5', '4:3', '5:4',
@@ -488,6 +498,17 @@ export const IMAGE_MODEL_MORE_OPTIONS: ModelConfig[] = [
     imageDefaults: IMAGE_DEFAULT_PARAMS,
     tags: ['new'],
   },
+  ...GPT_IMAGE_26_MODEL_IDS.map((id): ModelConfig => ({
+    id,
+    label: id,
+    shortLabel: id,
+    description: '图片生成与原图编辑；生成动图请在提示词中写「生成 GIF 图」。尺寸以实际返回为准，能力以当前渠道为准。',
+    type: 'image',
+    vendor: ModelVendor.GPT,
+    supportsTools: true,
+    imageDefaults: IMAGE_DEFAULT_PARAMS,
+    tags: ['new'],
+  })),
   {
     id: 'gpt-image-2.5',
     label: 'gpt-image-2.5',
@@ -2115,7 +2136,8 @@ export function isGPTImage25ModelId(modelId: string): boolean {
 export function isGPTImage2ModelId(modelId: string): boolean {
   return (
     /^(?:gpt-?)?image-?2(?:[-.]|$)/i.test(modelId.trim()) &&
-    !isGPTImage25ModelId(modelId)
+    !isGPTImage25ModelId(modelId) &&
+    !isGPTImage26ModelId(modelId)
   );
 }
 
@@ -2123,6 +2145,7 @@ export function isGPTImage2ModelId(modelId: string): boolean {
 const GPT_IMAGE_MODEL_IDS = [
   ...GPT_IMAGE_2_MODEL_IDS,
   ...GPT_IMAGE_25_MODEL_IDS,
+  ...GPT_IMAGE_26_MODEL_IDS,
 ];
 const MJ_IMAGE_MODEL_IDS = ['mj-imagine'];
 const GEMINI_31_FLASH_IMAGE_MODEL_IDS = ['gemini-3.1-flash-image-preview'];
@@ -2986,7 +3009,7 @@ export const IMAGE_PARAMS: ParamConfig[] = [
     id: 'resolution',
     label: '图片分辨率',
     shortLabel: '分辨率',
-    description: 'Tuzi 输出档位，实际宽高随比例和上游渠道变化',
+    description: 'OpenFox 输出档位，实际宽高随比例和上游渠道变化',
     valueType: 'enum',
     options: TUZI_FLUX_3_IMAGE_RESOLUTIONS.map((value) => ({ value, label: value.toUpperCase() })),
     defaultValue: '1k',
@@ -3465,6 +3488,17 @@ export function getParamsByModelType(modelType: ModelType): ParamConfig[] {
  * 根据模型 ID 获取兼容的参数列表
  */
 export function getCompatibleParams(modelId: string): ParamConfig[] {
+  // The current gateway's 2.6 contract is intentionally independent of 2/2.5.
+  // Size, quality and advanced editing controls need provider verification first.
+  if (isGPTImage26ModelId(modelId)) return [{
+    id: 'response_format',
+    label: '返回格式',
+    valueType: 'enum',
+    options: [{ value: 'b64_json', label: '图片数据' }, { value: 'url', label: '图片链接' }],
+    defaultValue: 'b64_json',
+    compatibleModels: GPT_IMAGE_26_MODEL_IDS,
+    modelType: 'image',
+  }];
   const modelConfig = getModelConfig(modelId);
   if (!modelConfig) return [];
   const normalizedModelId = modelConfig.id.toLowerCase();

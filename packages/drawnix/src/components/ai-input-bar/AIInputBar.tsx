@@ -5473,7 +5473,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               }
             }
             if (routePreparation.requiresSetup) {
-              MessagePlugin.error('请先完成 Tuzi 账户关联和分组配置，再重试');
+              MessagePlugin.error('请先完成 OpenFox 账户关联和分组配置，再重试');
               submitLockRef.current = false;
               setIsSubmitting(false);
               return;

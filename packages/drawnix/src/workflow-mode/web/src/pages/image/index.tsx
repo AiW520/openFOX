@@ -15,7 +15,7 @@ import { imageReferenceLabel } from "@/lib/image-reference-prompt";
 import { modelOptionLabel, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { nanoid } from "nanoid";
-import { formatBytes, formatDuration } from "@/lib/image-utils";
+import { formatBytes, formatDuration, imageExtension } from "@/lib/image-utils";
 import { requestEdit, requestGeneration } from "@/services/api/image";
 import { deleteStoredImages, ensureImagePreview, getImageBlob, getImagePreviewRevision, resolveImageUrl, subscribeImagePreviews, uploadImage } from "@/services/image-storage";
 import { StoredImageThumbnail } from '@/components/stored-media-thumbnail';
@@ -300,7 +300,7 @@ export default function ImagePage() {
 
     const downloadImage = async (image: GeneratedImage, index: number) => {
         const original = image.storageKey ? await getImageBlob(image.storageKey).catch(() => null) : null;
-        saveAs(original || image.dataUrl, `image-${index + 1}.png`);
+        saveAs(original || image.dataUrl, `image-${index + 1}.${imageExtension(image.dataUrl, original?.type || image.mimeType)}`);
     };
 
     const addResultToReferences = async (image: GeneratedImage, index: number) => {

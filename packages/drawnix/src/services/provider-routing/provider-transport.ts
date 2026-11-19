@@ -637,7 +637,7 @@ function allowsNetworkFallback(request: ProviderTransportRequest): boolean {
   return false;
 }
 
-/** X-Request-Id 仅用于可信 Tuzi 的同步图片 POST 与对应结果查询。 */
+/** X-Request-Id 仅用于可信 OpenFox 的同步图片 POST 与对应结果查询。 */
 export function canAttachProviderRequestIdHeader(
   context: ResolvedProviderContext,
   request: Pick<

@@ -416,7 +416,7 @@ export function normalizeMiniMaxH3VideoResponse(
     payload?.base_resp?.status_msg || payload?.message || ''
   ).trim();
 
-  // Tuzi may return provider/business errors in a successful HTTP response.
+  // OpenFox may return provider/business errors in a successful HTTP response.
   // Convert them to a terminal failure so the shared poller cannot spin on a
   // response without a task status.
   if (businessCode !== undefined && String(businessCode) !== '0') {

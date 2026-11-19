@@ -393,7 +393,7 @@ function InfiniteCanvasPage() {
             const task = await createVideoGenerationTask(config, prompt, images, { signal, videos, audios, taskId });
             if (signal.aborted) throw new DOMException("Aborted", "AbortError");
             if (task.provider !== "plugin") {
-                setNodes((prev) => prev.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, videoTaskId: task.id, videoTaskTuziCredential: task.tuziCredential, videoTaskProvider: task.provider, videoTaskProtocol: task.protocol, model: config.model } } : item)));
+                setNodes((prev) => prev.map((item) => (item.id === nodeId ? { ...item, metadata: { ...item.metadata, videoTaskId: task.id, videoTaskProvider: task.provider, videoTaskProtocol: task.protocol, model: config.model } } : item)));
             }
             useCanvasStore.getState().updateProject(projectId, { nodes: nodesRef.current });
             await flushCanvasStorage();
@@ -440,7 +440,7 @@ function InfiniteCanvasPage() {
                 setRunningNodeId(node.id);
                 setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: silent ? recoveryMessage() : undefined } } : item)));
                 controller = startGenerationRequest(node.id, node.id, node.id);
-                const video = await storeGeneratedVideo(await waitForVideoGenerationTask(generationConfig, { id: taskId, tuziCredential: node.metadata?.videoTaskTuziCredential, provider: node.metadata?.videoTaskProvider || "openai", protocol: node.metadata?.videoTaskProtocol, model: generationConfig.model }, { signal: controller.signal }));
+                const video = await storeGeneratedVideo(await waitForVideoGenerationTask(generationConfig, { id: taskId, provider: node.metadata?.videoTaskProvider || "openai", protocol: node.metadata?.videoTaskProtocol, model: generationConfig.model }, { signal: controller.signal }));
                 if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
                 if (!isCurrent()) return;
                 recoveryStartedAtRef.current.delete(recoveryKey);
@@ -2083,14 +2083,14 @@ function InfiniteCanvasPage() {
     const downloadNodeImage = useCallback(async (node: CanvasNodeData) => {
         if ((node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio) || !node.metadata?.content) return;
         const stored = node.metadata.storageKey ? await (node.type === CanvasNodeType.Image ? getImageBlob(node.metadata.storageKey) : getMediaBlob(node.metadata.storageKey)).catch(() => null) : null;
-        saveAs(stored || node.metadata.content, `canvas-${node.type}-${node.id}.${node.type === CanvasNodeType.Video ? "mp4" : node.type === CanvasNodeType.Audio ? audioExtension(node.metadata.mimeType) : imageExtension(node.metadata.content)}`);
+        saveAs(stored || node.metadata.content, `canvas-${node.type}-${node.id}.${node.type === CanvasNodeType.Video ? "mp4" : node.type === CanvasNodeType.Audio ? audioExtension(node.metadata.mimeType) : imageExtension(node.metadata.content, stored?.type || node.metadata.mimeType)}`);
     }, []);
 
     const downloadBatchImage = useCallback(async (node: CanvasNodeData, imageId: string) => {
         const image = node.metadata?.images?.find((item) => item.id === imageId);
         if (!image?.content) return;
         const stored = image.storageKey ? await getImageBlob(image.storageKey).catch(() => null) : null;
-        saveAs(stored || image.content, `canvas-image-${node.id}-${image.id}.${imageExtension(image.content)}`);
+        saveAs(stored || image.content, `canvas-image-${node.id}-${image.id}.${imageExtension(image.content, stored?.type || image.mimeType)}`);
     }, []);
 
     const captureVideoNodeFrame = useCallback(

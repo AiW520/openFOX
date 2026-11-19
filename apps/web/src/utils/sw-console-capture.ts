@@ -80,7 +80,6 @@ function sendToSW(level: string, message: string, stack?: string) {
 
   // 过滤监控服务相关的错误（Umami）
   if (
-    message.includes('umami.tu-zi.com') ||
     (stack && stack.includes('umami'))
   ) {
     return;

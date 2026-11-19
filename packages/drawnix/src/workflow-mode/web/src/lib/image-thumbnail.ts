@@ -28,6 +28,8 @@ export function getThumbnailDimensions(width: number, height: number, maxEdge = 
 }
 
 export function createImageThumbnail(blob: Blob, maxEdge = CANVAS_IMAGE_PREVIEW_MAX_EDGE): Promise<Blob | undefined> {
+    // A raster thumbnail freezes GIF animation; keep the original as its preview.
+    if (blob.type === 'image/gif') return Promise.resolve(undefined);
     return new Promise((resolve, reject) => {
         let expired = false;
         let bitmap: ImageBitmap | undefined;

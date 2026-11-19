@@ -196,7 +196,7 @@ export function buildTuziGPTImageRequestBody(
   if (options.size) {
     body.size = options.size;
   }
-  // Auto controls aspect ratio only; retain the selected tier for Tuzi billing.
+  // Auto controls aspect ratio only; retain the selected tier for OpenFox billing.
   if (options.imageSize) {
     body.generationConfig = { imageConfig: { imageSize: options.imageSize } };
   }
@@ -262,7 +262,7 @@ async function readErrorMessage(response: Response): Promise<string> {
     endpoint = (response.url || '').split(/[?#]/, 1)[0];
   }
 
-  return `Tuzi GPT Image request failed: ${response.status}${
+  return `OpenFox GPT Image request failed: ${response.status}${
     endpoint ? ` (${endpoint})` : ''
   }`;
 }
@@ -283,9 +283,9 @@ function resolveTuziGPTImagePath(context: {
 
 export const tuziGPTImageAdapter: ImageModelAdapter = {
   id: 'tuzi-gpt-image-adapter',
-  label: 'Tuzi GPT Image',
+  label: 'OpenFox GPT Image',
   kind: 'image',
-  docsUrl: 'https://api.tu-zi.com',
+  docsUrl: 'https://api.openfox.vip',
   matchRequestSchemas: [
     'tuzi.image.gpt-generation-json',
     TUZI_GPT_IMAGE_EDIT_REQUEST_SCHEMA,

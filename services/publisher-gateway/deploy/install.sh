@@ -6,11 +6,7 @@ domain=op.47.107.92.13.nip.io
 test -f "$release_dir/services/publisher-gateway/server.mjs"
 test -f "$release_dir/dist/apps/web/index.html"
 test -f /etc/opentu-publisher.env
-# Keep previous hashed chunks available for open tabs and cached app shells.
-previous_assets="$base_dir/current/dist/apps/web/assets"
-if test -d "$previous_assets"; then
-    cp -an "$previous_assets/." "$release_dir/dist/apps/web/assets/"
-fi
+# Releases are self-contained; the previous directory is retained for rollback.
 if ! id opentu-publisher >/dev/null 2>&1; then
     useradd --system --home-dir /var/lib/opentu-publisher --shell /usr/sbin/nologin opentu-publisher
 fi

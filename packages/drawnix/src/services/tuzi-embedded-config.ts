@@ -6,7 +6,7 @@ export interface TuziEmbeddedConfig {
   parentOrigin: string | null;
 }
 
-const DEFAULT_TUZI_API_BASE_URL = 'https://api.tu-zi.com';
+const DEFAULT_TUZI_API_BASE_URL = '';
 
 function parseEnabled(value: unknown): boolean {
   return (
@@ -58,7 +58,7 @@ function followLocalPageHostname(
 
   const configured = new URL(configuredOrigin);
   const page = new URL(pageOrigin);
-  // A localhost dev page may still be calling a Tuzi API on a LAN host.
+  // A localhost dev page may still be calling a OpenFox API on a LAN host.
   if (isLoopbackHostname(page.hostname)) return configuredOrigin;
   if (
     !isLocalHostname(configured.hostname) ||
@@ -77,7 +77,7 @@ export function readTuziEmbeddedConfig(
     ? null
     : window.location.origin
 ): TuziEmbeddedConfig {
-  const requested = parseEnabled(env.VITE_TUZI_EMBEDDED_MODE);
+  const requested = false;
   const configuredApiBaseUrl =
     env.VITE_TUZI_API_BASE_URL === undefined ||
     String(env.VITE_TUZI_API_BASE_URL).trim() === ''

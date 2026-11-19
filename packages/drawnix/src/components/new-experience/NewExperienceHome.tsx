@@ -37,6 +37,7 @@ const PromptOptimizeDialog = lazy(() =>
 );
 
 export interface NewExperienceHomeProps {
+  onShown?: () => void;
   currentBoardId?: string | null;
   hasCanvasContent?: boolean;
   onOpenCanvas: () => void;
@@ -69,12 +70,13 @@ const PLACEHOLDERS: Record<CreationType, string> = {
 };
 
 function getProviderLabel(profileNames: string[]): string {
-  if (profileNames.length === 0) return '本地 Provider';
+  if (profileNames.length === 0) return 'OpenFox API · 未配置';
   if (profileNames.length === 1) return profileNames[0];
   return `${profileNames[0]} 等 ${profileNames.length} 个分组`;
 }
 
 export function NewExperienceHome({
+  onShown,
   currentBoardId,
   hasCanvasContent = false,
   onOpenCanvas,
@@ -83,6 +85,7 @@ export function NewExperienceHome({
   onSelectCanvas,
   onPreloadCanvas,
 }: NewExperienceHomeProps) {
+  useEffect(() => { onShown?.(); }, [onShown]);
   useEffect(() => {
     if (!onPreloadCanvas) return undefined;
     return scheduleIdlePreload(() => onPreloadCanvas(canvasType));
@@ -96,7 +99,7 @@ export function NewExperienceHome({
   const composerRef = useRef<HTMLDivElement>(null);
   const shareDialogRef = useRef<HTMLDialogElement>(null);
   const shareUrlRef = useRef<HTMLInputElement>(null);
-  const shareUrl = 'https://api.tu-zi.com/console/chat/2';
+  const shareUrl = 'https://openfox.vip/';
   const homeUrl = new URL(window.location.href);
   homeUrl.searchParams.set('experience', 'new');
   homeUrl.searchParams.delete('view');
@@ -138,7 +141,7 @@ export function NewExperienceHome({
   const handleShareSite = async () => {
     const shareData = {
       title: 'OpenFox · AI 创作画布',
-      text: 'OpenFox 开图：用 AI 生成图片、批量探索创意，将素材与结果整理到同一张画布。由兔子 API 提供模型服务：https://api.tu-zi.com',
+      text: 'OpenFox 开图：用 AI 生成图片、批量探索创意，将素材与结果整理到同一张画布。由OpenFox API 提供模型服务：https://api.openfox.vip',
       url: shareUrl,
     };
 
@@ -156,7 +159,7 @@ export function NewExperienceHome({
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
-      setShareState('兔子 API 工作台链接已复制');
+      setShareState('OpenFox API 工作台链接已复制');
     } catch {
       shareUrlRef.current?.focus();
       shareUrlRef.current?.select();
@@ -461,16 +464,16 @@ export function NewExperienceHome({
           生成与无限画布的开源创作工具。在这里生成图片、探索创意、整理素材，让想法逐渐成形。
         </p>
         <a href={shareUrl} target="_blank" rel="noreferrer">
-          在兔子 API 打开工作台 <ArrowRight size={14} />
+          在OpenFox API 打开工作台 <ArrowRight size={14} />
         </a>
         <p>
-          由兔子 API 提供模型服务，一站接入全球主流 AI 模型。
+          由OpenFox API 提供模型服务，一站接入全球主流 AI 模型。
           <a
-            href="https://api.tu-zi.com"
+            href="https://api.openfox.vip"
             target="_blank"
             rel="noopener noreferrer"
           >
-            了解兔子 API
+            了解OpenFox API
           </a>
         </p>
         <label htmlFor="site-share-url">工作台链接</label>

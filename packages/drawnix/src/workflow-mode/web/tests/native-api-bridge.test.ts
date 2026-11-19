@@ -78,13 +78,13 @@ describe("direct native generation", () => {
         vi.mocked(generateNative).mockRejectedValueOnce(new Error("HTTP 403: model unavailable sk-secret"));
         await expect(requestNative(textConfig, textConfig.model, textRequest)).rejects.toThrow("HTTP 403: model unavailable [redacted]");
         vi.mocked(generateNative).mockRejectedValueOnce(new Error("HTTP 401: custom+private-key custom%2Bprivate-key header-secret legacy-secret Bearer opaque-token"));
-        await expect(requestNative(config, config.model, audioRequest)).rejects.toThrow("OpenTu 生成失败：HTTP 401: [redacted] [redacted] [redacted] [redacted] Bearer [redacted]");
+        await expect(requestNative(config, config.model, audioRequest)).rejects.toThrow("OpenFox 生成失败：HTTP 401: [redacted] [redacted] [redacted] [redacted] Bearer [redacted]");
     });
     it("shows shared session and image parameter errors instead of the generic failure", async () => {
         const imageRequest = { ...audioRequest, capability: "image" as const };
         for (const message of ["请重新登录", "单次最多生成 4 个结果", "当前渠道未配置 API Key"] ) {
             vi.mocked(generateNative).mockRejectedValueOnce(new Error(message));
-            await expect(executeNative({ ...imageRequest, channelId: "native", model: "gpt-image-2" })).rejects.toThrow(`OpenTu 生成失败：${message}`);
+            await expect(executeNative({ ...imageRequest, channelId: "native", model: "gpt-image-2" })).rejects.toThrow(`OpenFox 生成失败：${message}`);
         }
     });
     it("removes cancellation listeners once a request completes", async () => {
