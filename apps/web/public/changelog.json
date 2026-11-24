@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "version": "1.1.39",
+      "date": "2026-11-24",
+      "changes": {
+        "features": [],
+        "fixes": [],
+        "improvements": [
+          "工作台启动进度改为三张小画布叠合动效，保留实时百分比和读屏进度；减少动态效果模式、完成和错误状态停止动画。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "构建修复与稳定性改进"
+    },
+    {
       "version": "1.1.38",
       "date": "2026-11-19",
       "changes": {
@@ -699,19 +712,6 @@
         "fixes": [],
         "improvements": [
           "fix restrict API dev proxy to local hosts"
-        ]
-      },
-      "type": "patch",
-      "highlights": "构建修复与稳定性改进"
-    },
-    {
-      "version": "1.0.7",
-      "date": "2026-07-23",
-      "changes": {
-        "features": [],
-        "fixes": [],
-        "improvements": [
-          "fix production provider API routing"
         ]
       },
       "type": "patch",
