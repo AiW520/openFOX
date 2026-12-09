@@ -19,10 +19,10 @@ describe.each(GPT_IMAGE_26_MODEL_IDS)('%s integration', model => {
     expect(getCompatibleParams(model).map(p => p.id)).toEqual(['response_format']);
     const native = describeNativeModel(model, 'image');
     expect(extendAdapterParameters(native.parameters!, 'gpt-image-adapter', model).map(p => p.id)).toEqual(['response_format', 'n']);
-    const bindings = inferBindingsForProviderModel({ id: 'legacy-default', name: 'OpenFox', baseUrl: 'https://api.openfox.vip/v1', apiKey: '', providerType: 'openai-compatible', authType: 'bearer', imageApiCompatibility: 'openai-gpt-image' }, config);
+    const bindings = inferBindingsForProviderModel({ id: 'legacy-default', name: 'OpenFox', baseUrl: 'https://api.aiw520.com/v1', apiKey: '', providerType: 'openai-compatible', authType: 'bearer', imageApiCompatibility: 'openai-gpt-image' }, config);
     expect(bindings.map(b => b.submitPath)).toEqual(expect.arrayContaining(['/images/generations', '/images/edits']));
     expect(bindings.every(b => b.modelId === model)).toBe(true);
-    expect(localModelContract(model, 'image', 'openai', 'https://api.openfox.vip/v1', 'edit')).toMatchObject({ adapterId: 'gpt-image-adapter', requestSchema: 'openai.image.gpt-edit-form' });
+    expect(localModelContract(model, 'image', 'openai', 'https://api.aiw520.com/v1', 'edit')).toMatchObject({ adapterId: 'gpt-image-adapter', requestSchema: 'openai.image.gpt-edit-form' });
   });
 
   it('does not send stale size, fidelity or format defaults when generating GIF or editing', async () => {

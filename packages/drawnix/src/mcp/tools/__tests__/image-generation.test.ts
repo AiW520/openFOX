@@ -88,6 +88,19 @@ describe('image-generation MCP tool', () => {
     });
   });
 
+  it.each(['async', 'queue'] as const)('keeps Nano Banana 3 auto and extreme ratios in %s mode', async (mode) => {
+    const model = 'gemini-nano-banana-3';
+    mocks.resolveAdapterForInvocation.mockReturnValue({ kind: 'image', generateImage: mocks.generateImage });
+    mocks.generateImage.mockResolvedValue({ url: 'https://example.com/result.png' });
+    for (const size of [undefined, 'auto', '1x8']) {
+      await imageGenerationTool.execute({ prompt: 'draw', model, size, params: { imageSize: '8K' } }, { mode });
+      const payload = mode === 'queue' ? mocks.createQueueTask.mock.calls.at(-1)?.[2].buildTaskPayload()
+        : mocks.generateImage.mock.calls.at(-1)?.[1];
+      expect(payload).toMatchObject({ size: size || 'auto', params: { imageSize: '8K' } });
+    }
+    expect(mocks.normalizeSize).not.toHaveBeenCalled();
+  });
+
   it.each(['async', 'queue'] as const)('preserves Flash tiers and controls in %s mode', async (mode) => {
     mocks.resolveAdapterForInvocation.mockReturnValue({ kind: 'image', generateImage: mocks.generateImage });
     mocks.generateImage.mockResolvedValue({ url: 'https://example.com/flash.png' });

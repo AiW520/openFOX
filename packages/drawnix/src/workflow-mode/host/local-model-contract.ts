@@ -59,7 +59,7 @@ export function localModelContract(
       providerType:
         apiFormat === 'gemini' ? 'gemini-compatible' : 'openai-compatible',
       authType: 'bearer',
-      ...(isGPTImage26ModelId(model) && baseUrl.replace(/\/+$/, '') === 'https://api.openfox.vip/v1'
+      ...(isGPTImage26ModelId(model) && baseUrl.replace(/\/+$/, '') === 'https://api.aiw520.com/v1'
         ? { imageApiCompatibility: 'openai-gpt-image' as const } : {}),
     },
     known

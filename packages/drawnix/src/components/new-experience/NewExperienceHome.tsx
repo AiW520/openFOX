@@ -141,7 +141,7 @@ export function NewExperienceHome({
   const handleShareSite = async () => {
     const shareData = {
       title: 'OpenFox · AI 创作画布',
-      text: 'OpenFox 开图：用 AI 生成图片、批量探索创意，将素材与结果整理到同一张画布。由OpenFox API 提供模型服务：https://api.openfox.vip',
+      text: 'OpenFox 开图：用 AI 生成图片、批量探索创意，将素材与结果整理到同一张画布。由OpenFox API 提供模型服务：https://api.aiw520.com',
       url: shareUrl,
     };
 
@@ -469,7 +469,7 @@ export function NewExperienceHome({
         <p>
           由OpenFox API 提供模型服务，一站接入全球主流 AI 模型。
           <a
-            href="https://api.openfox.vip"
+            href="https://api.aiw520.com"
             target="_blank"
             rel="noopener noreferrer"
           >

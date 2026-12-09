@@ -2486,6 +2486,33 @@ describe('provider routing', () => {
     );
   });
 
+  it('routes Nano Banana 3 on OpenFox through native image generation', () => {
+    const modelId = 'gemini-nano-banana-3';
+    const profile = {
+      id: 'openfox',
+      name: 'OpenFox',
+      providerType: 'openai-compatible' as const,
+      baseUrl: 'https://api.aiw520.com/v1',
+      apiKey: 'key',
+      authType: 'bearer' as const,
+    };
+    const model: ModelConfig = {
+      id: modelId,
+      label: modelId,
+      type: 'image',
+      vendor: ModelVendor.GEMINI,
+    };
+    const bindings = inferBindingsForProviderModel(profile, model);
+    expect(bindings).toHaveLength(1);
+    expect(
+      bindings.find((binding) => binding.protocol === 'google.generateContent')
+    ).toMatchObject({
+      protocol: 'google.generateContent',
+      submitPath: '/v1beta/models/{model}:generateContent',
+      baseUrlStrategy: 'trim-v1',
+    });
+  });
+
   it('routes Nano Banana 2.1 on Tuzi to the exact Google generateContent path', () => {
     const profile = {
       id: 'provider-tuzi-nb21',

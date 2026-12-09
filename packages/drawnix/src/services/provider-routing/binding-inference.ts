@@ -1,3 +1,5 @@
+import { DEFAULT_MODEL_API_BASE_URL } from '../../utils/provider-base-url';
+import { NANO_BANANA_3_MODEL_ID, usesNanoBananaImageBinding } from '../../constants/nano-banana';
 import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
 import { getSunoNativeAction, isSunoNativeModel } from '../suno-native';
 import {
@@ -411,7 +413,8 @@ function inferImageBindings(
   const isGPTImageCompatibleModel =
     isGptImageModel(model) ||
     (isTuziProfile(profile) && isTuziGPTImageAlias(model.id));
-  const isNanoBanana21 = model.id === 'gemini-nano-banana-2.1';
+  const nativeNanoBanana = usesNanoBananaImageBinding(model.id);
+  const openFoxBanana3 = model.id === NANO_BANANA_3_MODEL_ID && profile.baseUrl.replace(/\/+$/, '') === DEFAULT_MODEL_API_BASE_URL;
 
   if (model.id === SEEDREAM_FLASH_MODEL_ID) {
     return [buildBinding(profile, model, {
@@ -491,7 +494,7 @@ function inferImageBindings(
 
   if (
     (profile.providerType === 'gemini-compatible' && isGeminiImageModel) ||
-    (isTuziProfile(profile) && isNanoBanana21)
+    ((isTuziProfile(profile) && nativeNanoBanana) || openFoxBanana3)
   ) {
     bindings.push(
       buildBinding(profile, model, {
@@ -501,7 +504,7 @@ function inferImageBindings(
         submitPath: '/v1beta/models/{model}:generateContent',
         baseUrlStrategy: 'trim-v1',
         priority: 480,
-        ...(isNanoBanana21
+        ...(nativeNanoBanana
           ? { metadata: { image: { maxImageCount: 14 } } }
           : {}),
         confidence: 'high',
@@ -513,7 +516,7 @@ function inferImageBindings(
   if (
     (profile.providerType === 'openai-compatible' ||
       profile.providerType === 'custom') &&
-    !(isTuziProfile(profile) && isNanoBanana21)
+    !((isTuziProfile(profile) && nativeNanoBanana) || openFoxBanana3)
   ) {
     const genericPriority =
       profile.providerType === 'openai-compatible' ? 320 : 160;
@@ -897,6 +900,7 @@ function shouldUseDiscoveredEndpointHintForModel(
   profile: ProviderProfileSnapshot,
   model: ModelConfig
 ): boolean {
+  if (model.id === NANO_BANANA_3_MODEL_ID && (isTuziProfile(profile) || profile.baseUrl.replace(/\/+$/, '') === DEFAULT_MODEL_API_BASE_URL)) return hint.protocol === 'google.generateContent';
   if (model.id === SEEDREAM_FLASH_MODEL_ID) return false;
   if (isSunoNativeModel(model.id)) return false;
   if (isSunoV2Model(model.id)) {

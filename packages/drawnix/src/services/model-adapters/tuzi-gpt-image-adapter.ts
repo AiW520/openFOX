@@ -352,7 +352,7 @@ export const tuziGPTImageAdapter: ImageModelAdapter = {
   id: 'tuzi-gpt-image-adapter',
   label: 'OpenFox GPT Image',
   kind: 'image',
-  docsUrl: 'https://api.openfox.vip',
+  docsUrl: 'https://api.aiw520.com',
   matchRequestSchemas: [
     'tuzi.image.gpt-generation-json',
     TUZI_GPT_IMAGE_EDIT_REQUEST_SCHEMA,

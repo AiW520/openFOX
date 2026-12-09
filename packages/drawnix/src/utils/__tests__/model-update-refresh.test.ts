@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({
-  config: { baseUrl: 'https://api.openfox.vip/v1', apiKey: 'test-only-key' },
+  config: { baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test-only-key' },
   catalogs: [] as any[],
   listeners: new Set<() => void>(),
   fetch: vi.fn(),
@@ -34,7 +34,7 @@ const refresh = async (version = '1.1.37') => (await load()).refreshAfterAppUpda
 beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
-  mock.config = { baseUrl: 'https://api.openfox.vip/v1', apiKey: 'test-only-key' };
+  mock.config = { baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test-only-key' };
   mock.catalogs = [];
   mock.listeners.clear();
   mock.defaults.mockClear();

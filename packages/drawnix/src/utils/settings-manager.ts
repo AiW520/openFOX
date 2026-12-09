@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL_API_BASE_URL, isSavedOpenFoxBaseUrl } from './provider-base-url';
 import {
   isCurrentTuziEndpoint,
   isVerifiedTuziProvider,
@@ -82,9 +83,9 @@ export const TUZI_MIX_PROVIDER_PROFILE_ID = 'tuzi-mix';
 export const TUZI_CODEX_PROVIDER_PROFILE_ID = 'tuzi-codex';
 export const TUZI_BUSINESS_PROVIDER_PROFILE_ID = 'tuzi-business';
 export const TUZI_PROVIDER_ICON_URL = '/logo.png';
-export const TUZI_PROVIDER_DEFAULT_BASE_URL = 'https://api.openfox.vip/v1';
+export const TUZI_PROVIDER_DEFAULT_BASE_URL = DEFAULT_MODEL_API_BASE_URL;
 export const TUZI_BUSINESS_PROVIDER_DEFAULT_BASE_URL =
-  'https://api.openfox.vip/v1';
+  DEFAULT_MODEL_API_BASE_URL;
 export const TUZI_DEFAULT_PROVIDER_NAME = 'default 分组';
 export const TUZI_ORIGINAL_PROVIDER_NAME = '原价分组';
 export const TUZI_MIX_PROVIDER_NAME = 'gemini-mix 分组';
@@ -105,7 +106,7 @@ const DEFAULT_PROVIDER_CAPABILITIES: ProviderCapabilities = {
 const DEFAULT_SETTINGS: AppSettings = {
   gemini: {
     apiKey: '',
-    baseUrl: 'https://api.openfox.vip/v1',
+    baseUrl: DEFAULT_MODEL_API_BASE_URL,
     chatModel: getDefaultTextModel(),
     audioModelName: getDefaultAudioModel(),
     imageModelName: getDefaultImageModel(),
@@ -949,13 +950,12 @@ class SettingsManager {
 
   private ensureLegacyCompatibility(settings: AppSettings): AppSettings {
     // Never transfer a key from another provider to the new API origin.
-    const isOpenFox = (url: string = '') => /^https:\/\/api\.openfox\.vip(?:\/v1)?\/?$/.test(url);
-    if (!isOpenFox(settings.gemini.baseUrl) || settings.providerProfiles.some(p => !isOpenFox(p.baseUrl))) {
+    if (settings.gemini.baseUrl !== DEFAULT_MODEL_API_BASE_URL || settings.providerProfiles.some(p => p.baseUrl !== DEFAULT_MODEL_API_BASE_URL)) {
       this.shouldPersistSettingsAfterInitialization = true;
     }
-    const existing = settings.providerProfiles.find(p => p.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID && isOpenFox(p.baseUrl));
-    const gemini = { ...settings.gemini, baseUrl: 'https://api.openfox.vip/v1',
-      apiKey: isOpenFox(settings.gemini.baseUrl) ? settings.gemini.apiKey : existing?.apiKey || '' };
+    const existing = settings.providerProfiles.find(p => p.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID && isSavedOpenFoxBaseUrl(p.baseUrl));
+    const gemini = { ...settings.gemini, baseUrl: DEFAULT_MODEL_API_BASE_URL,
+      apiKey: isSavedOpenFoxBaseUrl(settings.gemini.baseUrl) ? settings.gemini.apiKey : existing?.apiKey || '' };
     const profile: ProviderProfile = {
       id: LEGACY_DEFAULT_PROVIDER_PROFILE_ID, name: 'OpenFox API',
       providerType: 'openai-compatible', baseUrl: gemini.baseUrl, apiKey: gemini.apiKey,
@@ -963,7 +963,9 @@ class SettingsManager {
       capabilities: { ...DEFAULT_PROVIDER_CAPABILITIES },
     };
     return { ...settings, gemini, providerProfiles: [profile],
-      providerCatalogs: settings.providerCatalogs.filter(c => c.profileId === profile.id && isOpenFox(c.sourceBaseUrl)),
+      providerCatalogs: settings.providerCatalogs.filter(c => c.profileId === profile.id && isSavedOpenFoxBaseUrl(c.sourceBaseUrl)).map(c => ({ ...c, sourceBaseUrl: DEFAULT_MODEL_API_BASE_URL,
+          signature: c.signature?.replace(/^https:\/\/api\.openfox\.vip\/v1::/, DEFAULT_MODEL_API_BASE_URL + '::'),
+        })),
       providerPricingCache: [], invocationPresets: [this.buildLegacyDefaultPreset(gemini)],
       activePresetId: DEFAULT_INVOCATION_PRESET_ID };
   }

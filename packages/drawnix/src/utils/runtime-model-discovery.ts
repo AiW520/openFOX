@@ -1,3 +1,4 @@
+import { NANO_BANANA_3_MODEL_ID, usesNanoBananaImageBinding } from '../constants/nano-banana';
 import { isSunoNativeModel } from '../services/suno-native';
 import {
   type ModelConfig,
@@ -19,7 +20,7 @@ import {
   setRuntimeModelConfigs,
   type ModelVisibilitySettings,
 } from '../constants/model-config';
-import { normalizeModelApiBaseUrl } from './provider-base-url';
+import { DEFAULT_MODEL_API_BASE_URL, normalizeModelApiBaseUrl } from './provider-base-url';
 import { isTuziCompatibleBaseUrl } from '../services/provider-routing/tuzi-api-endpoints';
 import {
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
@@ -256,10 +257,10 @@ async function fetchRemoteModelList(
 }
 
 function getModelListRequestUrl(baseUrl: string, _accountManaged: boolean): string {
-  if (baseUrl.replace(/\/+$/, '') !== 'https://api.openfox.vip/v1') {
+  if (baseUrl.replace(/\/+$/, '') !== DEFAULT_MODEL_API_BASE_URL) {
     throw new Error('仅支持 OpenFox API 模型请求');
   }
-  return 'https://api.openfox.vip/v1/models';
+  return `${DEFAULT_MODEL_API_BASE_URL}/models`;
 }
 
 function buildModelDiscoveryBaseUrls(
@@ -1277,7 +1278,7 @@ export function adaptRuntimeModel(model: RemoteModelListItem): ModelConfig | nul
       isGPTImage26ModelId(staticConfig.id) ||
       GPT_IMAGE_2_MODEL_IDS.includes(staticConfig.id) ||
       isGPTImage26ModelId(staticConfig.id) ||
-      staticConfig.id === 'gemini-nano-banana-2.1'
+      usesNanoBananaImageBinding(staticConfig.id)
     ) {
       return clonedConfig;
     }
@@ -1444,9 +1445,9 @@ function decorateRuntimeModels(
   const marketplaceMetadata = (Array.isArray(pricingCaches) ? pricingCaches : [])
     .find((cache) => cache.profileId === profileId)?.modelCatalog;
   return models.map((model) => {
-    // Refresh known 2.6 image metadata even when an older catalog classified
+    // Refresh known image metadata even when an older catalog classified
     // the model as text. Explicit manual configurations remain authoritative.
-    if (isGPTImage26ModelId(model.id) && !(model.tags || []).includes('manual')) {
+    if ((isGPTImage26ModelId(model.id) || model.id === NANO_BANANA_3_MODEL_ID) && !(model.tags || []).includes('manual')) {
       return attachRuntimeSource(
         profileId,
         refreshPersistedModelConfig(model, useRemoteDisplayName)
@@ -1825,7 +1826,7 @@ class RuntimeModelDiscoveryStore {
   private async refreshForVersion(version: string): Promise<void> {
     await settingsManager.waitForInitialization();
     const { baseUrl, apiKey } = geminiSettings.get();
-    if (!version || !apiKey?.trim() || normalizeModelApiBaseUrl(baseUrl) !== 'https://api.openfox.vip/v1') return;
+    if (!version || !apiKey?.trim() || normalizeModelApiBaseUrl(baseUrl) !== DEFAULT_MODEL_API_BASE_URL) return;
     const profileId = LEGACY_DEFAULT_PROVIDER_PROFILE_ID;
     const markerKey = 'openfox-model-catalog-version';
     const signature = buildDiscoverySignature(baseUrl, apiKey);

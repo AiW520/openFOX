@@ -1,3 +1,5 @@
+import { usesNanoBananaImageBinding } from '../../../../constants/nano-banana';
+import { DEFAULT_MODEL_API_BASE_URL, isSavedOpenFoxBaseUrl } from '../../../../utils/provider-base-url';
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -75,7 +77,7 @@ export type ChannelCredentialsImportResult = {
 
 export const CONFIG_STORE_KEY = "infinite-canvas:ai_config_store";
 const CHANNEL_MODEL_SEPARATOR = "::";
-export const OPENFOX_API_BASE_URL = "https://api.openfox.vip/v1";
+export const OPENFOX_API_BASE_URL = DEFAULT_MODEL_API_BASE_URL;
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
 export const LOCAL_PROXY_PACKAGE = "@basketikun/canvas-proxy";
 export const DEFAULT_LOCAL_PROXY_URL = "http://127.0.0.1:23210";
@@ -277,6 +279,8 @@ export const useConfigStore = create<ConfigStore>()(
                     webdav: { ...defaultWebdavSyncConfig, ...persistedWebdav },
                     config: configuredChannelsOnly({
                         ...config,
+                        baseUrl: OPENFOX_API_BASE_URL,
+                        apiKey: isSavedOpenFoxBaseUrl(config.baseUrl) ? config.apiKey : "",
                         channelMode: "local",
                         apiFormat: normalizeApiFormat(config.apiFormat),
                         channels,
@@ -341,7 +345,7 @@ export function normalizeChannelModels(models: Array<string | ChannelModel> | un
     const result: ChannelModel[] = [];
     for (const item of models || []) {
         const name = (typeof item === "string" ? item : item?.name || "").trim();
-        const capability = name === "gemini-nano-banana-2.1" ? "image" : typeof item === "string" ? guessCapability(name) : item.capability || guessCapability(name);
+        const capability = usesNanoBananaImageBinding(name) ? "image" : typeof item === "string" ? guessCapability(name) : item.capability || guessCapability(name);
         const identity = `${capability}::${name}`;
         if (!name || seen.has(identity)) continue;
         seen.add(identity);
@@ -358,7 +362,7 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
         id: channel?.id?.trim() || nanoid(),
         name: channel?.name?.trim() || i18n.t("config.channels.newName"),
         baseUrl: OPENFOX_API_BASE_URL,
-        apiKey: channel?.baseUrl && !isOpenFoxBaseUrl(channel.baseUrl) ? "" : channel?.apiKey || "",
+        apiKey: channel?.baseUrl && !isSavedOpenFoxBaseUrl(channel.baseUrl) ? "" : channel?.apiKey || "",
         apiFormat: "openai",
         models: normalizeChannelModels(channel?.models),
     };
@@ -370,7 +374,7 @@ export function upsertChannelCredentials(
 ): ChannelCredentialsImportResult & { config: AiConfig } {
     const rawBaseUrl = input.baseUrl?.trim() || "";
     if (!rawBaseUrl) return { status: "missing-base-url", config };
-    if (!isHttpBaseUrl(rawBaseUrl) || !isOpenFoxBaseUrl(rawBaseUrl)) return { status: "invalid-base-url", config };
+    if (!isHttpBaseUrl(rawBaseUrl) || !isSavedOpenFoxBaseUrl(rawBaseUrl)) return { status: "invalid-base-url", config };
 
     const baseUrl = OPENFOX_API_BASE_URL;
     const apiKey = input.apiKey?.trim() || "";
@@ -417,15 +421,6 @@ function normalizeImportedBaseUrl(baseUrl: string) {
     const url = new URL(baseUrl.trim());
     url.hash = "";
     return url.toString().replace(/\/+$/, "");
-}
-
-function isOpenFoxBaseUrl(baseUrl: string) {
-    try {
-        const url = new URL(baseUrl);
-        return url.protocol === "https:" && url.hostname.toLowerCase() === "api.openfox.vip" && (url.pathname.replace(/\/+$/, "") === "" || url.pathname.replace(/\/+$/, "") === "/v1");
-    } catch {
-        return false;
-    }
 }
 
 function stripTrailingApiVersion(baseUrl: string) {
@@ -536,12 +531,9 @@ function uniqueModelOptions(models: string[]) {
 }
 
 export function buildApiUrl(baseUrl: string, path: string) {
-    if (!isOpenFoxBaseUrl(baseUrl)) throw new Error('请在配置中连接 OpenFox API 后重试');
-    const normalizedBaseUrl = baseUrl.trim().replace(/\/+$/, "");
-    const lowerBaseUrl = normalizedBaseUrl.toLowerCase();
-    const apiBaseUrl = lowerBaseUrl.endsWith("/v1") ? normalizedBaseUrl : `${normalizedBaseUrl}/v1`;
+    if (!isSavedOpenFoxBaseUrl(baseUrl)) throw new Error('请在配置中连接 OpenFox API 后重试');
     const normalizedPath = (path.startsWith("/") ? path : `/${path}`).replace(/^\/v1(?=\/|$)/, '');
-    return withLocalProxy(`${apiBaseUrl}${normalizedPath}`);
+    return withLocalProxy(`${OPENFOX_API_BASE_URL}${normalizedPath}`);
 }
 
 export function normalizeLocalProxyUrl(value: string) {

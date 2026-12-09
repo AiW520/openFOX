@@ -22,6 +22,7 @@ import type {
 export const PARAMETER_CONSUMERS: Record<Capability, Record<string, string>> = {
   image: {
     size: 'image adapters: request.size',
+    imageSize: 'Gemini generateContent generationConfig.imageConfig.imageSize',
     resolution: 'image-size-quality-resolver.resolveImageResolutionTier',
     quality: 'image-size-quality-resolver / Gemini image options',
     thinking: 'Gemini generateContent generationConfig.thinkingConfig',
@@ -91,6 +92,7 @@ export const PARAMETER_CONSUMERS: Record<Capability, Record<string, string>> = {
 
 const ADAPTER_PARAMETER_IDS: Record<string, string[]> = {
   'gemini-image-adapter': [
+    'imageSize',
     'size',
     'quality',
     'resolution',

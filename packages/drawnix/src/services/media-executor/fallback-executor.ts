@@ -1828,7 +1828,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
     return {
       imageConfig: {
         apiKey: imageRoute.apiKey,
-        baseUrl: imageRoute.baseUrl || 'https://api.openfox.vip/v1',
+        baseUrl: imageRoute.baseUrl || 'https://api.aiw520.com/v1',
         modelName: imageRoute.modelId,
         authType:
           imagePlan?.provider.authType || inferAuthTypeFromRoute(imageRoute),
@@ -1843,7 +1843,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       },
       textConfig: {
         apiKey: textRoute.apiKey,
-        baseUrl: textRoute.baseUrl || 'https://api.openfox.vip/v1',
+        baseUrl: textRoute.baseUrl || 'https://api.aiw520.com/v1',
         modelName: textRoute.modelId,
         authType:
           textPlan?.provider.authType || inferAuthTypeFromRoute(textRoute),
@@ -1859,7 +1859,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         model: videoRoute.modelId,
         // 规范化 baseUrl，移除尾部 / 或 /v1，便于拼接 /v1/videos
         baseUrl: this.normalizeApiBase(
-          videoRoute.baseUrl || 'https://api.openfox.vip'
+          videoRoute.baseUrl || 'https://api.aiw520.com'
         ),
         authType:
           videoPlan?.provider.authType || inferAuthTypeFromRoute(videoRoute),

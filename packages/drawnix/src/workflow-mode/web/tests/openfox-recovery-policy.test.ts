@@ -11,7 +11,7 @@ afterEach(() => { taskStorageWriter.close(); taskStorageWriter.resumeWrites(); v
 it('preserves an uncertain image submission without an unsupported recovery request or another charge', async () => {
   taskStorageWriter.close(); taskStorageWriter.resumeWrites();
   vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('crypto', webcrypto);
-  const config = { ...defaultConfig, baseUrl: 'https://api.openfox.vip/v1', apiKey: 'fictional-key', apiFormat: 'openai' as const, channels: [] };
+  const config = { ...defaultConfig, baseUrl: 'https://api.aiw520.com/v1', apiKey: 'fictional-key', apiFormat: 'openai' as const, channels: [] };
   const post = vi.fn().mockRejectedValue(new Error('connection closed'));
   await expect(runLocalWorkflowTask('openfox-timeout', 'image', config, 'gpt-image-2', { prompt: 'cat' }, post, () => null)).rejects.toThrow();
   taskStorageWriter.close();

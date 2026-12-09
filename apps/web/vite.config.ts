@@ -117,7 +117,7 @@ const PRECACHE_ALWAYS_INCLUDE = new Set([
   '/favicon.ico',
 ]);
 const DEV_FRAME_ANCESTORS =
-  "'self' localhost:* 127.0.0.1:* http://192.168.50.225:* https://openfox.vip https://www.openfox.vip https://api.openfox.vip";
+  "'self' localhost:* 127.0.0.1:* http://192.168.50.225:* https://openfox.vip https://www.openfox.vip https://api.aiw520.com";
 const DEV_SERVER_PORT = Number(
   process.env.OPENTU_PORT || process.env.VITE_PORT || process.env.PORT || 7200
 );
@@ -1186,7 +1186,7 @@ export default defineConfig({
     host: process.env.OPENTU_HOST || 'localhost',
     headers: {
       'Content-Security-Policy':
-        "upgrade-insecure-requests; default-src 'self' https: data: blob:; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: data: blob:; frame-ancestors 'self' localhost:* 127.0.0.1:* https://api.openfox.vip;",
+        "upgrade-insecure-requests; default-src 'self' https: data: blob:; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: data: blob:; frame-ancestors 'self' localhost:* 127.0.0.1:* https://api.aiw520.com;",
     },
   },
 

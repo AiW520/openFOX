@@ -469,7 +469,7 @@ export function ModelShowcase({
           <h3>更多热门</h3>
           <span>文字 · Agent · 音频</span>
           <a
-            href="https://api.openfox.vip"
+            href="https://api.aiw520.com"
             target="_blank"
             rel="noreferrer"
             className="model-showcase__more-link"

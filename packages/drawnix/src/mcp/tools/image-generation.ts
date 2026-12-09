@@ -1,3 +1,4 @@
+import { NANO_BANANA_3_MODEL_ID } from '../../constants/nano-banana';
 /**
  * 图片生成 MCP 工具
  *
@@ -510,11 +511,11 @@ export const imageGenerationTool: MCPTool = {
     const mode = options?.mode || 'async';
 
     // 规范化 size：将不在可用范围内的 size 自动转换为最接近的可用值
+    const requestedModel = rawParams.modelRef?.modelId || rawParams.model || getCurrentImageModel();
     const typedParams: ImageGenerationParams = {
       ...rawParams,
-      size: [FLUX_3_IMAGE_MODEL_ID, SEEDREAM_FLASH_MODEL_ID, SEEDREAM_55_MODEL_ID].includes(
-        rawParams.modelRef?.modelId || rawParams.model || getCurrentImageModel()
-      )
+      size: requestedModel === NANO_BANANA_3_MODEL_ID ? rawParams.size || 'auto'
+        : [FLUX_3_IMAGE_MODEL_ID, SEEDREAM_FLASH_MODEL_ID, SEEDREAM_55_MODEL_ID].includes(requestedModel)
         ? rawParams.size
         : rawParams.size
         ? normalizeToClosestImageSize(rawParams.size, '1x1')

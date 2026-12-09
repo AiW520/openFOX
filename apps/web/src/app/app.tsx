@@ -247,7 +247,7 @@ export function App() {
       if (!reason) return;
       event.preventDefault();
       if (reason === 'balance') {
-        MessagePlugin.warning({ content: <span>余额或令牌额度不足。<a href="https://api.openfox.vip/wallet" target="_blank" rel="noopener noreferrer">查看余额</a> · <a href="https://api.openfox.vip/keys" target="_blank" rel="noopener noreferrer">管理令牌额度</a></span>, duration: 12000 });
+        MessagePlugin.warning({ content: <span>余额或令牌额度不足。<a href="https://api.aiw520.com/wallet" target="_blank" rel="noopener noreferrer">查看余额</a> · <a href="https://api.aiw520.com/keys" target="_blank" rel="noopener noreferrer">管理令牌额度</a></span>, duration: 12000 });
         return;
       }
       MessagePlugin.info({ content: reason === 'missing' ? '请先完成 OpenFox 令牌与模型配置，输入内容已保留。' : '令牌无效或已过期，请重新配置。', duration: 5000 });

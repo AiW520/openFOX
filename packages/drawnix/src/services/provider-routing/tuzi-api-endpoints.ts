@@ -1,6 +1,6 @@
 /** Compatibility exports for stored legacy tasks. Legacy providers are disabled. */
 export interface TuziApiEndpointSource { name?: string; url: string; description?: string }
-export const TUZI_API_SOURCE_URL = 'https://api.openfox.vip';
+export const TUZI_API_SOURCE_URL = 'https://api.aiw520.com';
 export const TUZI_API_STATUS_URL = '';
 export const TUZI_API_REQUEST_ID_CORS_ENDPOINTS: TuziApiEndpointSource[] = [];
 export const TUZI_API_FALLBACK_ENDPOINTS: TuziApiEndpointSource[] = [];

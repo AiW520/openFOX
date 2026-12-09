@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../popover/popover';
 import { useI18n } from '../../i18n';
 
 export const SITE_SHARE_URL = 'https://openfox.vip';
-export const TUZI_SITE_URL = 'https://api.openfox.vip';
+export const TUZI_SITE_URL = 'https://api.aiw520.com';
 
 export function getSiteShareText(language: string) {
   return language === 'zh'

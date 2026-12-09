@@ -14,7 +14,7 @@ describe('OpenFox token guidance', () => {
     const fetch = vi.spyOn(window, 'fetch');
     try {
       expect(await promptForApiKey()).toBeNull();
-      await expect(validateAndEnsureConfig({ baseUrl: 'https://api.openfox.vip/v1', apiKey: '', modelName: 'gpt-image-2' })).rejects.toThrow('操作已取消');
+      await expect(validateAndEnsureConfig({ baseUrl: 'https://api.aiw520.com/v1', apiKey: '', modelName: 'gpt-image-2' })).rejects.toThrow('操作已取消');
       expect(events).toHaveLength(2);
       expect((events[0] as CustomEvent).detail.reason).toBe('missing');
       expect(fetch).not.toHaveBeenCalled();

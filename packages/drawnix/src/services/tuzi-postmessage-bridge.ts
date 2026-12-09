@@ -363,8 +363,8 @@ export function getTuziBridgeError(): string | null {
 
 export function getTuziTokenManagementUrl(): string {
   return new URL(
-    '/console/token',
-    mode === 'tuzi' && parentOrigin ? parentOrigin : 'https://api.openfox.vip'
+    mode === 'tuzi' && parentOrigin ? '/console/token' : '/keys',
+    mode === 'tuzi' && parentOrigin ? parentOrigin : 'https://api.aiw520.com'
   ).href;
 }
 

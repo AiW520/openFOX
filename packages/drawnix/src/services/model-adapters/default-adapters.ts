@@ -1,3 +1,4 @@
+import { NANO_BANANA_3_MODEL_ID } from '../../constants/nano-banana';
 import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
 import { defaultGeminiClient } from '../../utils/gemini-api';
 import { asyncImageAPIService } from '../async-image-api-service';
@@ -238,6 +239,9 @@ export const geminiImageAdapter: ImageModelAdapter = {
       image: request.referenceImages,
       omitDefaultResponseFormat: isGptImageModel(model),
       quality,
+      ...(model === NANO_BANANA_3_MODEL_ID
+        ? { params: { imageSize: request.params?.imageSize ?? request.params?.resolution } }
+        : {}),
       ...(model === 'gemini-nano-banana-2.1'
         ? { thinking: thinking as 'minimal' | 'medium' | 'high' | undefined }
         : {}),

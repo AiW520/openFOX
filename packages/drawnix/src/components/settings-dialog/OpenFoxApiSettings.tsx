@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { geminiSettings, settingsManager, LEGACY_DEFAULT_PROVIDER_PROFILE_ID, updateActiveInvocationRouteModel, resolveInvocationRoute } from '../../utils/settings-manager';
 import { runtimeModelDiscovery } from '../../utils/runtime-model-discovery';
 
-export const OPENFOX_API_URL = 'https://api.openfox.vip/v1';
+export const OPENFOX_API_URL = 'https://api.aiw520.com/v1';
 
 export function OpenFoxApiSettings() {
   const [key, setKey] = useState('');
@@ -46,8 +46,8 @@ export function OpenFoxApiSettings() {
     <div className="openfox-api-settings__guide">
       <strong>还没有令牌？</strong>
       <p>在 API 站创建令牌并复制，回到这里粘贴。配置完成不会自动发起生成。</p>
-      <a href="https://api.openfox.vip/keys" target="_blank" rel="noopener noreferrer">创建 / 管理令牌 ↗</a>
-      <a href="https://api.openfox.vip/wallet" target="_blank" rel="noopener noreferrer">查看余额 ↗</a>
+      <a href="https://api.aiw520.com/keys" target="_blank" rel="noopener noreferrer">创建 / 管理令牌 ↗</a>
+      <a href="https://api.aiw520.com/wallet" target="_blank" rel="noopener noreferrer">查看余额 ↗</a>
     </div>
     <label>API 地址<input aria-label="API 地址" value={OPENFOX_API_URL} readOnly style={{ display: 'block', width: '100%', padding: 12, marginTop: 8 }} /></label>
     <label>API Key<input aria-label="API Key" type="password" autoComplete="off" spellCheck={false} value={key} disabled={!ready || busy} onChange={e => setKey(e.target.value)} placeholder="填写 OpenFox API Key" style={{ display: 'block', width: '100%', padding: 12, marginTop: 8 }} /></label>
