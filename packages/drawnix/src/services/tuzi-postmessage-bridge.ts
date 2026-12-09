@@ -1,3 +1,4 @@
+import { OPENFOX_KEYS_URL } from '../utils/provider-base-url';
 import type { TuziProviderVerification } from './tuzi-provider-reuse-state';
 import { resetTuziProviderVerification } from './tuzi-provider-reuse-state';
 import {
@@ -362,10 +363,7 @@ export function getTuziBridgeError(): string | null {
 }
 
 export function getTuziTokenManagementUrl(): string {
-  return new URL(
-    mode === 'tuzi' && parentOrigin ? '/console/token' : '/keys',
-    mode === 'tuzi' && parentOrigin ? parentOrigin : 'https://api.aiw520.com'
-  ).href;
+  return OPENFOX_KEYS_URL;
 }
 
 export function resetTuziBridgeForTests(): void {

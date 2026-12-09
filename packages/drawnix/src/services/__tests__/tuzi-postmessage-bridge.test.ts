@@ -157,7 +157,7 @@ describe('Tuzi postMessage bridge', () => {
     expect(getTuziSystemToken()).toBe('');
   });
 
-  it('opens ordinary token management on the verified LAN parent', async () => {
+  it('opens OpenFox key management when embedded on a verified LAN parent', async () => {
     installParent(
       (request) => ({
         version: 1,
@@ -173,7 +173,7 @@ describe('Tuzi postMessage bridge', () => {
     );
     await requestTuziParentContext();
     expect(getTuziTokenManagementUrl()).toBe(
-      'http://192.168.50.207:3200/console/token'
+      'https://api.aiw520.com/keys'
     );
   });
 
@@ -378,7 +378,7 @@ describe('Tuzi postMessage bridge', () => {
       });
       await requestTuziParentContext();
       expect(getTuziTokenManagementUrl()).toBe(
-        'https://api.tu-zi.com/console/token'
+        'https://api.aiw520.com/keys'
       );
       window.localStorage.setItem(
         'opentu.tuzi.systemToken.v1',

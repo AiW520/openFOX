@@ -69,6 +69,7 @@ import {
   saveTuziSystemUserId,
 } from '../../services/tuzi-token-auth';
 import { HoverTip } from '../shared/hover';
+import { OPENFOX_API_ORIGIN, OPENFOX_WALLET_URL } from '../../utils/provider-base-url';
 import './tuzi-account-panel.scss';
 
 const EMPTY_LOG_PAGE: TuziLogPage = {
@@ -81,10 +82,9 @@ const LOG_PAGE_SIZE = 10;
 const ACCOUNT_CACHE_KEY = 'opentu.tuzi.account-cache.v2';
 const LOG_CACHE_KEY = 'opentu.tuzi.logs-cache.v2';
 const CACHE_TTL_MS = 60_000;
-const TUZI_PERSONAL_SETTINGS_URL = 'https://api.tu-zi.com/console/personal';
+const TUZI_PERSONAL_SETTINGS_URL = OPENFOX_API_ORIGIN + '/profile';
 const TUZI_SYSTEM_TOKEN_GUIDE_URL =
-  'https://wiki.tu-zi.com/s/8c61a536-7a59-4410-a5e2-8dab3d041958/zh-cn/doc/opentuid-ZUZUoZjTgm';
-const TUZI_TOP_UP_URL = 'https://api.tu-zi.com/console/topup';
+  OPENFOX_API_ORIGIN + '/docs';
 type TuziAccountView = 'balance' | 'logs';
 type TuziLogColumnId =
   | 'time'
@@ -1706,7 +1706,7 @@ export function TuziAccountPanel({
                       </strong>
                       <a
                         className="tuzi-account-panel__top-up"
-                        href={TUZI_TOP_UP_URL}
+                        href={OPENFOX_WALLET_URL}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label="充值（打开 OpenFox 充值页面）"

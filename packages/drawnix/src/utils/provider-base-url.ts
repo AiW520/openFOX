@@ -1,13 +1,16 @@
-export const DEFAULT_MODEL_API_BASE_URL = 'https://api.aiw520.com/v1';
+export const OPENFOX_API_ORIGIN = 'https://api.aiw520.com';
+export const DEFAULT_MODEL_API_BASE_URL = OPENFOX_API_ORIGIN + '/v1';
+export const OPENFOX_KEYS_URL = OPENFOX_API_ORIGIN + '/keys';
+export const OPENFOX_WALLET_URL = OPENFOX_API_ORIGIN + '/wallet';
 
-// Used only when reading saved settings. Requests always use the current origin.
+// Recognize only the two OpenFox hosts when migrating saved credentials.
 export function isSavedOpenFoxBaseUrl(value: string = ''): boolean {
-  return /^https:\/\/api\.(?:aiw520\.com|openfox\.vip)(?:\/v1)?\/?$/i.test(value);
+  return typeof value === 'string' && /^https:\/\/api\.(?:aiw520\.com|openfox\.vip)(?:\/v1(?:\/models)?)?\/*$/i.test(value.trim());
 }
 
 export function normalizeModelApiBaseUrl(baseUrl: string): string {
   const trimmed = (baseUrl || '').trim();
-  if (!trimmed) return DEFAULT_MODEL_API_BASE_URL;
+  if (!trimmed || isSavedOpenFoxBaseUrl(trimmed)) return DEFAULT_MODEL_API_BASE_URL;
 
   let normalized = trimmed.replace(/\/+$/, '');
   normalized = normalized.replace(/\/models$/i, '');
