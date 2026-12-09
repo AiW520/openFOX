@@ -37,6 +37,7 @@ type Props = {
     onFocusNode: (nodeId: string) => void;
     onPreviewNode: (nodeId: string) => void;
     onHoverNode: (nodeId: string | null) => void;
+    onBrowseFolders: () => void;
     onInsertAsset: (payload: InsertAssetPayload) => void;
 };
 
@@ -56,7 +57,7 @@ const STATUS_COLOR: Record<string, string> = {
     idle: "transparent",
 };
 
-export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreviewNode, onHoverNode, onInsertAsset }: Props) {
+export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreviewNode, onHoverNode, onInsertAsset, onBrowseFolders }: Props) {
     const compactScreen = useCompactScreen();
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
@@ -106,7 +107,7 @@ export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreview
                 <TabButton label={t("canvas.sidePanel.prompts")} active={tab === "prompts"} theme={theme} onClick={() => setTab("prompts")} />
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
-                {tab === "canvas" ? <CanvasNodesTab nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={id => { onFocusNode(id); close(); }} onPreviewNode={onPreviewNode} onHoverNode={onHoverNode} theme={theme} /> : tab === "assets" ? <CanvasAssetsTab onInsert={asset => { onInsertAsset(asset); close(); }} theme={theme} /> : <CanvasPromptsTab onInsert={asset => { onInsertAsset(asset); close(); }} theme={theme} />}
+                {tab === "canvas" ? <CanvasNodesTab nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={id => { onFocusNode(id); close(); }} onPreviewNode={onPreviewNode} onHoverNode={onHoverNode} theme={theme} /> : tab === "assets" ? <CanvasAssetsTab onBrowseFolders={onBrowseFolders} onInsert={asset => { onInsertAsset(asset); close(); }} theme={theme} /> : <CanvasPromptsTab onInsert={asset => { onInsertAsset(asset); close(); }} theme={theme} />}
             </div>
         </Drawer>;
     }
@@ -136,7 +137,7 @@ export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreview
                     {tab === "canvas" ? (
                         <CanvasNodesTab nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={onFocusNode} onPreviewNode={onPreviewNode} onHoverNode={onHoverNode} theme={theme} />
                     ) : tab === "assets" ? (
-                        <CanvasAssetsTab onInsert={onInsertAsset} theme={theme} />
+                        <CanvasAssetsTab onBrowseFolders={onBrowseFolders} onInsert={onInsertAsset} theme={theme} />
                     ) : (
                         <CanvasPromptsTab onInsert={onInsertAsset} theme={theme} />
                     )}
@@ -363,7 +364,7 @@ function buildInsertPayload(asset: Asset): InsertAssetPayload {
     return { kind: "image", dataUrl: asset.data.dataUrl, storageKey: asset.data.storageKey, title: asset.title };
 }
 
-const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }: { onInsert: (payload: InsertAssetPayload) => void; theme: CanvasTheme }) {
+const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme, onBrowseFolders }: { onBrowseFolders: () => void; onInsert: (payload: InsertAssetPayload) => void; theme: CanvasTheme }) {
     const { message } = App.useApp();
     const { t } = useTranslation();
     const assets = useAssetStore((state) => state.assets);
@@ -417,6 +418,7 @@ const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }: { onI
     return (
         <div className="flex h-full flex-col">
             <div className="flex items-center gap-2 px-3 pb-2 pt-1">
+                <button type="button" className="shrink-0 text-xs underline" onClick={onBrowseFolders}>{t("canvas.assetPicker.folder")}</button>
                 <Input size="small" allowClear prefix={<Search className="size-3.5 text-stone-400" />} placeholder={t("canvas.sidePanel.searchAssets")} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
                 <button
                     type="button"

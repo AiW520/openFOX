@@ -3522,7 +3522,7 @@ function InfiniteCanvasPage() {
 
     return (
         <main className={`workflow-canvas-page relative flex h-full min-h-0 overflow-hidden${compactScreen ? ' workflow-canvas-page--compact' : ''}`} style={{ background: theme.canvas.background, color: theme.node.text }}>
-            <CanvasSidePanel nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={focusNode} onPreviewNode={id => { setPreviewImageId(null); setPreviewNodeId(id); }} onHoverNode={setHoverPreviewNodeId} onInsertAsset={handleAssetInsert} />
+            <CanvasSidePanel onBrowseFolders={() => setAssetPickerOpen(true)} nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={focusNode} onPreviewNode={id => { setPreviewImageId(null); setPreviewNodeId(id); }} onHoverNode={setHoverPreviewNodeId} onInsertAsset={handleAssetInsert} />
             <section className="relative min-w-0 flex-1 overflow-hidden" style={{ containerType: "inline-size" }}>
                 <CanvasTopBar
                     title={projectTitle || t("canvas.projectPage.untitledCanvas")}

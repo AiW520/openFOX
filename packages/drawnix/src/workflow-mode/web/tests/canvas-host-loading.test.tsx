@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewCanvasHost } from '../../host/NewCanvasHost';
 
@@ -29,6 +29,28 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const mount = () => render(<NewCanvasHost boardId="board-a" onHome={vi.fn()} onLegacy={vi.fn()} onProviderSettings={vi.fn()} />);
 
 describe('canvas startup recovery', () => {
+    it('waits for the current canvas write before switching', async () => {
+        fixture.hydrated = true;
+        const onLegacy = vi.fn();
+        render(<NewCanvasHost boardId="board-a" onLegacy={onLegacy} onProviderSettings={vi.fn()} />);
+        await screen.findByText('Ready canvas');
+        let finish!: () => void;
+        fixture.flush.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+        fireEvent.click(screen.getByRole('button', { name: '自由画布' }));
+        expect(onLegacy).not.toHaveBeenCalled();
+        await act(async () => { finish(); });
+        expect(onLegacy).toHaveBeenCalledTimes(1);
+    });
+    it('keeps the canvas open when saving fails', async () => {
+        fixture.hydrated = true;
+        const onLegacy = vi.fn();
+        render(<NewCanvasHost boardId="board-a" onLegacy={onLegacy} onProviderSettings={vi.fn()} />);
+        await screen.findByText('Ready canvas');
+        fixture.flush.mockRejectedValueOnce(new Error('write failed'));
+        fireEvent.click(screen.getByRole('button', { name: '自由画布' }));
+        expect((await screen.findByRole('alert')).textContent).toContain('保存失败');
+        expect(onLegacy).not.toHaveBeenCalled();
+    });
     it('shows a failed hydration instead of an indefinite loading message', () => {
         fixture.storageError = '画布记录缺失，已停止写入';
         mount();

@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "version": "1.1.40",
+      "date": "2026-12-09",
+      "changes": {
+        "features": [
+          "无限画布支持在素材选择器中按文件夹浏览、移动和插入旧素材。"
+        ],
+        "fixes": [
+          "自由画布修正恢复编辑生成卡片时的递归、图片框选中断及刷新后生成数量变化。"
+        ],
+        "improvements": []
+      },
+      "type": "patch",
+      "highlights": "无限画布支持在素材选择器中按文件夹浏览、移动和插入旧素材。"
+    },
+    {
       "version": "1.1.39",
       "date": "2026-11-24",
       "changes": {
@@ -703,19 +718,6 @@
       },
       "type": "patch",
       "highlights": "图片请求使用稳定任务 ID (#205)"
-    },
-    {
-      "version": "1.0.8",
-      "date": "2026-07-23",
-      "changes": {
-        "features": [],
-        "fixes": [],
-        "improvements": [
-          "fix restrict API dev proxy to local hosts"
-        ]
-      },
-      "type": "patch",
-      "highlights": "构建修复与稳定性改进"
     }
   ]
 }

@@ -45,6 +45,21 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
     const hydrated = useCanvasStore(state => state.hydrated);
     const storageError = useCanvasStore(state => state.storageError);
     const [ready, setReady] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
+    async function switchToFreeCanvas() {
+        if (!ready) { onLegacy(); return; }
+        setSaving(true);
+        setSaveError('');
+        try {
+            await flushCanvasStorage();
+            onLegacy();
+        } catch {
+            setSaveError('画布保存失败，请保留当前页面并重试切换。');
+        } finally {
+            setSaving(false);
+        }
+    }
     const [tasksOpen, setTasksOpen] = useState(false);
     const { href } = useSyncExternalStore(subscribeWorkflowNavigation, getWorkflowNavigationSnapshot);
     const pathname = new URL(href).pathname;
@@ -75,7 +90,7 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
         <header className="new-canvas-host__header" data-testid="workbench-topbar">
             <div className="new-canvas-host__brand" aria-label="OpenFox">{!compactScreen && <img src="/brand/openfox-mark.png" alt="" width={24} height={24} style={{ borderRadius: 6 }} />}<span>OpenFox</span></div>
             <div className="new-canvas-host__version" role="group" aria-label="切换画布">
-                <button type="button" data-canvas-entry="legacy" aria-pressed="false" onClick={onLegacy}>自由画布</button>
+                <button type="button" data-canvas-entry="legacy" aria-pressed="false" disabled={saving} onClick={switchToFreeCanvas}>自由画布</button>
                 <button type="button" data-canvas-entry="new" aria-pressed="true">无限画布</button>
             </div>
             <WorkbenchActions><nav aria-label="画布快捷操作">
@@ -90,6 +105,7 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
             }}>返回画布</button>}
             </WorkbenchActions>
         </header>
+        {saveError && <div role="alert">{saveError}</div>}
         {!hydrated && <div className="new-canvas-host__status" role={storageError ? 'alert' : 'status'}>{storageError || '正在恢复画布数据...'}</div>}
         {hydrated && !ready && <div className="new-canvas-host__status" role="status">正在准备画布...</div>}
         {ready && <CanvasErrorBoundary><Suspense fallback={<div className="new-canvas-host__status" role="status">正在加载画布...</div>}>
