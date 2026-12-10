@@ -120,6 +120,7 @@ function toProviderProfileSnapshot(
     imageApiCompatibility:
       profile.imageApiCompatibility || DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
     preferAsyncImageEndpoint: profile.preferAsyncImageEndpoint ?? false,
+    mediaEndpoints: profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID ? geminiSettings.get().mediaEndpoints : undefined,
     extraHeaders: profile.extraHeaders,
   };
 }
@@ -205,6 +206,7 @@ function buildLegacyProfileSnapshot(): ProviderProfileSnapshot {
       legacyImageApiCompatibilityFallback,
     preferAsyncImageEndpoint:
       existingLegacyProfile?.preferAsyncImageEndpoint ?? false,
+    mediaEndpoints: gemini.mediaEndpoints,
   };
 }
 

@@ -5,6 +5,8 @@ import {
   resolveAdapterForBinding,
 } from '../../services/model-adapters';
 import { getModelConfig, isGPTImage26ModelId } from '../../constants/model-config';
+import { geminiSettings } from '../../utils/settings-manager';
+import { isSavedOpenFoxBaseUrl } from '../../utils/provider-base-url';
 import {
   getSunoModelAlias,
   getForcedSunoParams,
@@ -56,6 +58,7 @@ export function localModelContract(
       name: 'Workflow',
       baseUrl,
       apiKey: '',
+      mediaEndpoints: isSavedOpenFoxBaseUrl(baseUrl) ? geminiSettings.get().mediaEndpoints : undefined,
       providerType:
         apiFormat === 'gemini' ? 'gemini-compatible' : 'openai-compatible',
       authType: 'bearer',
@@ -78,7 +81,7 @@ export function localModelContract(
     : undefined;
   if (imageAction === 'edit' && !binding && bindings[0]?.metadata?.image?.action === 'generation')
     unavailableReason = '当前渠道未提供此模型的参考图编辑接口';
-  if (apiFormat === 'gemini' && adapterId !== 'gemini-image-adapter')
+  if (apiFormat === 'gemini' && adapterId !== 'gemini-image-adapter' && binding?.source !== 'manual')
     unavailableReason = '此模型的 OpenTu 适配器需要 OpenAI 兼容渠道';
   const parameters = applyNativeAdapterContract(
     extendAdapterParameters(contract.parameters || [], adapterId, contractModel),

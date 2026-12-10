@@ -4,6 +4,7 @@ import './openfox-settings.scss';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { geminiSettings, settingsManager, LEGACY_DEFAULT_PROVIDER_PROFILE_ID, updateActiveInvocationRouteModel, resolveInvocationRoute } from '../../utils/settings-manager';
 import { runtimeModelDiscovery } from '../../utils/runtime-model-discovery';
+import { openFoxMediaEndpoints } from '../../constants/openfox-media-endpoints';
 
 export const OPENFOX_API_URL = DEFAULT_MODEL_API_BASE_URL;
 
@@ -13,10 +14,29 @@ export function OpenFoxApiSettings() {
   const [status, setStatus] = useState('');
   const [ready, setReady] = useState(false);
   const [, refreshSelection] = useState(0);
+  const [endpointModel, setEndpointModel] = useState('');
   const request = useRef<AbortController | null>(null);
   useSyncExternalStore(listener => runtimeModelDiscovery.subscribe(listener), () => runtimeModelDiscovery.getRevision());
   const discoveryState = runtimeModelDiscovery.getState();
   const models = discoveryState.models;
+  const mediaModels = models.filter(model => model.type === 'image' || model.type === 'video');
+  const selectedMedia = mediaModels.find(model => model.id === endpointModel) || mediaModels[0];
+  const choices = selectedMedia?.type === 'video' ? openFoxMediaEndpoints.video : openFoxMediaEndpoints.image;
+  const selectEndpoint = async (value: string) => {
+    if (!selectedMedia) return;
+    const endpoint = choices.find(path => path === value);
+    const saved = (geminiSettings.get().mediaEndpoints || []).filter(item => item.modelId !== selectedMedia.id);
+    if (endpoint) saved.push({ modelId: selectedMedia.id, endpoint });
+    setBusy(true);
+    try {
+      await geminiSettings.update({ mediaEndpoints: saved });
+      setStatus(`已保存 ${selectedMedia.id} 的接口设置。`);
+    } catch {
+      setStatus('保存接口设置失败，请重试。');
+    } finally {
+      setBusy(false);
+    }
+  };
   useEffect(() => {
     let active = true;
     void settingsManager.waitForInitialization().then(() => {
@@ -67,5 +87,15 @@ export function OpenFoxApiSettings() {
         </select>
       </label>)}
     </div>}
+    {selectedMedia && <fieldset disabled={!ready || busy} style={{ display: 'grid', gap: 10 }}>
+      <legend>模型生成接口</legend>
+      <label>模型 <select value={selectedMedia.id} onChange={e => setEndpointModel(e.target.value)}>
+        {mediaModels.map(model => <option key={model.id} value={model.id}>{model.label || model.id}{model.label && model.label !== model.id ? ` (${model.id})` : ''}</option>)}
+      </select></label>
+      <label>生成接口 <select value={geminiSettings.get().mediaEndpoints?.find(item => item.modelId === selectedMedia.id)?.endpoint || ''} onChange={e => void selectEndpoint(e.target.value)}>
+        <option value="">自动选择</option>
+        {choices.map(path => <option key={path} value={path}>{path}</option>)}
+      </select></label>
+    </fieldset>}
   </section>;
 }

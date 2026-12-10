@@ -1,4 +1,5 @@
 import { DEFAULT_MODEL_API_BASE_URL, isSavedOpenFoxBaseUrl } from './provider-base-url';
+import { openFoxMediaEndpoints } from '../constants/openfox-media-endpoints';
 import {
   isCurrentTuziEndpoint,
   isVerifiedTuziProvider,
@@ -917,6 +918,10 @@ class SettingsManager {
       gemini: {
         ...DEFAULT_SETTINGS.gemini,
         ...(mergedSettings.gemini || {}),
+        mediaEndpoints: Array.isArray(mergedSettings.gemini?.mediaEndpoints)
+          ? mergedSettings.gemini.mediaEndpoints.filter(choice => typeof choice?.modelId === 'string' &&
+              Object.values(openFoxMediaEndpoints).some(paths => paths.some(path => path === choice.endpoint)))
+          : [],
       },
       tts: {
         ...DEFAULT_SETTINGS.tts,

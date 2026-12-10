@@ -50,6 +50,21 @@ describe("OpenTu complete local model parameters", () => {
             generationConfig: { imageConfig: { imageSize: "2K" } },
         });
     });
+    it("sends OpenFox Nano Banana 2.1 edits to generateContent and parses the returned image", async () => {
+        const fetcher = vi.fn().mockResolvedValue(json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "AAAA" } }] } }] }));
+        vi.stubGlobal("fetch", fetcher);
+        const config = configFor("gemini-nano-banana-2.1", "image", { quality: "2k", size: "16x9", thinking: "high" });
+        config.channels[0].baseUrl = "https://api.aiw520.com/v1";
+        const urls = await requestLocalModelImage(config, "edit", ["data:image/png;base64,AAAA"]);
+        expect(urls).toEqual(["data:image/png;base64,AAAA"]);
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        const [url, init] = fetcher.mock.calls[0];
+        expect(url).toBe("https://api.aiw520.com/v1beta/models/gemini-nano-banana-2.1:generateContent");
+        expect(JSON.parse(init.body)).toMatchObject({
+            contents: [{ parts: [{ text: "edit" }, { inline_data: { mime_type: "image/png", data: "AAAA" } }] }],
+            generationConfig: { imageConfig: { imageSize: "2K", aspectRatio: "16:9" }, thinkingConfig: { thinkingLevel: "high" } },
+        });
+    });
     it("sends GPT Image dedicated settings with the configured local credentials", async () => {
         const fetcher = vi.fn().mockResolvedValue(json({ data: [{ url: "https://result.example/image.png", width: 1024, height: 1024 }] }));
         vi.stubGlobal("fetch", fetcher);

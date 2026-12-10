@@ -164,6 +164,7 @@ export class InvocationPlanner {
       .map((binding): ProviderModelBinding => {
         // Older discovery may have persisted a v1 or asynchronous Flash route.
         if (
+          (binding.source === 'manual' && binding.submitPath === '/v1/images/generations') ||
           binding.modelId !== SEEDREAM_FLASH_MODEL_ID || binding.operation !== 'image' ||
           !['openai.images.generations', 'openai.images.edits', 'openai.async.media'].includes(binding.protocol)
         ) return binding;

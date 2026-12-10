@@ -37,7 +37,7 @@ import {
   downloadVideoContentToLocalUrl,
   extractInlineVideoUrl,
   isMiniMaxH3Model,
-  normalizeMiniMaxH3VideoResponse,
+  parseVideoTaskResponse,
   resolveVideoPollPathForModel,
   shouldDownloadVideoContent,
 } from '../video-binding-utils';
@@ -224,9 +224,7 @@ export async function pollVideoStatus(
 
       const rawData = await response.json();
       apiRequestId = readVideoTaskRequestId(rawData);
-      data = isMiniMaxH3
-        ? normalizeMiniMaxH3VideoResponse(rawData, videoId)
-        : rawData;
+      data = parseVideoTaskResponse(rawData, config.binding, config.model, videoId);
       assertPollingActive();
     } catch (error: any) {
       // 网络错误（fetch 本身失败）也计入连续错误

@@ -7,6 +7,9 @@ import {
   extractAudioGenerationResult,
 } from '../audio-api-service';
 import { videoAPIService } from '../video-api-service';
+import { generateVideo } from '../media-api/video-api';
+import { isOpenFoxVideoBinding } from '../video-binding-utils';
+import { notifyTaskSubmitted } from '../submission-persistence';
 import { getFileExtension, normalizeImageDataUrl } from '@aitu/utils';
 import {
   DEFAULT_AUDIO_MODEL_ID,
@@ -178,7 +181,7 @@ export const geminiImageAdapter: ImageModelAdapter = {
     const model = request.model || DEFAULT_IMAGE_MODEL_ID;
     // Use the native-compatible contract for format and image controls that the
     // basic client cannot forward, preserving the selected provider.
-    if (isGPTImage26ModelId(model) && (
+    if (context.binding?.protocol !== 'google.generateContent' && isGPTImage26ModelId(model) && (
       request.params?.output_format || request.background || request.inputFidelity ||
       request.params?.quality || request.params?.moderation || request.params?.user
     )) {
@@ -280,7 +283,7 @@ export const geminiVideoAdapter: VideoModelAdapter = {
   kind: 'video',
   docsUrl: 'https://tuzi-api.apifox.cn',
   matchProtocols: ['openai.async.video'],
-  matchRequestSchemas: ['openai.video.form-input-reference', 'tuzi.video.generation-json'],
+  matchRequestSchemas: ['openai.video.form-input-reference', 'tuzi.video.generation-json', 'openfox.video.create', 'openfox.video.generations'],
   matchPredicate(modelConfig) {
     if (modelConfig.type !== 'video') {
       return false;
@@ -295,6 +298,15 @@ export const geminiVideoAdapter: VideoModelAdapter = {
   supportedModels: videoModelIds,
   defaultModel: DEFAULT_VIDEO_MODEL_ID,
   async generateVideo(_context, request: VideoGenerationRequest) {
+    if (isOpenFoxVideoBinding(_context.binding)) {
+      const { onProgress, onSubmitted, ...params } = request.params || {};
+      return generateVideo(
+        { ...request, params },
+        { ..._context, apiKey: _context.apiKey || '', defaultModel: request.model, fetchImpl: _context.fetcher },
+        { signal: _context.signal, onProgress: onProgress as (value: number) => void },
+        id => notifyTaskSubmitted(id, onSubmitted as ((id: string) => void | Promise<void>) | undefined)
+      );
+    }
     const model = (request.model || DEFAULT_VIDEO_MODEL_ID) as any;
     const durationEncoded =
       model && model.startsWith('sora-2-') && /\d+s$/.test(model);
