@@ -46,6 +46,7 @@ export function useImageEnhancement(nodes: CanvasNodeData[], setNodes: (update: 
       if (!config.enabled || disposed) return;
       for (const node of nodes) for (const image of images(node)) {
         if (!image.enhancement && image.enhancementEligibleAt && image.status === 'success' && config.automatic) {
+          if (image.mimeType === 'image/gif') continue;
           const edge = Math.max(image.naturalWidth, image.naturalHeight);
           if (!edge || edge > 2048) continue;
           setNodes(previous => previous.map(item => item.id === node.id ? updateEnhancedImage(item, image.id, current => current.enhancement ? current : {

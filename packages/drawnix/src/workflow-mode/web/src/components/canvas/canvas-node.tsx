@@ -134,6 +134,17 @@ export const CanvasNode = React.memo(function CanvasNode({
     const [isEditingContent, setIsEditingContent] = useState(false);
     const [isEditingTitle, setIsEditingTitle] = useState(false);
     const [titleDraft, setTitleDraft] = useState(data.title || "");
+    const contentActions = useMemo(() => ({
+        onStopEditing: () => setIsEditingContent(false),
+        onToggleBatch: () => onToggleBatch?.(data.id),
+        onSetBatchPrimary: (id: string) => onSetBatchPrimary?.(data.id, id),
+        onDuplicateBatchImage: (id: string) => onDuplicateBatchImage?.(data, id),
+        onDownloadBatchImage: (id: string) => onDownloadBatchImage?.(data, id),
+        onRetryBatchImage: (id: string) => onRetryBatchImage?.(data, id),
+        onDeleteBatchImage: (id: string) => onDeleteBatchImage?.(data.id, id),
+        onViewBatchImage: (id: string) => onViewImage?.(data, id),
+    }), [data, onToggleBatch, onSetBatchPrimary, onDuplicateBatchImage, onDownloadBatchImage, onRetryBatchImage, onDeleteBatchImage, onViewImage]);
+
     const hasImageContent = data.type === CanvasNodeType.Image && Boolean(data.metadata?.content);
     const hasVideoContent = data.type === CanvasNodeType.Video && Boolean(data.metadata?.content);
     const hasAudioContent = data.type === CanvasNodeType.Audio && Boolean(data.metadata?.content);
@@ -435,15 +446,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                         pluginContext={pluginContext}
                         mentionReferences={mentionReferences}
                         onContentChange={onContentChange}
-                        onStopEditing={() => setIsEditingContent(false)}
+                        {...contentActions}
                         onRetry={onRetry}
-                        onToggleBatch={() => onToggleBatch?.(data.id)}
-                        onSetBatchPrimary={(itemId) => onSetBatchPrimary?.(data.id, itemId)}
-                        onDuplicateBatchImage={(imageId) => onDuplicateBatchImage?.(data, imageId)}
-                        onDownloadBatchImage={(imageId) => onDownloadBatchImage?.(data, imageId)}
-                        onRetryBatchImage={(imageId) => onRetryBatchImage?.(data, imageId)}
-                        onDeleteBatchImage={(imageId) => onDeleteBatchImage?.(data.id, imageId)}
-                        onViewBatchImage={(imageId) => onViewImage?.(data, imageId)}
                         groupChildCount={groupChildCount}
                     />
                 </div>
@@ -467,7 +471,7 @@ export const CanvasNode = React.memo(function CanvasNode({
             {!referenceSelectionState && !isGroup ? <ConnectionHandleDot side="left" visible={hovered || isSelected || isConnecting} onMouseDown={(event) => onConnectStart(event, data.id, "target")} /> : null}
             {!referenceSelectionState && (definition?.hasSourceHandle ?? true) && data.type !== CanvasNodeType.Config ? <ConnectionHandleDot side="right" visible={hovered || isSelected || isConnecting} onMouseDown={(event) => onConnectStart(event, data.id, "source")} /> : null}
 
-            {showPanel && !isGroup && renderPanel ? <div data-node-panel data-canvas-no-zoom className="absolute left-1/2 top-full z-[70] w-[600px] overflow-y-auto pt-4" style={{ maxWidth: "calc(100cqw - 32px)", maxHeight: "calc(100dvh - 160px)", transform: `translateX(-50%) scale(${1 / scale})`, transformOrigin: "top center" }}>{renderPanel(data)}</div> : null}
+            {showPanel && !isGroup && renderPanel ? <div data-node-panel={data.id} data-canvas-no-zoom className="absolute left-1/2 top-full z-[70] w-[600px] overflow-y-auto pt-4" style={{ maxWidth: "calc(100cqw - 32px)", maxHeight: "calc(100dvh - 160px)", transform: `translateX(-50%) scale(${1 / scale})`, transformOrigin: "top center" }}>{renderPanel(data)}</div> : null}
         </div>
     );
 });
@@ -707,7 +711,7 @@ function ImageNodeContent(props: NodeContentRendererProps) {
         <ImageContent
             node={props.node}
             batchExpanded={props.batchExpanded}
-            scale={props.scale}
+            preview={Math.max(props.node.width, props.node.height) * props.scale * (window.devicePixelRatio || 1) <= 768}
             onToggleBatch={props.onToggleBatch}
             onSetBatchPrimary={props.onSetBatchPrimary}
             onDuplicateBatchImage={props.onDuplicateBatchImage}
@@ -765,10 +769,10 @@ function AudioNodeContent({ node, theme }: NodeContentRendererProps) {
     );
 }
 
-function ImageContent({
+const ImageContent = React.memo(function ImageContent({
     node,
     batchExpanded,
-    scale,
+    preview,
     onToggleBatch,
     onSetBatchPrimary,
     onDuplicateBatchImage,
@@ -779,7 +783,7 @@ function ImageContent({
 }: {
     node: CanvasNodeData;
     batchExpanded: boolean;
-    scale: number;
+    preview: boolean;
     onToggleBatch?: () => void;
     onSetBatchPrimary?: (imageId: string) => void;
     onDuplicateBatchImage?: (imageId: string) => void;
@@ -797,14 +801,14 @@ function ImageContent({
     const primaryImageId = node.metadata?.primaryImageId || images[0]?.id;
     const primaryImage = images.find((image) => image.id === primaryImageId);
     const primaryContent = primaryImage?.content || node.metadata?.content;
-    const { source: primarySource, onError: onPrimaryError } = useStoredImage(primaryImage?.storageKey || node.metadata?.storageKey, primaryContent, Math.max(node.width, node.height) * scale * (window.devicePixelRatio || 1) <= 768);
+    const { source: primarySource, onError: onPrimaryError } = useStoredImage(primaryImage?.storageKey || node.metadata?.storageKey, primaryContent, preview);
 
     return (
         <BatchFrame batchCount={batchCount} batchExpanded={batchExpanded}>
             {batchExpanded
                 ? images
                       .filter((image) => image.id !== primaryImageId)
-                      .map((image, index) => <ExpandedImageCard key={image.id} node={node} image={image} index={index} scale={scale} onView={() => onViewBatchImage?.(image.id)} onSetPrimary={() => onSetBatchPrimary?.(image.id)} onDuplicate={() => onDuplicateBatchImage?.(image.id)} onDownload={() => onDownloadBatchImage?.(image.id)} onRetry={() => onRetryBatchImage?.(image.id)} onDelete={() => onDeleteBatchImage?.(image.id)} />)
+                      .map((image, index) => <ExpandedImageCard key={image.id} node={node} image={image} index={index} preview={preview} onView={() => onViewBatchImage?.(image.id)} onSetPrimary={() => onSetBatchPrimary?.(image.id)} onDuplicate={() => onDuplicateBatchImage?.(image.id)} onDownload={() => onDownloadBatchImage?.(image.id)} onRetry={() => onRetryBatchImage?.(image.id)} onDelete={() => onDeleteBatchImage?.(image.id)} />)
                 : null}
             <div className="h-full w-full overflow-hidden rounded-3xl">
                 {primaryContent ? (
@@ -846,12 +850,12 @@ function ImageContent({
             ) : null}
         </BatchFrame>
     );
-}
+});
 
-function ExpandedImageCard({ node, image, index, scale, onView, onSetPrimary, onDuplicate, onDownload, onRetry, onDelete }: { node: CanvasNodeData; image: CanvasNodeImage; index: number; scale: number; onView: () => void; onSetPrimary: () => void; onDuplicate: () => void; onDownload: () => void; onRetry: () => void; onDelete: () => void }) {
+function ExpandedImageCard({ node, image, index, preview, onView, onSetPrimary, onDuplicate, onDownload, onRetry, onDelete }: { node: CanvasNodeData; image: CanvasNodeImage; index: number; preview: boolean; onView: () => void; onSetPrimary: () => void; onDuplicate: () => void; onDownload: () => void; onRetry: () => void; onDelete: () => void }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const { t } = useTranslation();
-    const { source, onError } = useStoredImage(image.storageKey, image.content, Math.max(node.width, node.height) * scale * (window.devicePixelRatio || 1) <= 768);
+    const { source, onError } = useStoredImage(image.storageKey, image.content, preview);
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
     const count = node.metadata?.images?.length || 0;
     const columns = Math.min(count, 4);

@@ -255,7 +255,7 @@ describe('Media Executor Module', () => {
         };
       });
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../model-adapters', async (importOriginal) => {
@@ -364,10 +364,64 @@ describe('Media Executor Module', () => {
       );
     }, 15000);
 
-    it('passes remote references through Tuzi JSON image requests without browser fetch', async () => {
-      const getImageForAI = vi.fn();
+    it.each([
+      {
+        label: 'Seedream 5.5 signed remote references',
+        referenceImage: 'https://ark.example.test/result.png?signature=preserve',
+        maskImage: undefined,
+        adapterId: 'seedream-image-adapter',
+        model: 'doubao-seedream-5-5-261028',
+      },
+      {
+        label: 'Seedream local reference materialization',
+        referenceImage: 'http://localhost:7205/__aitu_cache__/image/reference.png',
+        maskImage: undefined,
+        adapterId: 'seedream-image-adapter',
+        model: 'doubao-seedream-5-5-261028',
+        materialized: true,
+      },
+      {
+        label: 'Seedream virtual reference materialization',
+        referenceImage: 'https://opentu.ai/__aitu_cache__/image/reference.png',
+        maskImage: undefined,
+        adapterId: 'seedream-image-adapter',
+        model: 'doubao-seedream-5-5-261028',
+        materialized: true,
+      },
+      {
+        label: 'unmasked remote references',
+        referenceImage: 'https://apioss28.sydney-ai.com/img/generated-reference.png',
+        maskImage: undefined,
+      },
+      {
+        label: 'masked local references',
+        referenceImage: '/asset-library/source.png',
+        maskImage: '/__aitu_cache__/image/ai-mask.png',
+      },
+      {
+        label: 'masked inline references',
+        referenceImage: 'data:image/png;base64,' + 'AAAA'.repeat(400_000),
+        maskImage: 'data:image/png;base64,mask',
+      },
+      ...[
+        '/__aitu_cache__/image/alpha.png',
+        'data:image/png;base64,' + 'AAAA'.repeat(400_000),
+        'https://cdn.example.com/alpha.png',
+      ].map((referenceImage, index) => ({
+        label: `Flash alpha reference ${index + 1}`,
+        model: 'doubao-seedream-5-0-flash-260915',
+        adapterId: 'seedream-flash-image-adapter',
+        referenceImage,
+        maskImage: undefined,
+      })),
+    ])('preserves $label without reference compression', async (testCase) => {
+      const { referenceImage, maskImage } = testCase;
+      const adapterId = 'adapterId' in testCase ? testCase.adapterId : 'tuzi-gpt-image-adapter';
+      const model = 'model' in testCase ? testCase.model : 'gpt-image-2';
+      const getImageForAI = vi.fn().mockResolvedValue({ type: 'base64', value: 'data:image/png;base64,cG5n' });
+      const startLLMApiLog = vi.fn(() => 'log-id');
       vi.doMock('../media-executor/llm-api-logger', () => ({
-        startLLMApiLog: vi.fn(() => 'log-id'),
+        startLLMApiLog,
         completeLLMApiLog: vi.fn(),
         failLLMApiLog: vi.fn(),
       }));
@@ -386,7 +440,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../model-adapters', async (importOriginal) => {
@@ -400,7 +454,7 @@ describe('Media Executor Module', () => {
             apiKey: 'test-key',
             authType: 'bearer',
             binding: {
-              requestSchema: 'tuzi.image.gpt-edit-json',
+              requestSchema: adapterId === 'seedream-image-adapter' ? 'openai.image.seedream-json' : 'tuzi.image.gpt-edit-json',
               submitPath: '/images/generations',
             },
           })),
@@ -411,7 +465,7 @@ describe('Media Executor Module', () => {
         '../media-executor/fallback-adapter-routes'
       );
       const adapter: ImageModelAdapter = {
-        id: 'tuzi-gpt-image-adapter',
+        id: adapterId,
         label: 'Tuzi GPT Image',
         kind: 'image',
         generateImage: vi.fn(async () => ({
@@ -419,21 +473,25 @@ describe('Media Executor Module', () => {
           format: 'png',
         })),
       };
-      const remoteReference =
-        'https://apioss28.sydney-ai.com/img/generated-reference.png';
-
       await executeImageViaAdapter('task-remote-reference', adapter, {
         prompt: 'Edit this',
-        model: 'gpt-image-2',
-        referenceImages: [remoteReference],
+        model,
+        referenceImages: [referenceImage],
         generationMode: 'image_edit',
+        maskImage,
       });
 
       expect(adapter.generateImage).toHaveBeenCalledWith(
         expect.any(Object),
-        expect.objectContaining({ referenceImages: [remoteReference] })
+        expect.objectContaining({ referenceImages: ['materialized' in testCase ? 'data:image/png;base64,cG5n' : referenceImage], maskImage })
       );
-      expect(getImageForAI).not.toHaveBeenCalled();
+      if ('materialized' in testCase) expect(getImageForAI).toHaveBeenCalledWith(referenceImage, expect.any(Object));
+      else expect(getImageForAI).not.toHaveBeenCalled();
+      expect(startLLMApiLog).toHaveBeenCalledWith(expect.objectContaining({
+        endpoint: adapterId === 'tuzi-gpt-image-adapter'
+          ? (maskImage ? '/images/edits' : '/images/generations')
+          : `adapter:${adapterId}`,
+      }));
     }, 15000);
 
     it('uses the local task ID for direct image submissions', async () => {
@@ -499,7 +557,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -629,7 +687,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../model-adapters', async (importOriginal) => {
@@ -669,10 +727,14 @@ describe('Media Executor Module', () => {
       expect(failTask).not.toHaveBeenCalled();
     }, 15000);
 
-    it('routes Midjourney runtime image models through the MJ adapter', async () => {
+    it.each([
+      ['mj_fast_background_eraser', 'mj-image-adapter'],
+      ['gpt-image-2.6', 'gemini-image-adapter'],
+      ['gpt-image-2.6-sunburst', 'gemini-image-adapter'],
+    ])('routes %s through %s without losing output intent', async (modelId, adapterId) => {
       const executeImageViaAdapter = vi.fn(async () => undefined);
       const resolveAdapterForInvocation = vi.fn(() => ({
-        id: 'mj-image-adapter',
+        id: adapterId,
         kind: 'image',
       }));
 
@@ -741,20 +803,21 @@ describe('Media Executor Module', () => {
       await executor.generateImage({
         taskId: 'task-mj-1',
         prompt: '生成一个兔子',
-        model: 'mj_fast_background_eraser',
+        model: modelId,
         modelRef: {
           profileId: 'tuzi',
-          modelId: 'mj_fast_background_eraser',
+          modelId: modelId,
         },
         resultVisibility: 'internal',
+        params: { gpt_image_26_output: 'svg' },
       });
 
       expect(resolveAdapterForInvocation).toHaveBeenCalledWith(
         'image',
-        'mj_fast_background_eraser',
+        modelId,
         {
           profileId: 'tuzi',
-          modelId: 'mj_fast_background_eraser',
+          modelId: modelId,
         },
         {
           preferredRequestSchema: undefined,
@@ -763,16 +826,17 @@ describe('Media Executor Module', () => {
       expect(executeImageViaAdapter).toHaveBeenCalledWith(
         'task-mj-1',
         expect.objectContaining({
-          id: 'mj-image-adapter',
+          id: adapterId,
           kind: 'image',
         }),
         expect.objectContaining({
-          model: 'mj_fast_background_eraser',
+          model: modelId,
           modelRef: {
             profileId: 'tuzi',
-            modelId: 'mj_fast_background_eraser',
+            modelId: modelId,
           },
           resultVisibility: 'internal',
+          params: { gpt_image_26_output: 'svg' },
         }),
         undefined,
         expect.any(Number)
@@ -807,7 +871,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../media-executor/fallback-utils', async (importOriginal) => {
@@ -922,7 +986,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -1117,7 +1181,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -1198,7 +1262,7 @@ describe('Media Executor Module', () => {
         unifiedCacheService: { getImageForAI: vi.fn() },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../model-adapters', async (importOriginal) => {
@@ -1292,7 +1356,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -1401,7 +1465,7 @@ describe('Media Executor Module', () => {
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
-        classifyApiCredentialError: vi.fn(() => null),
+        classifyApiAccountError: vi.fn(() => null),
         dispatchApiAuthError: vi.fn(),
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -1769,6 +1833,11 @@ describe('Media Executor Module', () => {
         error: {
           code: 'INVOCATION_ROUTE_UNAVAILABLE',
           message: 'Provider route unavailable',
+          details: expect.objectContaining({
+            modelId: 'removed-model',
+            originalError: 'Provider route unavailable',
+            timestamp: expect.any(Number),
+          }),
         },
       });
       expect((executor as any).pollingTasks.size).toBe(0);

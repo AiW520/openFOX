@@ -1,6 +1,194 @@
 {
   "versions": [
     {
+      "version": "1.1.42",
+      "date": "2026-12-10",
+      "changes": {
+        "features": [],
+        "fixes": [
+          "画布设置、嵌入账户面板及额度提示统一使用 OpenFox 的密钥管理与钱包链接，设置中显示目标域名及创建密钥步骤。旧版保存的 OpenFox 模型列表地址会自动迁移到 api.aiw520.com/v1。"
+        ],
+        "improvements": []
+      },
+      "type": "patch",
+      "highlights": "画布设置、嵌入账户面板及额度提示统一使用 OpenFox 的密钥管理与钱包链接，设置中显示目标域名及创建密钥步骤。旧版保存的 OpenFox 模型列表地址会自动迁移到 api.aiw520.com/v1。"
+    },
+    {
+      "version": "1.1.41",
+      "date": "2026-12-09",
+      "changes": {
+        "features": [
+          "两个画布可使用令牌目录中的 Gemini Nano Banana 3，通过原生 Gemini 接口生成图片和编辑参考图。"
+        ],
+        "fixes": [],
+        "improvements": [
+          "两个画布的模型请求与令牌管理入口迁移至 api.aiw520.com，已有 OpenFox 令牌随配置迁移。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "两个画布可使用令牌目录中的 Gemini Nano Banana 3，通过原生 Gemini 接口生成图片和编辑参考图。"
+    },
+    {
+      "version": "1.1.40",
+      "date": "2026-12-09",
+      "changes": {
+        "features": [
+          "无限画布支持在素材选择器中按文件夹浏览、移动和插入旧素材。"
+        ],
+        "fixes": [
+          "自由画布修正恢复编辑生成卡片时的递归、图片框选中断及刷新后生成数量变化。"
+        ],
+        "improvements": []
+      },
+      "type": "patch",
+      "highlights": "无限画布支持在素材选择器中按文件夹浏览、移动和插入旧素材。"
+    },
+    {
+      "version": "1.1.39",
+      "date": "2026-11-24",
+      "changes": {
+        "features": [],
+        "fixes": [],
+        "improvements": [
+          "工作台启动进度改为三张小画布叠合动效，保留实时百分比和读屏进度；减少动态效果模式、完成和错误状态停止动画。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "构建修复与稳定性改进"
+    },
+    {
+      "version": "1.1.38",
+      "date": "2026-11-19",
+      "changes": {
+        "features": [
+          "同步自由画布参考图预览、图片编辑与视角回填、生成卡片编辑删除、图片工具栏自定义、批量导入及历史筛选等上游功能。",
+          "无限画布提供原位重新生成偏好、默认图片/视频分辨率、质量与尺寸解耦；生成失败或取消时保留原内容。"
+        ],
+        "fixes": [],
+        "improvements": [
+          "隐藏工作台首页，打开网站直接进入上次使用的画布，保留自由画布与无限画布切换。",
+          "改进连续编辑和跨标签页保存、结果恢复、图片缓存与生成卡片渲染，保留双画布宿主和 OpenFox 配置。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "同步自由画布参考图预览、图片编辑与视角回填、生成卡片编辑删除、图片工具栏自定义、批量导入及历史筛选等上游功能。"
+    },
+    {
+      "version": "1.1.37",
+      "date": "2026-11-06",
+      "changes": {
+        "features": [
+          "应用更新后使用已保存的 OpenFox Key 自动刷新模型目录，新模型自动加入可选列表；保留默认模型与已有选择，失败保留缓存并在下次启动重试。"
+        ],
+        "fixes": [],
+        "improvements": [
+          "工作台首页在同一浏览器仅首次自动展示，后续打开直接进入已选择的画布；保留主动返回首页入口。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "应用更新后使用已保存的 OpenFox Key 自动刷新模型目录，新模型自动加入可选列表；保留默认模型与已有选择，失败保留缓存并在下次启动重试。"
+    },
+    {
+      "version": "1.1.36",
+      "date": "2026-11-05",
+      "changes": {
+        "features": [
+          "双画布接入 gpt-image-2.6-flare、gpt-image-2.6-sunburst 和 gpt-image-2.6-1k，共用模型识别与基础生图/编辑请求，提供提示词生成 GIF 的说明。"
+        ],
+        "fixes": [
+          "保留 GIF 原始格式和动画，修正无限画布与图片工作台下载扩展名，避免缩略图、参考图压缩和超分将动图静态化。"
+        ],
+        "improvements": []
+      },
+      "type": "patch",
+      "highlights": "双画布接入 gpt-image-2.6-flare、gpt-image-2.6-sunburst 和 gpt-image-2.6-1k，共用模型识别与基础生图/编辑请求，提供提示词生成 GIF 的说明。"
+    },
+    {
+      "version": "1.1.35",
+      "date": "2026-10-30",
+      "changes": {
+        "features": [],
+        "fixes": [],
+        "improvements": [
+          "移除平台使用码，两个画布统一使用 OpenFox API 配置。",
+          "API 地址固定为 https://api.openfox.vip/v1，密钥保存在当前浏览器，模型请求直接连接新服务。",
+          "未确认结果查询支持前，不自动重新提交超时图片任务，避免重复计费。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "构建修复与稳定性改进"
+    },
+    {
+      "version": "1.1.34",
+      "date": "2026-10-28",
+      "changes": {
+        "features": [],
+        "fixes": [
+          "平台体验入口统一使用 OpenFox 名称和狐狸标识。"
+        ],
+        "improvements": [
+          "无限画布改为按项目原子保存，减少整库序列化；多图任务合并准备与保存，保留旧数据迁移备份，并提示存储失败和跨标签页冲突。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "平台体验入口统一使用 OpenFox 名称和狐狸标识。"
+    },
+    {
+      "version": "1.1.33",
+      "date": "2026-10-25",
+      "changes": {
+        "features": [],
+        "fixes": [],
+        "improvements": [
+          "生图准备仅解析当前渠道和模型，减少整份模型目录的重复复制与无关节点引用计算，保留实时渠道校验和任务落盘保障。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "构建修复与稳定性改进"
+    },
+    {
+      "version": "1.1.32",
+      "date": "2026-10-24",
+      "changes": {
+        "features": [],
+        "fixes": [],
+        "improvements": [
+          "减少无限画布拖动、缩放与参考图准备的重复计算，增加生图准备反馈和取消处理，修复参考图读取失败后运行状态未清理的问题。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "构建修复与稳定性改进"
+    },
+    {
+      "version": "1.1.31",
+      "date": "2026-10-24",
+      "changes": {
+        "features": [],
+        "fixes": [
+          "补齐两个画布的原图找回入口，按原请求查询并校验归属；共享网关只返回状态和图片链接，找回图片由浏览器直连供应商，不自动重新生图。"
+        ],
+        "improvements": []
+      },
+      "type": "patch",
+      "highlights": "补齐两个画布的原图找回入口，按原请求查询并校验归属；共享网关只返回状态和图片链接，找回图片由浏览器直连供应商，不自动重新生图。"
+    },
+    {
+      "version": "1.1.30",
+      "date": "2026-10-24",
+      "changes": {
+        "features": [],
+        "fixes": [],
+        "improvements": [
+          "管理页、工作台首页与画布入口统一展示 OpenFox 名称和用户提供的狐狸 Logo，更新网站图标及安装应用标识。",
+          "更新管理控制台的浅色布局、用量概览和手机端表单，增加已添加模型搜索筛选与保存状态反馈。",
+          "减少无限画布重复保存和无关状态刷新，合并同帧滚轮缩放更新，并保留保存失败重试与生成前持久化保障。",
+          "完善手机端首页入口、双画布切换与返回导航，统一常用操作提示，并优化节点编辑、草稿保留及小屏面板布局。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "构建修复与稳定性改进"
+    },
+    {
       "version": "1.1.29",
       "date": "2026-10-17",
       "changes": {
@@ -28,17 +216,15 @@
       "date": "2026-10-12",
       "changes": {
         "features": [
-          "add dedicated Tuzi Flux 3 image adapter",
           "补齐 Gemini 别名和 Veo 参数并清理未支持字段"
         ],
         "fixes": [
-          "restore automatic image loading",
-          "补齐 Tuzi 模型 ID 的尺寸和画质参数"
+          "restore automatic image loading"
         ],
         "improvements": []
       },
       "type": "patch",
-      "highlights": "add dedicated Tuzi Flux 3 image adapter"
+      "highlights": "补齐 Gemini 别名和 Veo 参数并清理未支持字段"
     },
     {
       "version": "1.1.27",
@@ -128,15 +314,8 @@
     {
       "version": "1.1.21",
       "date": "2026-09-30",
-      "changes": {
-        "features": [],
-        "fixes": [
-          "preserve manual providers with legacy Tuzi API (#288)"
-        ],
-        "improvements": []
-      },
       "type": "patch",
-      "highlights": "preserve manual providers with legacy Tuzi API (#288)"
+      "highlights": "构建修复与稳定性改进"
     },
     {
       "version": "1.1.20",
@@ -204,9 +383,7 @@
       "version": "1.1.16",
       "date": "2026-09-26",
       "changes": {
-        "features": [
-          "add new Tuzi text models (#274)"
-        ],
+        "features": [],
         "fixes": [
           "修复下载完成后提示持续转圈 (#276)",
           "align MiniMax reference image limits (#275)"
@@ -214,7 +391,7 @@
         "improvements": []
       },
       "type": "patch",
-      "highlights": "add new Tuzi text models (#274)"
+      "highlights": "修复下载完成后提示持续转圈 (#276)"
     },
     {
       "version": "1.1.15",
@@ -235,9 +412,7 @@
       "version": "1.1.14",
       "date": "2026-09-22",
       "changes": {
-        "features": [
-          "add Tuzi postMessage onboarding"
-        ],
+        "features": [],
         "fixes": [
           "seedance2.0/2.5 的参数修复",
           "为批量图片下载增加加载状态",
@@ -248,7 +423,7 @@
         ]
       },
       "type": "patch",
-      "highlights": "add Tuzi postMessage onboarding"
+      "highlights": "seedance2.0/2.5 的参数修复"
     },
     {
       "version": "1.1.13",
@@ -269,9 +444,7 @@
       "version": "1.1.12",
       "date": "2026-09-15",
       "changes": {
-        "features": [
-          "完善 Tuzi 账户工作区与日志图片预览 (#260)"
-        ],
+        "features": [],
         "fixes": [],
         "improvements": [
           "功能：支持 MiniMax-H3 V1/V2 专用视频接口 (#262)",
@@ -279,7 +452,7 @@
         ]
       },
       "type": "patch",
-      "highlights": "完善 Tuzi 账户工作区与日志图片预览 (#260)"
+      "highlights": "构建修复与稳定性改进"
     },
     {
       "version": "1.1.11",
@@ -288,8 +461,7 @@
         "features": [],
         "fixes": [],
         "improvements": [
-          "功能：接入 GPT Image 2.5 Sunburst 与 Flare (#259)",
-          "修复：Tuzi 图片请求恢复直连上游 (#258)"
+          "功能：接入 GPT Image 2.5 Sunburst 与 Flare (#259)"
         ]
       },
       "type": "patch",
@@ -311,26 +483,12 @@
     {
       "version": "1.1.9",
       "date": "2026-09-10",
-      "changes": {
-        "features": [],
-        "fixes": [],
-        "improvements": [
-          "修复：加固 Tuzi 同源代理与请求标识 (#256)"
-        ]
-      },
       "type": "patch",
       "highlights": "构建修复与稳定性改进"
     },
     {
       "version": "1.1.8",
       "date": "2026-09-10",
-      "changes": {
-        "features": [],
-        "fixes": [],
-        "improvements": [
-          "接入 Tuzi GPT Image 2.5 图片模型 (#255)"
-        ]
-      },
       "type": "patch",
       "highlights": "构建修复与稳定性改进"
     },
@@ -341,7 +499,6 @@
         "features": [],
         "fixes": [],
         "improvements": [
-          "优化 Tuzi 账户同步与模型加载体验 (#254)",
           "修复生产环境图片请求恢复与轮询路由 (#253)",
           "修复 AI 生图、批量生图与视频结果无法渲染 (#252)"
         ]
@@ -367,26 +524,17 @@
       "version": "1.1.5",
       "date": "2026-09-03",
       "changes": {
-        "features": [
-          "使用系统令牌连接 Tuzi 账户",
-          "add Tuzi account workspace and managed keys",
-          "add Tuzi URL token integration mode"
-        ],
+        "features": [],
         "fixes": [
-          "URL 入口等待 Tuzi 模型同步完成",
-          "默认启用 Tuzi 集成",
           "centralize shared database lifecycle"
         ],
         "improvements": [
           "修复：统一供应商设置页面跳转行为",
-          "新增 Tuzi 账户管理",
-          "Revert \"feat: add Tuzi URL token integration mode\"",
-          "Revert \"feat: add Tuzi account workspace and managed keys\"",
           "Revert \"fix(storage): centralize shared database lifecycle\""
         ]
       },
       "type": "patch",
-      "highlights": "使用系统令牌连接 Tuzi 账户"
+      "highlights": "centralize shared database lifecycle"
     },
     {
       "version": "1.1.4",
@@ -439,9 +587,7 @@
           "修复 Seedance 2.5 比例参数适配 (#242)",
           "preserve generated image dimensions and canvas rendering (#240)"
         ],
-        "improvements": [
-          "新增 Tuzi 账户管理 (#237)"
-        ]
+        "improvements": []
       },
       "type": "minor",
       "highlights": "适配 Seedance 2.5 视频模型 (#239)"
@@ -571,411 +717,6 @@
       },
       "type": "patch",
       "highlights": "展示上游图片实际尺寸 (#207)"
-    },
-    {
-      "version": "1.0.10",
-      "date": "2026-07-30",
-      "changes": {
-        "features": [
-          "图片请求中断后按 Request ID 自动恢复轮询 (#206)"
-        ],
-        "fixes": [],
-        "improvements": []
-      },
-      "type": "patch",
-      "highlights": "图片请求中断后按 Request ID 自动恢复轮询 (#206)"
-    },
-    {
-      "version": "1.0.9",
-      "date": "2026-07-27",
-      "changes": {
-        "features": [
-          "图片请求使用稳定任务 ID (#205)",
-          "支持批量出图预览删除单张结果 (#204)"
-        ],
-        "fixes": [],
-        "improvements": [
-          "撤回不安全的发布版本"
-        ]
-      },
-      "type": "patch",
-      "highlights": "图片请求使用稳定任务 ID (#205)"
-    },
-    {
-      "version": "1.0.8",
-      "date": "2026-07-23",
-      "changes": {
-        "features": [],
-        "fixes": [],
-        "improvements": [
-          "fix restrict API dev proxy to local hosts"
-        ]
-      },
-      "type": "patch",
-      "highlights": "构建修复与稳定性改进"
-    },
-    {
-      "version": "1.0.7",
-      "date": "2026-07-23",
-      "changes": {
-        "features": [],
-        "fixes": [],
-        "improvements": [
-          "fix production provider API routing"
-        ]
-      },
-      "type": "patch",
-      "highlights": "构建修复与稳定性改进"
-    },
-    {
-      "version": "1.0.6",
-      "date": "2026-07-23",
-      "changes": {
-        "features": [
-          "add pr.opentu.ai prerelease staging with promote workflow",
-          "支持供应商添加自定义模型",
-          "支持AI任务栏跟随生成图片目标",
-          "完善图片请求 ID 找回与失败重试体验",
-          "新增 omni-flash 视频模型支持",
-          "画布图片选中状态锁定优化",
-          "供应商设置增加「图片优先使用异步接口」开关",
-          "sync media library batch select functionality across AIInputBar and EnhancedChatInput",
-          "reply to workflow image results",
-          "添加批量插入功能",
-          "为绘图工具添加键盘快捷键调整大小功能",
-          "support AI image mask editing",
-          "优化长提示词输入框展开体验",
-          "add image generate-again prefill",
-          "为视频生成 prompt 添加参考图用途说明",
-          "支持异步图片生成和生成素材重置",
-          "添加目标总时长配置并优化UI与错误处理",
-          "优化价格展示增加Bussiness",
-          "优化视频工作流批量生成",
-          "add image 3d transform panel",
-          "在历史记录中显示创建时间并调整排序",
-          "新增 HappyHorse 视频模型支持并重构工作流外壳",
-          "完善多图生成视觉提示词工作流",
-          "优化多图生成提示词预览",
-          "支持完整环境备份与覆盖恢复",
-          "添加PPT生成参考图片支持并修复React组件卸载问题"
-        ],
-        "fixes": [
-          "修复本地缓存哈希识别与测试隔离",
-          "修复本地图片目标跟随与缩略图串图",
-          "repair Tuzi routing and image endpoint fallback (#201)",
-          "stabilize provider endpoints and image generation (#200)",
-          "下线 jsDelivr/npm CDN 发布方案，改用自建服务器直发",
-          "修复任务栏PR检查失败",
-          "preserve remote media cache URL contract",
-          "支持无分界线拼图智能拆图",
-          "统一图片尺寸计算机制，修复批量插入叠加问题",
-          "修复图片尺寸相关问题（真实尺寸更新、批量插入叠加）",
-          "补修 MCP 路径 lockReferenceDimensions=true，更新完整审计文档",
-          "修复图片生成比例错误和 API 参数兼容性问题 | 修复 buildImageRequestBody 中 size 为比例格式时未转换像素尺寸(所有非1:1比例都生成1:1) | 移除 response_format url 参数(rix API 不支持) | 修复 lockReferenceDimensions 导致非正方形图片被压缩",
-          "修复 MJ 运行时模型参数与调度路由",
-          "修复异步图片接口开关路由",
-          "移除图片接口默认 response_format",
-          "异步接口开关持久化 + 图片任务刷新后恢复轮询",
-          "split batch media action copy by target context",
-          "support bulk media insertion and image generation compatibility",
-          "修复批量导入图片弹窗显示异常",
-          "修复蒙版画笔导出和预览样式问题",
-          "keep send button visible",
-          "resume async image tasks after reload",
-          "优化参考图描述和提示词优先级协议",
-          "allow hand panning while drawing",
-          "address regenerate prefill review findings",
-          "移除生成视频时重复的提示词构建逻辑",
-          "强化爆款视频首尾帧角色一致性",
-          "绑定异步任务供应商路由",
-          "parallelize character reference generation",
-          "pass image transform context to AI",
-          "优化页面卡片布局并修复提示词回填逻辑",
-          "强化历史收藏入口并放宽 AI 并发",
-          "防止复制粘贴事件在可编辑元素中触发",
-          "修正任务队列批量序号显示",
-          "修复多图生成队列参数并记录经验",
-          "优化媒体预览缩放同步",
-          "优化媒体预览自适应展示",
-          "修复 Milkdown 节点上下文注册顺序",
-          "改进部署包关键资源检查逻辑",
-          "修复图片生成完成后画布自动插入卡住",
-          "改进动态导入错误恢复机制并优化错误处理",
-          "guard toImage fetch failures"
-        ],
-        "improvements": [
-          "同步更新web应用版本至1.0.4并更新构建时间",
-          "发布v1.0.3并完成多项优化修复",
-          "收口任务栏PR修改范围",
-          "同步 1.0.0 前端版本元数据",
-          "更新版本号至0.9.6并同步构建时间",
-          "更新版本号至0.9.2并刷新构建时间",
-          "更新应用版本号至0.6.99并同步构建时间",
-          "补充视频主体引用经验",
-          "更新应用版本号至0.6.95并刷新构建时间",
-          "更新应用版本号至0.6.94并刷新构建时间",
-          "更新应用版本号至0.6.92并同步构建时间",
-          "同步 0.6.91 Web 版本元数据",
-          "更新应用版本号至0.6.89",
-          "添加 mermaid 依赖用于图表渲染",
-          "更新应用版本号至0.6.88并同步构建时间",
-          "更新应用版本号至0.6.87并同步构建时间",
-          "fix provider endpoint styles and logo routing",
-          "修复 tuzi-api 端点路由兜底",
-          "修复 PR190 合并阻塞问题",
-          "修复 CI pnpm 缺失导致构建失败",
-          "Disable CDN entry asset rewrites",
-          "修复 PR185 硬边界拆图误判风险",
-          "修复 PR188 文本内容数组归一化",
-          "修复多图生成 JSON 解析和默认模型迁移",
-          "修复首帧生图窗口复用状态",
-          "文档：补充模型分类优先级经验",
-          "调整运行时模型分类优先级并补充 category 回归测试",
-          "修复：同步聊天抽屉素材库批量选择",
-          "更新应用版本到 0.9.8",
-          "Refactor canvas batch insertion to viewport flow layout",
-          "修复对话输入框内层描边并抽出共享壳",
-          "聊天抽屉图片预览收口到列表层",
-          "补充首屏壳层与 chunk 守门经验",
-          "修复素材库配色与多选架构，补充UI规范和架构说明",
-          "修复：蒙版预览缓存不进入素材库",
-          "Bump web app version to 0.9.7",
-          "Stop idle-prefetch retries from blocking SW updates",
-          "Refresh docs, CI, and Docker build",
-          "perf(changelog): 限制解析的版本数量以避免内存问题"
-        ]
-      },
-      "type": "patch",
-      "highlights": "add pr.opentu.ai prerelease staging with promote workflow"
-    },
-    {
-      "version": "1.0.5",
-      "date": "2026-07-19",
-      "changes": {
-        "features": [
-          "完善图片请求 ID 找回与失败重试体验",
-          "新增 omni-flash 视频模型支持",
-          "画布图片选中状态锁定优化",
-          "供应商设置增加「图片优先使用异步接口」开关",
-          "sync media library batch select functionality across AIInputBar and EnhancedChatInput",
-          "reply to workflow image results",
-          "添加批量插入功能",
-          "为绘图工具添加键盘快捷键调整大小功能",
-          "support AI image mask editing",
-          "优化长提示词输入框展开体验",
-          "add image generate-again prefill",
-          "为视频生成 prompt 添加参考图用途说明",
-          "支持异步图片生成和生成素材重置",
-          "添加目标总时长配置并优化UI与错误处理",
-          "优化价格展示增加Bussiness",
-          "优化视频工作流批量生成",
-          "add image 3d transform panel",
-          "在历史记录中显示创建时间并调整排序",
-          "新增 HappyHorse 视频模型支持并重构工作流外壳",
-          "完善多图生成视觉提示词工作流",
-          "优化多图生成提示词预览",
-          "支持完整环境备份与覆盖恢复",
-          "添加PPT生成参考图片支持并修复React组件卸载问题"
-        ],
-        "fixes": [
-          "stabilize provider endpoints and image generation (#200)",
-          "下线 jsDelivr/npm CDN 发布方案，改用自建服务器直发",
-          "preserve remote media cache URL contract",
-          "支持无分界线拼图智能拆图",
-          "统一图片尺寸计算机制，修复批量插入叠加问题",
-          "修复图片尺寸相关问题（真实尺寸更新、批量插入叠加）",
-          "补修 MCP 路径 lockReferenceDimensions=true，更新完整审计文档",
-          "修复图片生成比例错误和 API 参数兼容性问题 | 修复 buildImageRequestBody 中 size 为比例格式时未转换像素尺寸(所有非1:1比例都生成1:1) | 移除 response_format url 参数(rix API 不支持) | 修复 lockReferenceDimensions 导致非正方形图片被压缩",
-          "修复 MJ 运行时模型参数与调度路由",
-          "修复异步图片接口开关路由",
-          "移除图片接口默认 response_format",
-          "异步接口开关持久化 + 图片任务刷新后恢复轮询",
-          "split batch media action copy by target context",
-          "support bulk media insertion and image generation compatibility",
-          "修复批量导入图片弹窗显示异常",
-          "修复蒙版画笔导出和预览样式问题",
-          "keep send button visible",
-          "resume async image tasks after reload",
-          "优化参考图描述和提示词优先级协议",
-          "allow hand panning while drawing",
-          "address regenerate prefill review findings",
-          "移除生成视频时重复的提示词构建逻辑",
-          "强化爆款视频首尾帧角色一致性",
-          "绑定异步任务供应商路由",
-          "parallelize character reference generation",
-          "pass image transform context to AI",
-          "优化页面卡片布局并修复提示词回填逻辑",
-          "强化历史收藏入口并放宽 AI 并发",
-          "防止复制粘贴事件在可编辑元素中触发",
-          "修正任务队列批量序号显示",
-          "修复多图生成队列参数并记录经验",
-          "优化媒体预览缩放同步",
-          "优化媒体预览自适应展示",
-          "修复 Milkdown 节点上下文注册顺序",
-          "改进部署包关键资源检查逻辑",
-          "修复图片生成完成后画布自动插入卡住",
-          "改进动态导入错误恢复机制并优化错误处理",
-          "guard toImage fetch failures"
-        ],
-        "improvements": [
-          "同步更新web应用版本至1.0.4并更新构建时间",
-          "发布v1.0.3并完成多项优化修复",
-          "同步 1.0.0 前端版本元数据",
-          "更新版本号至0.9.6并同步构建时间",
-          "更新版本号至0.9.2并刷新构建时间",
-          "更新应用版本号至0.6.99并同步构建时间",
-          "补充视频主体引用经验",
-          "更新应用版本号至0.6.95并刷新构建时间",
-          "更新应用版本号至0.6.94并刷新构建时间",
-          "更新应用版本号至0.6.92并同步构建时间",
-          "同步 0.6.91 Web 版本元数据",
-          "更新应用版本号至0.6.89",
-          "添加 mermaid 依赖用于图表渲染",
-          "更新应用版本号至0.6.88并同步构建时间",
-          "更新应用版本号至0.6.87并同步构建时间",
-          "修复 tuzi-api 端点路由兜底",
-          "修复 PR190 合并阻塞问题",
-          "修复 CI pnpm 缺失导致构建失败",
-          "Disable CDN entry asset rewrites",
-          "修复 PR185 硬边界拆图误判风险",
-          "修复 PR188 文本内容数组归一化",
-          "修复多图生成 JSON 解析和默认模型迁移",
-          "修复首帧生图窗口复用状态",
-          "文档：补充模型分类优先级经验",
-          "调整运行时模型分类优先级并补充 category 回归测试",
-          "修复：同步聊天抽屉素材库批量选择",
-          "更新应用版本到 0.9.8",
-          "Refactor canvas batch insertion to viewport flow layout",
-          "修复对话输入框内层描边并抽出共享壳",
-          "聊天抽屉图片预览收口到列表层",
-          "补充首屏壳层与 chunk 守门经验",
-          "修复素材库配色与多选架构，补充UI规范和架构说明",
-          "修复：蒙版预览缓存不进入素材库",
-          "Bump web app version to 0.9.7",
-          "Stop idle-prefetch retries from blocking SW updates",
-          "Refresh docs, CI, and Docker build",
-          "perf(changelog): 限制解析的版本数量以避免内存问题"
-        ]
-      },
-      "type": "patch",
-      "highlights": "完善图片请求 ID 找回与失败重试体验"
-    },
-    {
-      "version": "1.0.4",
-      "date": "2026-07-18",
-      "changes": {
-        "features": [
-          "完善图片请求 ID 找回与失败重试体验"
-        ],
-        "fixes": [
-          "下线 jsDelivr/npm CDN 发布方案，改用自建服务器直发",
-          "preserve remote media cache URL contract"
-        ],
-        "improvements": [
-          "发布v1.0.3并完成多项优化修复",
-          "修复 tuzi-api 端点路由兜底"
-        ]
-      },
-      "type": "patch",
-      "highlights": "完善图片请求 ID 找回与失败重试体验"
-    },
-    {
-      "version": "1.0.3",
-      "date": "2026-07-18",
-      "type": "patch",
-      "highlights": "构建修复与稳定性改进"
-    },
-    {
-      "version": "1.0.2",
-      "date": "2026-07-18",
-      "changes": {
-        "features": [
-          "完善图片请求 ID 找回与失败重试体验"
-        ],
-        "fixes": [
-          "preserve remote media cache URL contract"
-        ],
-        "improvements": [
-          "修复 tuzi-api 端点路由兜底"
-        ]
-      },
-      "type": "patch",
-      "highlights": "完善图片请求 ID 找回与失败重试体验"
-    },
-    {
-      "version": "1.0.1",
-      "date": "2026-06-11",
-      "changes": {
-        "features": [
-          "reply to workflow image results"
-        ],
-        "fixes": [
-          "支持无分界线拼图智能拆图"
-        ],
-        "improvements": [
-          "同步 1.0.0 前端版本元数据",
-          "修复 PR190 合并阻塞问题",
-          "修复 CI pnpm 缺失导致构建失败",
-          "Disable CDN entry asset rewrites",
-          "修复 PR185 硬边界拆图误判风险",
-          "修复 PR188 文本内容数组归一化",
-          "修复多图生成 JSON 解析和默认模型迁移",
-          "修复首帧生图窗口复用状态"
-        ]
-      },
-      "type": "patch",
-      "highlights": "reply to workflow image results"
-    },
-    {
-      "version": "1.0.0",
-      "date": "2026-05-26",
-      "changes": {
-        "features": [],
-        "fixes": [
-          "统一图片尺寸计算机制，修复批量插入叠加问题",
-          "修复图片尺寸相关问题（真实尺寸更新、批量插入叠加）"
-        ],
-        "improvements": []
-      },
-      "type": "major",
-      "highlights": "统一图片尺寸计算机制，修复批量插入叠加问题"
-    },
-    {
-      "version": "0.9.11",
-      "date": "2026-05-23",
-      "changes": {
-        "features": [
-          "新增 omni-flash 视频模型支持"
-        ],
-        "fixes": [
-          "补修 MCP 路径 lockReferenceDimensions=true，更新完整审计文档",
-          "修复图片生成比例错误和 API 参数兼容性问题 | 修复 buildImageRequestBody 中 size 为比例格式时未转换像素尺寸(所有非1:1比例都生成1:1) | 移除 response_format url 参数(rix API 不支持) | 修复 lockReferenceDimensions 导致非正方形图片被压缩",
-          "修复 MJ 运行时模型参数与调度路由"
-        ],
-        "improvements": []
-      },
-      "type": "patch",
-      "highlights": "新增 omni-flash 视频模型支持"
-    },
-    {
-      "version": "0.9.10",
-      "date": "2026-05-21",
-      "changes": {
-        "features": [
-          "画布图片选中状态锁定优化",
-          "sync media library batch select functionality across AIInputBar and EnhancedChatInput"
-        ],
-        "fixes": [
-          "修复异步图片接口开关路由",
-          "移除图片接口默认 response_format"
-        ],
-        "improvements": [
-          "文档：补充模型分类优先级经验",
-          "调整运行时模型分类优先级并补充 category 回归测试"
-        ]
-      },
-      "type": "patch",
-      "highlights": "画布图片选中状态锁定优化"
     }
   ]
 }

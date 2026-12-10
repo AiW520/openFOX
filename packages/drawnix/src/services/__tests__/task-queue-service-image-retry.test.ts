@@ -562,6 +562,19 @@ describe('task-queue-service image edit retry persistence', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([['upload', 'music_id'], ['create-voice', 'persona_id']])('persists Suno v2 %s resources without trying to cache empty audio', async (action, kind) => {
+    const { taskQueueService, storedTasks, mocks } =
+      await setupTaskQueueServiceHarness([TaskStatus.COMPLETED]);
+    const sunoV2 = { action, profileId: 'p', resources: [{ id: 'public-resource', kind, profileId: 'p' }],
+      files: [], lyrics: [], data: { [kind]: 'public-resource' } };
+    mocks.generateAudio.mockResolvedValueOnce({ url: '', format: 'json', analysisData: { sunoV2 } } as any);
+    const task = taskQueueService.createTask({ prompt: action, model: `suno/${action}`, autoInsertToCanvas: false }, TaskType.AUDIO);
+    await vi.waitFor(() => expect(taskQueueService.getTask(task.id)?.status).toBe(TaskStatus.COMPLETED));
+    await flushAsyncWork();
+    expect(mocks.cacheRemoteUrl).not.toHaveBeenCalled();
+    expect(storedTasks.get(task.id)?.result).toMatchObject({ url: '', format: 'json', analysisData: { sunoV2 } });
+  });
+
   it('requires a fresh scheduler ticket for a prepared batch and cannot retry it generically', async () => {
     const { taskQueueService, mocks } = await setupTaskQueueServiceHarness([TaskStatus.COMPLETED], {
       customProfiles: [{ id: 'profile-a', enabled: true, apiKey: 'test-key', baseUrl: 'https://api.example.com/v1' }],
@@ -2166,6 +2179,33 @@ describe('task-queue-service image edit retry persistence', () => {
     subscription.unsubscribe();
   });
 
+  it('clears the previous API submission ID when retrying an ordinary video', async () => {
+    const { taskQueueService } = await setupTaskQueueServiceHarness([
+      TaskStatus.COMPLETED,
+    ]);
+    const task: Task = {
+      id: 'video-id-retry',
+      type: TaskType.VIDEO,
+      status: TaskStatus.FAILED,
+      remoteId: 'old-remote',
+      apiRequestId: 'old-site-id',
+      params: { prompt: 'test', model: 'video-model' },
+      createdAt: 1,
+      updatedAt: 1,
+      error: {
+        code: 'task_failed',
+        message: 'Rejected',
+        details: { apiRequestId: 'old-site-id' },
+      },
+    };
+    taskQueueService.trackExternalTask(clone(task));
+    taskQueueService.retryTask(task.id);
+    const retried = taskQueueService.getTask(task.id);
+    expect(retried?.apiRequestId).toBeUndefined();
+    expect(retried?.remoteId).toBeUndefined();
+    expect(retried?.error).toBeUndefined();
+  });
+
   it('persists invocation route for externally tracked video tasks', async () => {
     const { taskQueueService, storedTasks } =
       await setupTaskQueueServiceHarness([TaskStatus.COMPLETED]);
@@ -2174,6 +2214,7 @@ describe('task-queue-service image edit retry persistence', () => {
       type: TaskType.VIDEO,
       status: TaskStatus.PROCESSING,
       remoteId: 'remote-video-1',
+      apiRequestId: 'site-submit-id',
       executionPhase: TaskExecutionPhase.POLLING,
       params: {
         prompt: 'Resume original provider',
@@ -2192,6 +2233,7 @@ describe('task-queue-service image edit retry persistence', () => {
 
     const stored = storedTasks.get(task.id);
     expect(stored?.remoteId).toBe('remote-video-1');
+    expect(stored?.apiRequestId).toBe('site-submit-id');
     expect(stored?.executionPhase).toBe('polling');
     expect(stored?.params.modelRef).toEqual({
       profileId: 'happyhorse-profile',
@@ -2515,6 +2557,7 @@ describe('task-queue-service image edit retry persistence', () => {
       type: TaskType.VIDEO,
       status: TaskStatus.FAILED,
       remoteId: 'remote-retry',
+      apiRequestId: 'site-submit-id',
       executionPhase: TaskExecutionPhase.POLLING,
       params: {
         prompt: 'PPT explainer remote retry',
@@ -2542,6 +2585,7 @@ describe('task-queue-service image edit retry persistence', () => {
     expect(taskQueueService.getTask(task.id)).toMatchObject({
       status: TaskStatus.PROCESSING,
       remoteId: 'remote-retry',
+      apiRequestId: 'site-submit-id',
       executionPhase: TaskExecutionPhase.POLLING,
       params: {
         pptExplainer: {
@@ -2562,6 +2606,7 @@ describe('task-queue-service image edit retry persistence', () => {
       type: TaskType.VIDEO,
       status: TaskStatus.FAILED,
       remoteId: 'remote-terminal',
+      apiRequestId: 'site-submit-id',
       executionPhase: TaskExecutionPhase.POLLING,
       params: {
         prompt: 'PPT explainer remote terminal retry',
@@ -2604,6 +2649,7 @@ describe('task-queue-service image edit retry persistence', () => {
       },
     });
     expect(retried?.remoteId).toBeUndefined();
+    expect(retried?.apiRequestId).toBeUndefined();
     expect(
       (retried?.params.pptExplainer as { remoteId?: string }).remoteId
     ).toBeUndefined();

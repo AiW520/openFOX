@@ -1,3 +1,5 @@
+import { SunoNativeResultDetails } from '../shared/SunoNativeResultDetails';
+import type { NativeSunoResult } from '../../services/suno-native';
 /**
  * TaskItem Component
  *
@@ -33,6 +35,7 @@ import {
   isSora2VideoId,
 } from '../../types/character.types';
 import { RetryImage } from '../retry-image';
+import { TaskImagePreview } from './TaskImagePreview';
 import {
   getPptExplainerModelLabel,
   getPptExplainerStageText,
@@ -53,7 +56,10 @@ import './task-progress-overlay.scss';
 import { HoverTip } from '../shared';
 import { isVirtualMediaUrl } from '../../utils/virtual-media-url';
 import { resolveAudioResultUrls } from '../../services/audio-task-result-utils';
+import { SunoV2ResultDetails } from '../shared/SunoV2ResultDetails';
+import type { SunoV2Result } from '../../services/suno-v2';
 import { getMiniMaxH3RegenerationEligibility } from '../../services/minimax-h3-regeneration-service';
+import { recoverOriginalImage } from '../../services/manual-image-recovery';
 
 // 布局切换阈值：容器宽度小于此值时使用紧凑布局（info 在图片下方全宽）
 // 弹窗侧栏宽度约 280px-500px，任务队列面板宽度约 300px-600px
@@ -252,6 +258,8 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
     onExtractCharacter,
   }) => {
     const [internalIsCompact, setInternalIsCompact] = useState(false);
+    const [recoveringImage, setRecoveringImage] = useState(false);
+    const [recoveryNotice, setRecoveryNotice] = useState('');
     const containerRef = useRef<HTMLDivElement>(null);
     const isCompleted = task.status === TaskStatus.COMPLETED;
     const isFailed = task.status === TaskStatus.FAILED;
@@ -327,6 +335,8 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
     const isAudioTask = task.type === TaskType.AUDIO;
     const isChatTask = task.type === TaskType.CHAT;
     const isLyricsTask = isAudioTask && isLyricsResult(task.result);
+    const sunoNativeResult = isAudioTask ? (task.result?.analysisData as { sunoNative?: NativeSunoResult } | undefined)?.sunoNative : undefined;
+    const sunoV2Result = isAudioTask ? (task.result?.analysisData as { sunoV2?: SunoV2Result } | undefined)?.sunoV2 : undefined;
     const canRegenerateTask = task.type === TaskType.IMAGE;
     const h3Upgrade = getMiniMaxH3RegenerationEligibility(task);
     const isPreviewableTask =
@@ -637,15 +647,10 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
                     {/* 已完成状态：显示实际内容 */}
                     {task.type === TaskType.IMAGE && mediaUrl ? (
                       <>
-                        <RetryImage
+                        <TaskImagePreview
                           src={thumbnailUrl || mediaUrl}
-                          alt="Generated"
-                          maxRetries={5}
-                          fallback={
-                            <div className="task-item__preview-placeholder">
-                              <span>图片加载失败</span>
-                            </div>
-                          }
+                          originalSrc={mediaUrl}
+                          isCached={isCached}
                         />
                         {mediaCount > 1 && (
                           <span className="task-item__multi-badge">
@@ -910,6 +915,11 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
                     ))}
                 </div>
 
+                {isCompleted && sunoNativeResult && <SunoNativeResultDetails result={sunoNativeResult} />}
+                {isCompleted && sunoV2Result && !isLyricsTask && (
+                  <SunoV2ResultDetails result={sunoV2Result} />
+                )}
+
                 {/* Progress bar for video tasks (outside tags) */}
                 {(task.type === TaskType.VIDEO ||
                   task.type === TaskType.AUDIO ||
@@ -975,7 +985,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
                   )}
 
                   {canRegenerateTask && (
-                    <HoverTip content="以当前提示词再次生成">
+                    <HoverTip content="使用原提示词和原参考图，立即重新生成一张">
                       <Button
                         size="small"
                         variant="text"
@@ -1057,6 +1067,20 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
                     </Button>
                   )}
 
+                {task.type === TaskType.IMAGE && !task.params.workflow && !task.params.documentBatch &&
+                  Boolean(task.params.submissionRequestId) && (isFailed || isCompleted) && (
+                  <Button size="small" variant="outline" loading={recoveringImage} disabled={recoveringImage}
+                    onClick={async e => {
+                      e.stopPropagation();
+                      setRecoveringImage(true);
+                      setRecoveryNotice('正在查询原任务，不会重新生成');
+                      try {
+                        const urls = await recoverOriginalImage(task.id);
+                        setRecoveryNotice(urls.length ? '已找回原图，可预览或插入画布；图片由供应商直接提供' : '暂未找到图片，可能仍在生成，可稍后再查');
+                      } catch (error) { setRecoveryNotice(error instanceof Error ? error.message : '找回失败，请稍后再试'); }
+                      finally { setRecoveringImage(false); }
+                    }}>找回原图</Button>
+                )}
                 {isRetryable && (
                   <Button
                     size="small"
@@ -1076,6 +1100,12 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
             </div>
 
             {/* Error Message */}
+            {recoveryNotice && <div className="task-item__error" role="status">{recoveryNotice}</div>}
+            {recoveryNotice && task.imageRecovery?.urls?.map((url, index) => /^https:\/\//.test(url) && (
+              <a key={url} href={url} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}>
+                打开供应商原图 {index + 1}
+              </a>
+            ))}
             {isFailed && task.error && (
               <div className="task-item__error">
                 <div className="task-item__error-message">

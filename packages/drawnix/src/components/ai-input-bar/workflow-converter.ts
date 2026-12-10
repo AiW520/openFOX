@@ -1,3 +1,6 @@
+import { getTuziVideoModelConfig, type TuziVideoMedia } from '../../constants/tuzi-video-models';
+import type { TaskError } from '../../types/shared/core.types';
+import { isSunoNativeModel, getSunoNativeAction } from '../../services/suno-native';
 /**
  * 场景转换器
  *
@@ -10,6 +13,7 @@
  */
 
 import type { ParsedGenerationParams } from '../../utils/ai-input-parser';
+import { getSunoV2Action, isSunoV2Model, isUnavailableSunoModel } from '../../services/suno-v2';
 import { isSeedance2ModelId } from '../../utils/seedance-model';
 import { isMiniMaxH3Model } from '../../services/video-binding-utils';
 import {
@@ -320,10 +324,7 @@ export function convertDirectGenerationToWorkflow(
       // 注意：batchId 等参数直接放在 args 中，确保传输时不会丢失
       const imageArgs: Record<string, unknown> = withKnowledgeContextRefs(
         {
-          prompt:
-            extraParams?.background === 'transparent'
-              ? `${prompt.trimEnd()}\n透明图`
-              : prompt,
+          prompt,
           model: modelId,
           modelRef,
           workflowId,
@@ -474,7 +475,7 @@ export function convertDirectGenerationToWorkflow(
         videoArgs.boundTargetFollowControlled = true;
       }
       // 透传额外参数（如 ratio）
-      const videoParams: Record<string, unknown> = Object.fromEntries(
+      const videoParams: Record<string, unknown> = getTuziVideoModelConfig(modelId) ? { ...adapterVideoParams } : Object.fromEntries(
         Object.entries(extraParams || {}).filter(
           (entry): entry is [string, string] => typeof entry[1] === 'string'
         )
@@ -508,6 +509,36 @@ export function convertDirectGenerationToWorkflow(
           videoParams.input_audios = selection.audios;
         }
       }
+      if (modelId === 'wan3.0-video' && !videoParams.reference_mode) {
+        videoParams.reference_mode = referenceImages.length > 2 ||
+          selection?.videos?.length || selection?.audios?.length ||
+          videoParams.file || videoParams.link ? 'mixed' : 'frames';
+      }
+      if (getTuziVideoModelConfig(modelId) && (selection?.videos?.length || selection?.audios?.length)) {
+        let entries: TuziVideoMedia[] = [];
+        try {
+          const rawMedia = videoParams.video_media;
+          const saved = typeof rawMedia === 'string' ? JSON.parse(rawMedia || '[]') : rawMedia ?? [];
+          if (!Array.isArray(saved)) throw new Error('参考素材必须是列表');
+          entries = [...saved];
+        } catch { throw new Error('参考素材格式无效'); }
+        if (modelId === 'gemini-omni-1.2-flash') {
+          if (selection?.audios?.length) throw new Error('Gemini Omni 视频入口不支持音频参考');
+          entries.push(...(selection?.videos || []).map((url) => ({ type: 'video', url })));
+        } else if (modelId === 'wan3.0-video') {
+          if (videoParams.reference_mode === 'frames') throw new Error('视频或音频参考需要切换到混合参考模式');
+          videoParams.reference_mode = 'mixed';
+          entries.push(...(selection?.videos || []).map((url) => ({ type: 'reference_videos', url })), ...(selection?.audios || []).map((url) => ({ type: 'reference_audio', url })));
+        } else if (modelId === 'kling-4.0') {
+          if (selection?.audios?.length) throw new Error('Kling 音色参考需要填写已有音色 ID');
+          entries.push(...(selection?.videos || []).map((url) => ({ type: 'feature_video', url })));
+        } else if (getTuziVideoModelConfig(modelId)?.provider === 'vidu') {
+          if (selection?.videos?.length) throw new Error('Vidu 当前不支持视频参考');
+          if (modelId !== 'viduq3-mix') throw new Error('此 Vidu 型号当前不支持音频参考');
+          entries.push(...(selection?.audios || []).map((url) => ({ type: 'audio', url })));
+        } else throw new Error('此 HappyHorse 型号不支持视频或音频参考');
+        videoParams.video_media = JSON.stringify(entries);
+      }
       if (Object.keys(videoParams).length > 0) {
         videoArgs.params = videoParams;
       }
@@ -521,10 +552,12 @@ export function convertDirectGenerationToWorkflow(
         status: 'pending',
       });
     } else if (generationType === 'audio') {
+      if (isUnavailableSunoModel(modelId)) throw new Error('该 Suno 动作当前不可用');
+      const nativeSuno = isSunoV2Model(modelRef?.modelId || modelId) || isSunoNativeModel(modelRef?.modelId || modelId);
       const { replaceElementId, sourcePrompt, ...adapterAudioParams } =
         extraParams || {};
       const sunoAction =
-        typeof adapterAudioParams.sunoAction === 'string'
+        isSunoNativeModel(modelRef?.modelId || modelId) ? getSunoNativeAction(modelRef?.modelId || modelId, adapterAudioParams).action : nativeSuno ? getSunoV2Action(modelRef?.modelId || modelId)?.action : typeof adapterAudioParams.sunoAction === 'string'
           ? adapterAudioParams.sunoAction
           : 'music';
       const isLyricsAction = sunoAction === 'lyrics';
@@ -550,7 +583,7 @@ export function convertDirectGenerationToWorkflow(
       }
 
       // 从 Markdown 卡片内容解析 title/tags/lyrics（仅 music 动作且用户未手动设置时）
-      if (!isLyricsAction && prompt) {
+      if (!nativeSuno && !isLyricsAction && prompt) {
         const parsed = parseSunoFieldsFromMarkdown(prompt);
         if (parsed.title || parsed.tags) {
           audioArgs.prompt = parsed.lyrics;
@@ -1444,7 +1477,8 @@ export function updateStepStatus(
   status: WorkflowStep['status'],
   result?: unknown,
   error?: string,
-  duration?: number
+  duration?: number,
+    errorDetails?: TaskError
 ): WorkflowDefinition {
   return {
     ...workflow,
@@ -1456,6 +1490,7 @@ export function updateStepStatus(
             // Preserve existing result (e.g. taskId) when new result is undefined
             result: result !== undefined ? result : step.result,
             error,
+            errorDetails: status === 'failed' ? errorDetails : undefined,
             duration,
           }
         : step

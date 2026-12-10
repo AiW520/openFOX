@@ -675,6 +675,8 @@
   .new-experience--compact .new-experience__connection {
     display: none;
   }
+  .new-experience--compact .new-experience__settings-button span { display: inline; }
+  .new-experience--compact .new-experience__header-actions button { min-width: 44px; min-height: 44px; font-size: 12px; }
 
   .new-experience--compact .new-experience__workspace {
     width: 100%;
@@ -684,7 +686,7 @@
 
   .new-experience--compact .new-experience__mobile-heading {
     display: flex;
-    min-height: 96px;
+    min-height: 64px;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
@@ -699,13 +701,13 @@
 
   .new-experience--compact .new-experience__mobile-heading h1 {
     margin: 4px 0 0;
-    font-size: 28px;
+    font-size: 24px;
     line-height: 1.1;
   }
 
   .new-experience--compact .new-experience__mobile-heading img {
-    width: 72px;
-    height: 72px;
+    width: 48px;
+    height: 48px;
     border-radius: 8px;
     object-fit: cover;
   }
@@ -732,12 +734,13 @@
   .new-experience--compact .new-experience__type-tabs button { min-height: 42px; flex: 0 0 auto; }
   .new-experience--compact .new-experience__optimize--top { margin: 8px 0 0; }
   .new-experience--compact .new-experience__prompt-row { padding: 14px 12px; }
-  .new-experience--compact .new-experience__prompt-row textarea { min-height: 116px; padding: 14px; border-radius: 14px; }
+  .new-experience--compact .new-experience__prompt-row textarea { min-height: 116px; padding: 14px; border-radius: 14px; font-size: 16px; }
   .new-experience--compact .new-experience__start { width: 100%; min-height: 48px; justify-content: center; }
   .new-experience--compact .new-experience__controls { display: grid; grid-template-columns: 1fr 1fr; padding: 12px; }
   .new-experience--compact .new-experience__control--model { grid-column: 1 / -1; width: 100%; }
-  .new-experience--compact .new-experience__canvas-shortcut { grid-column: 1 / -1; width: 100%; min-height: 46px; justify-content: center; }
+  .new-experience--compact .new-experience__canvas-shortcut { display: none; }
   .new-experience--compact .new-experience__composer-note { padding: 10px 2px; font-size: 11px; }
+  .new-experience--compact .new-experience__composer-note > span:first-child { display: block; }
 }
 
 // Keep the complete composer in the first view on shorter desktop windows.
@@ -804,5 +807,15 @@
 
 .new-experience--compact .new-experience__canvas-selector {
   padding: 12px 12px 0;
-  button { min-height: 42px; }
+  gap: 8px;
+  button { flex: 1; min-width: 0; min-height: 72px; padding: 10px 6px; text-align: left; gap: 6px; }
+  button span { min-width: 0; }
+  small { display: block; font-size: 10px; font-weight: 400; line-height: 1.6; color: var(--ne-muted); white-space: normal; }
+}
+
+.new-experience__mobile-entry {
+  padding: 12px;
+  border-bottom: 1px solid var(--ne-line);
+  > button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border: 0; border-radius: 8px; background: var(--ne-primary); color: #fff; font: inherit; font-weight: 600; }
+  > p { margin: 8px 0 0; color: var(--ne-muted); font-size: 12px; text-align: center; }
 }

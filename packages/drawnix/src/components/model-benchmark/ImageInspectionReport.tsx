@@ -491,7 +491,7 @@ export function ImageInspectionReport({
 
   const handleStart = useCallback(async () => {
     if (!client) {
-      MessagePlugin.warning('请先在供应商设置中配置并启用 Tuzi API Token');
+      MessagePlugin.warning('请先在供应商设置中配置并启用 OpenFox API Key');
       return;
     }
     const running = runs.find((run) => isImageInspectionRunActive(run.status));
@@ -664,8 +664,8 @@ export function ImageInspectionReport({
               ← 返回模型测试
             </button>
           ) : null}
-          <h1>OpenTu 生图巡检报表</h1>
-          <p>Tuzi 服务端后台运行；关闭、刷新 OpenTu 或短时断网都不会中断。</p>
+          <h1>OpenFox 生图巡检报表</h1>
+          <p>服务端巡检尚未接入 OpenFox API。</p>
         </div>
         <div className="image-inspection__header-actions">
           {activeRun ? (
@@ -710,7 +710,7 @@ export function ImageInspectionReport({
 
       {!profile ? (
         <div className="image-inspection__connection-warning" role="status">
-          未找到已启用的 Tuzi API Token，请先在供应商设置中配置。
+          未找到已启用的 OpenFox API Key，请先在供应商设置中配置。
         </div>
       ) : !online || connectionError ? (
         <div className="image-inspection__connection-warning" role="status">
@@ -778,7 +778,7 @@ export function ImageInspectionReport({
             ))
           ) : (
             <div className="image-inspection__empty-history">
-              {client ? '暂无历史巡检报表' : '等待配置 Tuzi API Token'}
+              {client ? '暂无历史巡检报表' : '等待配置 OpenFox API Key'}
             </div>
           )}
         </aside>

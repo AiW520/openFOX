@@ -15,11 +15,15 @@ import { MessagePlugin, Input, Button } from 'tdesign-react';
 import { SearchIcon, DeleteIcon } from 'tdesign-icons-react';
 import { normalizeImageDataUrl } from '@aitu/utils';
 import { executeCanvasInsertion } from '../../services/canvas-operations';
+import { usesGPTImage26ResultColumns, getGPTImage26ResultColumnOrder } from '../../utils/gpt-image-26-result-layout';
 import {
   getImageTaskResultDimensions,
   resolveImageTaskInsertionDimensions,
 } from '../../utils/task-utils';
-import { bindImageTaskToCanvasInsertion } from '../../utils/canvas-media-preview';
+import {
+  bindImageTaskToCanvasInsertion,
+  getCachedImageInsertionUrls,
+} from '../../utils/canvas-media-preview';
 import { taskQueueService } from '../../services/task-queue';
 import { taskStorageReader } from '../../services/task-storage-reader';
 import { hasAIImageDraftContent } from '../../utils/ai-image-draft-state';
@@ -232,18 +236,35 @@ export const DialogTaskList: React.FC<DialogTaskListProps> = ({
           : [task.result.url];
         const insertionResult = await executeCanvasInsertion({
           board,
+          imageInsertionPolicy: 'generated-result',
           items: urls.map((url) => ({
             type: 'image',
             content: normalizeImageDataUrl(url),
             groupId: urls.length > 1 ? `task-image-${task.id}` : undefined,
+            columnOrder: getGPTImage26ResultColumnOrder(task, url),
             dimensions: resolveImageTaskInsertionDimensions(task),
             waitForImageLoad: true,
           })),
+          imageLayout: usesGPTImage26ResultColumns(task) ? 'task-columns' : undefined,
         });
         if (!insertionResult.success) {
           throw new Error(insertionResult.error || '图片插入失败');
         }
         bindImageTaskToCanvasInsertion(board, insertionResult, task.id);
+        const cachedUrls = await getCachedImageInsertionUrls(
+          board,
+          insertionResult
+        );
+        if (cachedUrls?.length === urls.length) {
+          taskQueueService.updateTaskStatus(task.id, task.status, {
+            result: {
+              ...task.result,
+              url: cachedUrls[0],
+              urls: cachedUrls.length > 1 ? cachedUrls : undefined,
+              cacheWarning: undefined,
+            },
+          });
+        }
         MessagePlugin.success(
           urls.length > 1 ? '多图已插入到白板' : '图片已插入到白板'
         );

@@ -52,6 +52,7 @@ export async function requestLocalModelImage(config: AiConfig, prompt: string, i
             prompt,
             {
                 size: params.size === undefined ? undefined : String(params.size),
+                params,
                 quality: resolveImageResolutionTier(params),
                 thinking: params.thinking as "minimal" | "medium" | "high" | undefined,
                 image: images.length ? images : undefined,

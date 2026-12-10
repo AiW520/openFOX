@@ -55,6 +55,30 @@ async function saveFromAnotherTab(task: SWTask): Promise<void> {
 }
 
 describe('task-storage-writer image attempt guards', () => {
+  it('recovers an expired image without resubmitting and preserves result visibility', async () => {
+    const original = createImageTask('original', 'failed');
+    original.params.resultVisibility = 'internal';
+    await taskStorageWriter.saveTask(original);
+    expect(await taskStorageWriter.completeRecoveredImage(original, ['https://cdn.example/original.png'], () => true)).toBe(true);
+    expect(await taskStorageWriter.getTask(original.id)).toMatchObject({ status: 'completed', params: { submissionRequestId: 'original' }, result: { url: 'https://cdn.example/original.png', resultVisibility: 'internal' } });
+  });
+
+  it('does not overwrite a replacement attempt or a deleted task with a recovered result', async () => {
+    const original = createImageTask('original', 'failed');
+    await taskStorageWriter.saveTask(original);
+    await saveFromAnotherTab(createImageTask('replacement'));
+    await expect(taskStorageWriter.completeRecoveredImage(original, ['https://cdn.example/old.png'], () => true)).rejects.toThrow();
+    expect((await taskStorageWriter.getTask(original.id))?.params.submissionRequestId).toBe('replacement');
+    await taskStorageWriter.clearAllTasks();
+    expect(await taskStorageWriter.completeRecoveredImage(original, ['https://cdn.example/old.png'], () => true)).toBe(false);
+  });
+
+  it('does not write recovery results after the account changes', async () => {
+    const original = createImageTask('original', 'failed');
+    await taskStorageWriter.saveTask(original);
+    expect(await taskStorageWriter.completeRecoveredImage(original, ['https://cdn.example/image.png'], () => false)).toBe(false);
+    expect((await taskStorageWriter.getTask(original.id))?.status).toBe('failed');
+  });
   beforeEach(() => {
     taskStorageWriter.close();
     taskStorageWriter.resumeWrites();
@@ -65,6 +89,45 @@ describe('task-storage-writer image attempt guards', () => {
     taskStorageWriter.close();
     taskStorageWriter.resumeWrites();
     vi.unstubAllGlobals();
+  });
+
+  it('preserves video submission ID across reopening and failure, and clears it for a new remote task', async () => {
+    const task = createVideoTask();
+    await taskStorageWriter.saveTask(task);
+    await taskStorageWriter.updateRemoteId(
+      task.id,
+      'remote-1',
+      undefined,
+      undefined,
+      {
+        apiRequestId: 'site-submit-id',
+      }
+    );
+    taskStorageWriter.close();
+    await taskStorageWriter.updateRemoteId(task.id, 'remote-1');
+    expect((await taskStorageWriter.getTask(task.id))?.apiRequestId).toBe(
+      'site-submit-id'
+    );
+    await taskStorageWriter.failTask(task.id, {
+      code: 'task_failed',
+      message: 'Rejected (request id: upstream-id)',
+      details: { requestId: 'poll-id' },
+    });
+    expect(
+      (await taskStorageWriter.getTask(task.id))?.error?.details
+    ).toMatchObject({
+      apiRequestId: 'site-submit-id',
+      requestId: 'poll-id',
+    });
+    await taskStorageWriter.saveTask({
+      ...task,
+      remoteId: 'remote-1',
+      apiRequestId: 'site-submit-id',
+    });
+    await taskStorageWriter.updateRemoteId(task.id, 'remote-2');
+    expect(
+      (await taskStorageWriter.getTask(task.id))?.apiRequestId
+    ).toBeUndefined();
   });
 
   it('blocks late writes while still allowing the task store to be cleared', async () => {

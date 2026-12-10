@@ -1,3 +1,6 @@
+import { normalizeTuziVideoParams, getTuziVideoModelConfig } from '../constants/tuzi-video-models';
+import { isSunoNativeModel } from './suno-native';
+import { getSunoNativeParams } from './suno-native-params';
 import {
   DEFAULT_TEXT_MODEL,
   getCompatibleParams,
@@ -26,7 +29,8 @@ import { isSeedance2ModelId } from '../utils/seedance-model';
 import { matchFrameSizeForModel } from '../utils/frame-size-matcher';
 import { sizeToAspectRatio } from './media-api/utils';
 import { getEffectiveVideoCompatibleParams } from './video-binding-utils';
-import { normalizeGPTImage25ResolutionParams } from './model-adapters/image-size-quality-resolver';
+import { normalizeGPTImage25ResolutionParams, normalizeGPTImage26RasterParams } from './model-adapters/image-size-quality-resolver';
+import { resolveGPTImage26OutputMode } from './model-adapters/gpt-image-26-request';
 
 type PersistedParams = Record<string, string>;
 
@@ -152,6 +156,10 @@ function migrateLegacyGPTImageQualityParam(
   compatibleParams: ReturnType<typeof getCompatibleParams>,
   persistedParams: PersistedParams
 ): PersistedParams {
+  // Old unsupported 2.6 quality values must not silently select a new K tier.
+  if (compatibleParams.some((param) => param.id === 'gpt_image_26_output')) {
+    return persistedParams;
+  }
   const resolutionParam = compatibleParams.find(
     (param) => param.id === 'resolution'
   );
@@ -202,11 +210,16 @@ function sanitizeSelectedParams(
   rawParams: unknown,
   options?: { excludeParamIds?: string[]; keepDefaultSize?: boolean }
 ): PersistedParams {
-  const compatibleParams = getCompatibleParams(modelId);
+  let compatibleParams = getCompatibleParams(modelId);
+  if (isSunoNativeModel(modelId)) {
+    try { compatibleParams = getSunoNativeParams(modelId, asRecord(rawParams)); } catch { /* Discard removed actions. */ }
+  }
   const excludeParamIds = new Set(options?.excludeParamIds || []);
-  const persistedParams = normalizeGPTImage25ResolutionParams(
-    modelId,
-    migrateLegacyGPTImageQualityParam(compatibleParams, asRecord(rawParams))
+  const persistedParams = normalizeGPTImage26RasterParams(modelId,
+    normalizeGPTImage25ResolutionParams(
+      modelId,
+      migrateLegacyGPTImageQualityParam(compatibleParams, normalizeTuziVideoParams(modelId, asRecord(rawParams)))
+    )
   );
   const nextParams: PersistedParams = {};
 
@@ -227,11 +240,15 @@ function sanitizeSelectedParams(
   }
 
   compatibleParams.forEach((param) => {
-    if (excludeParamIds.has(param.id) || param.id === 'size') return;
+    if (excludeParamIds.has(param.id) || param.id === 'size' || param.control === 'file') return;
 
-    const persistedValue = persistedParams[param.id];
+    const persistedValue = param.id === 'gpt_image_26_output'
+      ? resolveGPTImage26OutputMode(modelId, persistedParams[param.id] || '')
+      : persistedParams[param.id];
     const isValidPersistedValue =
-      param.valueType === 'enum'
+      param.control === 'select' || param.control === 'multiselect'
+        ? typeof persistedValue === 'string' && persistedValue !== ''
+        : param.valueType === 'enum'
         ? param.options?.some((option) => option.value === persistedValue)
         : typeof persistedValue === 'string' && persistedValue !== '';
 
@@ -319,7 +336,7 @@ function sanitizeVideoToolParams(
   rawParams: unknown,
   selectionKey?: string | null
 ): PersistedParams {
-  const persistedParams = asRecord(rawParams);
+  const persistedParams = normalizeTuziVideoParams(modelId, asRecord(rawParams));
   if (isSeedance2ModelId(modelId) && persistedParams.size?.includes('@')) {
     const [resolution, ratio] = persistedParams.size.split('@');
     persistedParams.size = resolution;
@@ -395,7 +412,7 @@ function loadAIInputVideoParams(
     return asRecord(scopedParams);
   }
 
-  if (stored.generationType === 'video' && stored.selectedModel === modelId) {
+  if (stored.generationType === 'video' && stored.selectedModel === modelId && (!getTuziVideoModelConfig(modelId) || !selectionKey)) {
     return asRecord(stored.selectedParams);
   }
 
@@ -413,7 +430,7 @@ function saveAIInputVideoParams(
     ) || {};
   const preferenceKey = getModelPreferenceKey(modelId, selectionKey);
   const currentParams =
-    stored.generationType === 'video' && stored.selectedModel === modelId
+    stored.generationType === 'video' && stored.selectedModel === modelId && (!getTuziVideoModelConfig(modelId) || !selectionKey)
       ? asRecord(stored.selectedParams)
       : {};
   const scopedParams = asRecord(
@@ -554,6 +571,18 @@ function mergeImageToolAspectRatioParams(
   return size ? { ...params, size } : params;
 }
 
+export function loadCanvasGenerationCount(): number {
+  // The legacy shared count can come from a restored chat session or generation card.
+  const count = readStoredValue<number>(LS_KEYS.CANVAS_GENERATION_COUNT);
+  return count !== null && COUNT_OPTIONS.has(count) ? count : 1;
+}
+
+export function saveCanvasGenerationCount(count: number): void {
+  if (COUNT_OPTIONS.has(count)) {
+    writeStoredValue(LS_KEYS.CANVAS_GENERATION_COUNT, count);
+  }
+}
+
 export function loadAIInputPreferences(): AIInputPreferences {
   const stored =
     readStoredValue<Partial<AIInputPreferencesStored>>(
@@ -608,6 +637,12 @@ export function loadAIInputPreferences(): AIInputPreferences {
   };
 }
 
+function withoutNativeFileData(model: string, params: PersistedParams): PersistedParams {
+  if (!isSunoNativeModel(model)) return params;
+  const { file: _file, base64Data: _base64Data, ...rest } = params;
+  return rest;
+}
+
 export function saveAIInputPreferences(preferences: AIInputPreferences): void {
   const stored =
     readStoredValue<Partial<AIInputPreferencesStored>>(
@@ -618,7 +653,7 @@ export function saveAIInputPreferences(preferences: AIInputPreferences): void {
     ...preferences,
     modeVersion: 2,
     selectedParams:
-      preferences.generationType === 'agent' ? {} : preferences.selectedParams,
+      preferences.generationType === 'agent' ? {} : withoutNativeFileData(preferences.selectedModel, preferences.selectedParams),
     selectedCount:
       preferences.generationType === 'agent' ||
       preferences.generationType === 'text'
@@ -772,6 +807,7 @@ export function saveAIVideoToolPreferences(
     {
       ...stored,
       ...preferences,
+      currentSelectionKey: preferences.currentSelectionKey || null,
       ...splitParams,
       scopedPreferences: {
         ...(stored.scopedPreferences || {}),
@@ -803,7 +839,14 @@ export function loadScopedAIInputModelParams(
   const preferenceKey = getModelPreferenceKey(modelId, selectionKey);
   const scopedParams =
     stored.scopedPreferences?.[generationType]?.[preferenceKey];
-  return asRecord(scopedParams ?? fallbackParams);
+  const params = asRecord(scopedParams ?? fallbackParams);
+  if (!scopedParams && getTuziVideoModelConfig(modelId)) {
+    // References and continuation identities belong to the original model/profile.
+    delete params.video_media;
+    delete params.previous_interaction_id;
+    if (params.video_task === 'edit' || params.video_task === 'extend') delete params.video_task;
+  }
+  return normalizeTuziVideoParams(modelId, params);
 }
 
 export function saveScopedAIInputModelParams(
@@ -826,7 +869,7 @@ export function saveScopedAIInputModelParams(
         ...(stored.scopedPreferences || {}),
         [generationType]: {
           ...(stored.scopedPreferences?.[generationType] || {}),
-          [preferenceKey]: asRecord(selectedParams),
+          [preferenceKey]: withoutNativeFileData(modelId, asRecord(selectedParams)),
         },
       },
     }
@@ -873,13 +916,15 @@ export function loadScopedAIVideoToolPreferences(
   const scoped = stored.scopedPreferences?.[preferenceKey];
   const normalizedModel = normalizeVideoModel(modelId);
   const inputParams = loadAIInputVideoParams(normalizedModel, selectionKey);
+  const canUseUnscoped = !getTuziVideoModelConfig(normalizedModel) ||
+    (stored.currentModel === normalizedModel && getModelPreferenceKey(normalizedModel, stored.currentSelectionKey) === preferenceKey);
   const selectedParams = sanitizeVideoToolParams(
     normalizedModel,
     inputParams ??
       mergeVideoToolParams(
-        scoped?.extraParams ?? stored.extraParams,
-        scoped?.duration ?? stored.duration,
-        scoped?.size ?? stored.size
+        scoped?.extraParams ?? (canUseUnscoped ? stored.extraParams : undefined),
+        scoped?.duration ?? (canUseUnscoped ? stored.duration : undefined),
+        scoped?.size ?? (canUseUnscoped ? stored.size : undefined)
       ),
     selectionKey
   );

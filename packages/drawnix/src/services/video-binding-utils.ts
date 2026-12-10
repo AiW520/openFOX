@@ -1,3 +1,5 @@
+import { getTuziVideoModelConfig } from '../constants/tuzi-video-models';
+import { getViduDurationOptions, getViduVideoContract } from '../constants/vidu-video-models';
 import {
   getCompatibleParams,
   SORA_MODE_PARAM_ID,
@@ -265,7 +267,7 @@ function buildDurationOptions(
   return allowedDurations.map((value) => ({
     value,
     label:
-      baseLabels.get(value) ||
+      (baseConfig.id === 'wan3.0-video' && value === '-1' ? '智能时长' : baseLabels.get(value)) ||
       `${value}秒${allowedDurations.length === 1 ? '（固定）' : ''}`,
   }));
 }
@@ -416,7 +418,7 @@ export function normalizeMiniMaxH3VideoResponse(
     payload?.base_resp?.status_msg || payload?.message || ''
   ).trim();
 
-  // Tuzi may return provider/business errors in a successful HTTP response.
+  // OpenFox may return provider/business errors in a successful HTTP response.
   // Convert them to a terminal failure so the shared poller cannot spin on a
   // response without a task status.
   if (businessCode !== undefined && String(businessCode) !== '0') {
@@ -483,6 +485,10 @@ export function getEffectiveVideoModelConfig(
   params?: Record<string, unknown> | null
 ): VideoModelConfig {
   const baseConfig = getVideoModelConfig(modelId);
+  if (getViduVideoContract(modelId)) {
+    const durationOptions = getViduDurationOptions(modelId, params?.vidu_action);
+    return { ...baseConfig, durationOptions };
+  }
   const metadata = getResolvedVideoBindingMetadata(modelId, binding, params);
 
   if (!metadata?.allowedDurations?.length) {
@@ -627,7 +633,7 @@ export function getEffectiveVideoCompatibleParams(
 
       return {
         ...param,
-        options: effectiveConfig.durationOptions.map((option) => ({
+        options: [...effectiveConfig.durationOptions, ...(modelId === 'wan3.0-video' && !effectiveConfig.durationOptions.some((option) => option.value === '-1') ? [{ value: '-1', label: '智能时长' }] : [])].map((option) => ({
           value: option.value,
           label: option.label,
         })),
@@ -705,7 +711,7 @@ export function resolveVideoSubmission(
 export function extractInlineVideoUrl(
   payload: Record<string, any> | null | undefined
 ): string | undefined {
-  return payload?.video_url || payload?.url || payload?.output?.url;
+  return payload?.video_url || payload?.url || payload?.output?.url || payload?.metadata?.url;
 }
 
 function resolveTemplatePath(
@@ -762,7 +768,7 @@ export function shouldDownloadVideoContent(
   const status = String(payload?.status || payload?.state || '').toLowerCase();
   return (
     !inlineUrl &&
-    isSoraModel(modelId) &&
+    (isSoraModel(modelId) || Boolean(modelId && getTuziVideoModelConfig(modelId))) &&
     (status === 'completed' || status === 'succeeded')
   );
 }
@@ -802,7 +808,7 @@ export async function downloadVideoContentToLocalUrl(params: {
       params.modelId,
       params.binding
     ),
-    baseUrlStrategy: params.binding?.baseUrlStrategy,
+    baseUrlStrategy: params.modelId && getTuziVideoModelConfig(params.modelId) ? 'ensure-v1' : params.binding?.baseUrlStrategy,
     method: 'GET',
     headers: {
       Accept: 'video/*,application/octet-stream',

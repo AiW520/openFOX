@@ -30,4 +30,16 @@ describe('focus framing', () => {
         section.querySelector('[data-canvas-bottom-toolbar]')!.getBoundingClientRect = () => ({ top: 820 } as DOMRect);
         expect(measureCanvasFocus(surface, 'node').frame).toEqual({ left: 16, right: 1184, top: 80, bottom: 704 });
     });
+    it('keeps focused content above the compact selection actions', () => {
+        const page = document.createElement('main');
+        page.className = 'workflow-canvas-page--compact';
+        page.innerHTML = '<section><div data-surface></div><div class="workflow-mobile-selection"></div><div data-canvas-bottom-toolbar></div></section>';
+        const surface = page.querySelector<HTMLElement>('[data-surface]')!;
+        surface.getBoundingClientRect = () => ({ top: 56, bottom: 800, width: 360, height: 744 } as DOMRect);
+        page.querySelector('.workflow-mobile-selection')!.getBoundingClientRect = () => ({ top: 672 } as DOMRect);
+        page.querySelector('[data-canvas-bottom-toolbar]')!.getBoundingClientRect = () => ({ top: 726 } as DOMRect);
+        const frame = measureCanvasFocus(surface, node.id).frame;
+        const viewport = focusViewportForNode(node, frame);
+        expect(56 + viewport.y + (node.position.y + node.height) * viewport.k).toBeLessThanOrEqual(656);
+    });
 });

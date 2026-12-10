@@ -5,6 +5,22 @@ description: Planned follow-up work
 
 # TODO
 
+- 双画布上游后续：取得 OpenFox 对 Seedream 5.5/Flash、Kling 4、Vidu Q3/Q4、Suno v2、MJ V8.2/Mix 和 GPT Image 2.6 扩展参数的明确接口契约与可用测试权限后，再逐项启用。模型目录出现型号不等于供应商专属协议已获支持。
+
+- 回归套件后续：将 Tuzi 专属协议/代理/目录与 OpenFox 合同测试明确分开，保留上游断言用于兼容性对照，处理既有失败；本轮不宣称全量测试通过。见根目录 `docs/qa-dual-canvas-upstream.md`。
+
+- GPT Image 2.6 后续：使用 OpenFox 测试令牌逐型号验收真实生图、参考图编辑、GIF、计费和批量动图性能；尺寸/画质等参数在当前渠道确认后再开放。SVG、markup、complexity 需要 API 服务端与上游独立验证，不通过前端放开参数宣称完成。见根目录 `docs/qa-gpt-image-26.md`。
+
+- 在用户实际桌面画布验收点击生图后的响应；继续分开测量大参考图、多图逐槽保存和模型目录准备，避免把目录阶段提速等同于端到端流畅。见 `docs/qa-generation-click.md`。
+
+- 验收本批无限画布定向重构：在安卓 Chrome 和桌面浏览器测量多图拖动、缩放及生图准备耗时，检查分组、连线与撤销；全项目序列化仍需单独评估，未迁移存储结构。见 `docs/qa-canvas-drag-generation.md`。
+
+- 原图找回验收：使用正确渠道的测试凭据完成真实生成→响应中断→按 ID 找回，确认供应商跨域、链接有效期、手机直连加载；不启用服务器图片代理。
+
+- Measure focused performance changes on Android and production assets: cold/repeat entry, zoom frame times, large-document saving/undo and memory. If full serialization remains dominant, assess per-project storage with backup/migration. See root `docs/qa-canvas-update-performance.md`.
+
+- Complete Android Chrome/system-browser device acceptance for the mobile usability update, including software keyboard, touch/reference picking, file upload/save and existing large canvases. See root `docs/qa-mobile-canvas-usability.md`; responsive viewport checks do not replace device testing.
+
 - Super-resolution production rollout: provision an independent authenticated Real-ESRGAN endpoint, benchmark concurrency/memory/latency and image quality, and define disk retention before enabling it. Current web-host inference remains disabled.
 
 - Browser resource efficiency: visible media consumers now use leases and project/history restoration defers originals. Complete the legacy raw-URL compatibility pool migration before applying eviction there; verify repeated switching, real startup, cross-version/offline/rollback behavior and asset pagination. Preserve original files, generation recovery and undo history. See `openspec/changes/optimize-browser-startup-memory` and `docs/qa-browser-startup-memory.md` in the repository root.

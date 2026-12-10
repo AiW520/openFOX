@@ -167,7 +167,7 @@ export function syncTuziSessionProviders(options?: {
       lastSuccessfulSyncAt = 0;
       resetTuziProviderVerification();
       // Keep locally persisted groups through transient network/model errors.
-      // Clear only when Tuzi explicitly rejects the current account/token;
+      // Clear only when OpenFox explicitly rejects the current account/token;
       // otherwise a refresh could make valid groups disappear permanently.
       const shouldClear =
         error instanceof TuziSessionApiError &&
@@ -191,7 +191,7 @@ export function syncTuziSessionProviders(options?: {
       console.warn('[Tuzi] Failed to synchronize Session providers:', error);
       if (!shouldClear && isLocalTuziSession()) localSyncFailure = {
         userId: currentUserId, token: currentToken,
-        error: error instanceof Error ? error : new Error('Tuzi 同步失败，请稍后重试'),
+        error: error instanceof Error ? error : new Error('OpenFox 同步失败，请稍后重试'),
       };
       // A transport failure does not invalidate the same verified account and
       // unchanged providers. Leave the sync uncached so the next call retries.

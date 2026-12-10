@@ -12,7 +12,7 @@
  *   - ffmpeg (brew install ffmpeg)
  */
 
-const { execSync, spawn } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -28,7 +28,7 @@ const CONFIG = {
 // 检查 ffmpeg 是否安装
 function checkFfmpeg() {
   try {
-    execSync('ffmpeg -version', { stdio: 'ignore' });
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
     return true;
   } catch {
     console.error('❌ 未找到 ffmpeg，请先安装：');
@@ -86,13 +86,13 @@ function convertToGif(videoPath, outputPath, trimOptions = null) {
   }
   
   // 构建裁剪参数
-  let trimArgs = '';
+  const trimArgs = [];
   if (trimOptions) {
     if (trimOptions.start > 0) {
-      trimArgs += ` -ss ${trimOptions.start}`;
+      trimArgs.push('-ss', String(trimOptions.start));
     }
     if (trimOptions.duration) {
-      trimArgs += ` -t ${trimOptions.duration}`;
+      trimArgs.push('-t', String(trimOptions.duration));
     }
   }
   
@@ -102,14 +102,19 @@ function convertToGif(videoPath, outputPath, trimOptions = null) {
   
   try {
     // 第一遍：生成调色板
-    execSync(
-      `ffmpeg -y${trimArgs} -i "${videoPath}" -vf "fps=${fps},scale=${width}:-1:flags=${quality},palettegen=stats_mode=diff" "${paletteFile}"`,
+    execFileSync(
+      'ffmpeg',
+      ['-y', ...trimArgs, '-i', videoPath, '-vf',
+        `fps=${fps},scale=${width}:-1:flags=${quality},palettegen=stats_mode=diff`, paletteFile],
       { stdio: 'ignore' }
     );
     
     // 第二遍：使用调色板生成 GIF
-    execSync(
-      `ffmpeg -y${trimArgs} -i "${videoPath}" -i "${paletteFile}" -lavfi "fps=${fps},scale=${width}:-1:flags=${quality}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" -loop 0 "${outputPath}"`,
+    execFileSync(
+      'ffmpeg',
+      ['-y', ...trimArgs, '-i', videoPath, '-i', paletteFile, '-lavfi',
+        `fps=${fps},scale=${width}:-1:flags=${quality}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`,
+        '-loop', '0', outputPath],
       { stdio: 'ignore' }
     );
     

@@ -1,3 +1,5 @@
+import { NANO_BANANA_3_MODEL_ID } from '../../constants/nano-banana';
+import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
 import { defaultGeminiClient } from '../../utils/gemini-api';
 import { asyncImageAPIService } from '../async-image-api-service';
 import {
@@ -15,6 +17,7 @@ import {
   IMAGE_MODEL_VIP_OPTIONS,
   VIDEO_MODELS,
   ModelVendor,
+  isGPTImage26ModelId,
 } from '../../constants/model-config';
 import type { UploadedVideoImage } from '../../types/video.types';
 import type {
@@ -32,9 +35,16 @@ import { registerHappyHorseAdapter } from './happyhorse-adapter';
 import { registerMJImageAdapter } from './mj-image-adapter';
 import { registerFluxAdapter } from './flux-adapter';
 import { registerSeedreamAdapter } from './seedream-adapter';
+import { registerSeedreamFlashAdapter } from './seedream-flash-adapter';
 import { registerSeedanceAdapter } from './seedance-adapter';
-import { registerGPTImageAdapter } from './gpt-image-adapter';
-import { registerTuziGPTImageAdapter } from './tuzi-gpt-image-adapter';
+import {
+  registerGPTImageAdapter,
+  parseGPTImageResponse,
+  resolveGeneratedImageDimensions,
+} from './gpt-image-adapter';
+import { normalizeGPTImage26Request, validateGPTImage26Output } from './gpt-image-26-request';
+import { buildImageRequestPrompt } from './image-request-prompt';
+import { registerTuziGPTImageAdapter, tuziGPTImageAdapter } from './tuzi-gpt-image-adapter';
 import { registerTuziFlux3ImageAdapter } from './tuzi-flux-3-image-adapter';
 import { registerCustomHttpAdapters } from './custom-http-adapter';
 import { registerSeedance2Adapter } from './seedance2-adapter';
@@ -83,7 +93,7 @@ const extractImageUrl = (
         (item: any) =>
           item?.url ||
           (item?.b64_json
-            ? `data:image/png;base64,${item.b64_json}`
+            ? normalizeImageDataUrl(item.b64_json)
             : undefined)
       )
       .filter(Boolean) as string[];
@@ -160,7 +170,20 @@ export const geminiImageAdapter: ImageModelAdapter = {
   supportedModels: imageModelIds,
   defaultModel: DEFAULT_IMAGE_MODEL_ID,
   async generateImage(context, request: ImageGenerationRequest) {
+    request = normalizeGPTImage26Request(
+      request,
+      context.binding?.modelId || request.modelRef?.modelId || request.model
+    );
+    request = { ...request, prompt: buildImageRequestPrompt(request) };
     const model = request.model || DEFAULT_IMAGE_MODEL_ID;
+    // Use the native-compatible contract for format and image controls that the
+    // basic client cannot forward, preserving the selected provider.
+    if (isGPTImage26ModelId(model) && (
+      request.params?.output_format || request.background || request.inputFidelity ||
+      request.params?.quality || request.params?.moderation || request.params?.user
+    )) {
+      return tuziGPTImageAdapter.generateImage(context, request);
+    }
 
     if (shouldUseAsyncImageEndpoint(context, model)) {
       const result = await asyncImageAPIService.generateWithPolling(
@@ -192,8 +215,10 @@ export const geminiImageAdapter: ImageModelAdapter = {
     }
 
     const quality =
-      resolveImageResolutionTier(request.params) ||
-      (isGPTImage2Model(model) ? '1k' : undefined);
+      isGPTImage26ModelId(model) ? undefined : (
+        resolveImageResolutionTier(request.params) ||
+        (isGPTImage2Model(model) ? '1k' : undefined)
+      );
     const thinking = request.params?.thinking;
     if (
       model === 'gemini-nano-banana-2.1' &&
@@ -214,6 +239,9 @@ export const geminiImageAdapter: ImageModelAdapter = {
       image: request.referenceImages,
       omitDefaultResponseFormat: isGptImageModel(model),
       quality,
+      ...(model === NANO_BANANA_3_MODEL_ID
+        ? { params: { imageSize: request.params?.imageSize ?? request.params?.resolution } }
+        : {}),
       ...(model === 'gemini-nano-banana-2.1'
         ? { thinking: thinking as 'minimal' | 'medium' | 'high' | undefined }
         : {}),
@@ -237,7 +265,12 @@ export const geminiImageAdapter: ImageModelAdapter = {
       imageOptions
     );
 
-    return extractImageUrl(result, request.prompt);
+    return isGPTImage26ModelId(model)
+      ? resolveGeneratedImageDimensions(
+          validateGPTImage26Output(request, parseGPTImageResponse(result)),
+          context.signal
+        )
+      : extractImageUrl(result, request.prompt);
   },
 };
 
@@ -247,14 +280,14 @@ export const geminiVideoAdapter: VideoModelAdapter = {
   kind: 'video',
   docsUrl: 'https://tuzi-api.apifox.cn',
   matchProtocols: ['openai.async.video'],
-  matchRequestSchemas: ['openai.video.form-input-reference'],
+  matchRequestSchemas: ['openai.video.form-input-reference', 'tuzi.video.generation-json'],
   matchPredicate(modelConfig) {
     if (modelConfig.type !== 'video') {
       return false;
     }
     const lowerId = modelConfig.id.toLowerCase();
     return (
-      !lowerId.includes('kling') &&
+      (!lowerId.includes('kling') || lowerId === 'kling-4.0') &&
       !lowerId.includes('seedance') &&
       !lowerId.includes('happyhorse')
     );
@@ -278,8 +311,8 @@ export const geminiVideoAdapter: VideoModelAdapter = {
       ? String(request.duration)
       : model?.toString().startsWith('sora')
       ? undefined
-      : '8';
-    const size = request.size || '1280x720';
+      : getTuziVideoModelConfig(model)?.defaultDuration || '8';
+    const size = request.size || getTuziVideoModelConfig(model)?.defaultSize || '1280x720';
     const inputReferences = toUploadedVideoImages(request.referenceImages);
 
     const result = await videoAPIService.generateVideoWithPolling(
@@ -322,8 +355,8 @@ export const sunoAudioAdapter: AudioModelAdapter = {
   label: 'Suno Audio',
   kind: 'audio',
   docsUrl: 'https://tuzi-api.apifox.cn',
-  matchProtocols: ['tuzi.suno.music'],
-  matchRequestSchemas: ['tuzi.suno.music.submit'],
+  matchProtocols: ['tuzi.suno.music', 'tuzi.suno.v2', 'tuzi.suno.native'],
+  matchRequestSchemas: ['tuzi.suno.music.submit', 'tuzi.suno.v2.submit', 'tuzi.suno.native.submit'],
   matchModels: ['suno_music'],
   matchTags: ['suno', 'audio', 'music'],
   supportedModels: audioModelIds,
@@ -349,6 +382,12 @@ export const sunoAudioAdapter: AudioModelAdapter = {
       },
       {
         interval: 5000,
+        requestContext: _context.provider ? {
+          providerContext: _context.provider,
+          binding: _context.binding || null,
+          signal: _context.signal || request.params?.signal as AbortSignal | undefined,
+          fetcher: _context.fetcher,
+        } : undefined,
         onProgress: request.params?.onProgress as
           | ((progress: number, status?: string) => void)
           | undefined,
@@ -375,6 +414,7 @@ export function registerDefaultModelAdapters(): void {
   registerKlingAdapter();
   registerMJImageAdapter();
   registerFluxAdapter();
+  registerSeedreamFlashAdapter();
   registerSeedreamAdapter();
   registerSeedanceAdapter();
 }

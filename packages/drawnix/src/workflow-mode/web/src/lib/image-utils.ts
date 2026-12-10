@@ -1,5 +1,12 @@
 import i18n from "@/i18n";
+import { getFileExtension } from '@aitu/utils';
 import type { ReferenceImage } from "@/types/image";
+
+export function imageExtension(url: string, mimeType?: string) {
+    const fromMime = getFileExtension('', mimeType);
+    const extension = fromMime !== 'bin' ? fromMime : getFileExtension(url);
+    return extension === 'bin' ? 'png' : extension;
+}
 
 export function formatBytes(bytes: number) {
     if (!Number.isFinite(bytes) || bytes <= 0) {

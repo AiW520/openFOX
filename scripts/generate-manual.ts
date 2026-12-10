@@ -824,6 +824,7 @@ function copyManualAssets(manualDir: string, outputDir: string): number {
   function copyDir(source: string, target: string) {
     fs.mkdirSync(target, { recursive: true });
     for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+      if (entry.name === 'tuzi-api') continue; // Obsolete upstream account screenshots.
       const sourcePath = path.join(source, entry.name);
       const targetPath = path.join(target, entry.name);
       if (entry.isDirectory()) {

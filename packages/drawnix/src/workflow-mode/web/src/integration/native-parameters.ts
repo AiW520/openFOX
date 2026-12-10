@@ -1,3 +1,4 @@
+import { inferMediaScale, inferMediaRatio, parseVideoResolution } from "@/lib/media-size";
 import { localModelContract } from "../../../host/local-model-contract";
 import { effectiveNativeParameters, resolveNativeParameters } from "../../../shared/native-parameters";
 import { decodeChannelModel, modelOptionName, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
@@ -16,7 +17,7 @@ export function nativeModel(config: AiConfig, capability: ModelCapability, model
         parameters: entry.parameters?.map(parameter => capability === 'image' && ['n', 'count'].includes(parameter.id)
             ? { ...parameter, max: Math.max(parameter.max || 1, 20) } : parameter),
     };
-    const contract = localModelContract(entry.name, capability, channel?.apiFormat || "openai", channel?.providerKind === "tuzi-fixed" ? "https://api.tu-zi.com" : channel?.baseUrl);
+    const contract = localModelContract(entry.name, capability, channel?.apiFormat || "openai", channel?.baseUrl);
     return contract ? { ...entry, ...contract } : undefined;
 }
 
@@ -38,9 +39,28 @@ function scopeKey(model: string, capability: ModelCapability) {
     return `${capability}::${model}`;
 }
 
+// Apply canvas defaults only where the selected model explicitly supports them.
+// Saved per-model choices always win and unrelated quality fields stay independent.
+function preferenceValues(config: AiConfig, model: string, capability: ModelCapability): Values {
+    const parameters = nativeModel(config, capability, model)?.parameters || [];
+    const result: Values = {};
+    const scale = inferMediaScale(config.size);
+    const ratio = inferMediaRatio(config.size);
+    for (const parameter of parameters) {
+        if (parameter.disabledReason || !parameter.options?.length) continue;
+        const candidates = capability === "image" && scale !== "auto"
+            ? parameter.id === "resolution" ? [scale] : parameter.id === "size" ? [config.size, ratio, ratio.replace(":", "x")] : []
+            : capability === "video" && ["resolution", "size"].includes(parameter.id)
+                ? [parseVideoResolution(config.vquality), `${parseVideoResolution(config.vquality)}p`] : [];
+        const option = parameter.options.find(option => candidates.some(value => String(value).toLowerCase() === option.value.toLowerCase()));
+        if (option) result[parameter.id] = option.value;
+    }
+    return result;
+}
+
 export function getNativeParameterDraft(config: AiConfig, model: string, capability: ModelCapability): Values {
     const entry = nativeModel(config, capability, model);
-    const saved = readSaved(config)[scopeKey(model, capability)] || {};
+    const saved = { ...preferenceValues(config, model, capability), ...readSaved(config)[scopeKey(model, capability)] };
     const parameters = effectiveNativeParameters(entry?.parameters || [], saved);
     const defaults = Object.fromEntries(parameters.filter((param) => param.defaultValue !== undefined && !param.disabledReason).map((param) => [param.id, param.defaultValue!]));
     return { ...defaults, ...saved };
@@ -51,7 +71,7 @@ export function getNativeParameterValues(config: AiConfig, model: string, capabi
     if (!entry) throw new Error("当前原生模型或渠道已不可用，请重新选择模型。");
     if (entry.unavailableReason) throw new Error(entry.unavailableReason);
     if (!entry.parameters) throw new Error("模型参数尚未同步，请重新进入工作流。");
-    return resolveNativeParameters(entry.parameters, readSaved(config)[scopeKey(model, capability)] || {});
+    return resolveNativeParameters(entry.parameters, { ...preferenceValues(config, model, capability), ...readSaved(config)[scopeKey(model, capability)] });
 }
 
 export function setNativeParameterValue(config: AiConfig, model: string, capability: ModelCapability, id: string, value: string | number | boolean): string {

@@ -6,11 +6,7 @@ domain=op.47.107.92.13.nip.io
 test -f "$release_dir/services/publisher-gateway/server.mjs"
 test -f "$release_dir/dist/apps/web/index.html"
 test -f /etc/opentu-publisher.env
-# Keep previous hashed chunks available for open tabs and cached app shells.
-previous_assets="$base_dir/current/dist/apps/web/assets"
-if test -d "$previous_assets"; then
-    cp -an "$previous_assets/." "$release_dir/dist/apps/web/assets/"
-fi
+# Releases are self-contained; the previous directory is retained for rollback.
 if ! id opentu-publisher >/dev/null 2>&1; then
     useradd --system --home-dir /var/lib/opentu-publisher --shell /usr/sbin/nologin opentu-publisher
 fi
@@ -18,7 +14,16 @@ install -d -m 700 -o opentu-publisher -g opentu-publisher /var/lib/opentu-publis
 chown root:opentu-publisher /etc/opentu-publisher.env
 chmod 640 /etc/opentu-publisher.env
 chmod -R a+rX "$release_dir"
-install -d -m 755 /var/www/opentu-acme
+install -d -m 755 /var/www/opentu-acme /etc/nginx/snippets
+install -m 644 "$release_dir/services/publisher-gateway/deploy/model-discovery.conf" /etc/nginx/snippets/openfox-model-discovery.conf
+if test -f /etc/nginx/conf.d/openfox-site.conf; then
+    if ! grep -qF 'include /etc/nginx/snippets/openfox-model-discovery.conf;' /etc/nginx/conf.d/openfox-site.conf; then
+        sed -i '/    location \/api\/publisher\/ {/i\    include /etc/nginx/snippets/openfox-model-discovery.conf;\n' /etc/nginx/conf.d/openfox-site.conf
+    fi
+    # Domain cutover owns its independent certificate and vhost. Preserve them on updates.
+    openssl x509 -in /etc/letsencrypt/live/openfox-site/fullchain.pem -noout -checkend 0 -checkhost openfox.vip
+    openssl x509 -in /etc/letsencrypt/live/openfox-site/fullchain.pem -noout -checkhost www.openfox.vip
+else
 certificate_dir="/etc/letsencrypt/live/$domain"
 if test -f /etc/opentu-publisher/tls/fullchain.pem && test -f /etc/opentu-publisher/tls/privkey.pem; then
     certificate_dir=/etc/opentu-publisher/tls
@@ -31,6 +36,7 @@ if ! test -f "$certificate_dir/fullchain.pem" || ! test -f "$certificate_dir/pri
 fi
 openssl x509 -in "$certificate_dir/fullchain.pem" -noout -checkend 0 -checkhost "$domain"
 sed "s|/etc/letsencrypt/live/$domain/|$certificate_dir/|g" "$release_dir/services/publisher-gateway/deploy/nginx-https.conf" > /etc/nginx/conf.d/opentu-test.conf
+fi
 nginx -t
 ln -sfn "$release_dir" "$base_dir/current"
 install -m 644 "$release_dir/services/publisher-gateway/deploy/opentu-publisher.service" /etc/systemd/system/opentu-publisher.service

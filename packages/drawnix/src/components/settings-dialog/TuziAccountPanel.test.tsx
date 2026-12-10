@@ -53,10 +53,16 @@ const {
   createBridgeToken: vi.fn(),
 }));
 
+vi.mock('../shared/hover', () => ({
+  HoverTip: ({ children }: { children: React.ReactNode }) => children,
+}));
+
 vi.mock('../../services/tuzi-postmessage-bridge', () => ({
   isTuziBridgeConnected: () => bridgeState.connected,
   getTuziBridgeContext: () => bridgeState.context,
   createTuziSystemToken: createBridgeToken,
+  getTuziBridgeError: () => null,
+  getTuziTokenManagementUrl: () => 'https://api.aiw520.com/keys',
 }));
 
 vi.mock('../../services/tuzi-session-api', () => ({
@@ -299,7 +305,7 @@ describe('TuziAccountPanel', () => {
       name: '获取 ID 和个人令牌',
     });
     expect(personalSettingsLink.getAttribute('href')).toBe(
-      'https://api.tu-zi.com/console/personal'
+      'https://api.aiw520.com/profile'
     );
     expect(personalSettingsLink.getAttribute('target')).toBe('_blank');
     expect(personalSettingsLink.getAttribute('rel')).toBe(
@@ -309,15 +315,15 @@ describe('TuziAccountPanel', () => {
       name: '查看教程',
     });
     expect(tokenGuideLink.getAttribute('href')).toBe(
-      'https://wiki.tu-zi.com/s/8c61a536-7a59-4410-a5e2-8dab3d041958/zh-cn/doc/opentuid-ZUZUoZjTgm'
+      'https://api.aiw520.com/docs'
     );
     expect(tokenGuideLink.getAttribute('target')).toBe('_blank');
     expect(tokenGuideLink.getAttribute('rel')).toBe('noopener noreferrer');
     const topUpLink = screen.getByRole('link', {
-      name: '充值（打开 Tuzi 充值页面）',
+      name: '充值（打开 OpenFox 充值页面）',
     });
     expect(topUpLink.getAttribute('href')).toBe(
-      'https://api.tu-zi.com/console/topup'
+      'https://api.aiw520.com/wallet'
     );
     expect(topUpLink.getAttribute('target')).toBe('_blank');
     expect(topUpLink.getAttribute('rel')).toBe('noopener noreferrer');

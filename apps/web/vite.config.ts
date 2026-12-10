@@ -117,14 +117,10 @@ const PRECACHE_ALWAYS_INCLUDE = new Set([
   '/favicon.ico',
 ]);
 const DEV_FRAME_ANCESTORS =
-  "'self' localhost:* 127.0.0.1:* http://192.168.50.225:* https://api.tu-zi.com";
+  "'self' localhost:* 127.0.0.1:* http://192.168.50.225:* https://openfox.vip https://www.openfox.vip https://api.aiw520.com";
 const DEV_SERVER_PORT = Number(
   process.env.OPENTU_PORT || process.env.VITE_PORT || process.env.PORT || 7200
 );
-const TUZI_LOCAL_GATEWAY_TARGET =
-  process.env.VITE_TUZI_LOCAL_GATEWAY_TARGET || 'http://127.0.0.1:4173';
-const TUZI_SESSION_PROXY_TARGET =
-  process.env.VITE_TUZI_SESSION_PROXY_TARGET || 'https://api.tu-zi.com';
 const LAYER_DECOMPOSER_PROXY_TARGET =
   process.env.VITE_LAYER_DECOMPOSER_PROXY_TARGET || 'http://127.0.0.1:8090';
 
@@ -195,50 +191,6 @@ function createLayerDecomposerProxy(): Record<string, ProxyOptions> {
       secure: false,
     },
   };
-}
-
-function createTuziLocalGatewayProxy(): Record<string, ProxyOptions> {
-  const paths = [
-    '/api',
-    '/oauth',
-    '/v1',
-    '/v1beta',
-    '/v2',
-    '/pg',
-    '/async',
-    '/mj',
-    '/suno',
-    '/kling',
-    '/jimeng',
-    '/fapiao',
-    '/integration',
-    '/mrmgr',
-    '/fast',
-    '/relax',
-    '/turbo',
-    '/default',
-    '/async-results',
-    '/local-async-image-requests',
-    '/task-images',
-    '/image-cache',
-    '/log/get-request',
-    '/internal/image-origin/health',
-    '/get-async',
-    '/livez',
-    '/readyz',
-  ];
-
-  return Object.fromEntries(
-    paths.map((pathPrefix) => [
-      pathPrefix,
-      {
-        target: TUZI_LOCAL_GATEWAY_TARGET,
-        changeOrigin: false,
-        secure: false,
-        ws: true,
-      },
-    ])
-  );
 }
 
 function isFileDescriptorLimitError(error: unknown): boolean {
@@ -1222,25 +1174,10 @@ export default defineConfig({
         '/api/publisher/': publisherDevProxy,
         '/publisher': publisherDevProxy,
       } : {}),
-      '/__opentu_tuzi_proxy__/api/': {
-        target: 'https://api.tu-zi.com',
-        changeOrigin: true,
-        secure: true,
-        rewrite: (requestPath: string) =>
-          requestPath.replace(/^\/__opentu_tuzi_proxy__\/api/, ''),
-      },
-      '/__opentu_tuzi_session__/': {
-        target: TUZI_SESSION_PROXY_TARGET,
-        changeOrigin: true,
-        secure: TUZI_SESSION_PROXY_TARGET.startsWith('https://'),
-        rewrite: (requestPath: string) =>
-          requestPath.replace(/^\/__opentu_tuzi_session__/, ''),
-      },
       ...createLayerDecomposerProxy(),
-      ...createTuziLocalGatewayProxy(),
     },
     headers: {
-      'Content-Security-Policy': `default-src 'self' https: data: blob:; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://umami.tu-zi.com https://wiki.tu-zi.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' http: https: ws: wss: data: blob:; frame-ancestors ${DEV_FRAME_ANCESTORS};`,
+      'Content-Security-Policy': `default-src 'self' https: data: blob:; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' http: https: ws: wss: data: blob:; frame-ancestors ${DEV_FRAME_ANCESTORS};`,
     },
   },
 
@@ -1249,7 +1186,7 @@ export default defineConfig({
     host: process.env.OPENTU_HOST || 'localhost',
     headers: {
       'Content-Security-Policy':
-        "upgrade-insecure-requests; default-src 'self' https: data: blob:; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://umami.tu-zi.com https://wiki.tu-zi.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: data: blob:; frame-ancestors 'self' localhost:* 127.0.0.1:* https://api.tu-zi.com;",
+        "upgrade-insecure-requests; default-src 'self' https: data: blob:; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: data: blob:; frame-ancestors 'self' localhost:* 127.0.0.1:* https://api.aiw520.com;",
     },
   },
 

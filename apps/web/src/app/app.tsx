@@ -1,3 +1,6 @@
+import { PendingPersistence } from './pending-persistence';
+import { OPENFOX_KEYS_URL, OPENFOX_WALLET_URL } from '../../../../packages/drawnix/src/utils/provider-base-url';
+import { API_AUTH_ERROR_EVENT, type ApiAuthErrorDetail, classifyApiAccountError } from '../../../../packages/drawnix/src/utils/api-auth-error-event';
 import {
   useState,
   useEffect,
@@ -21,14 +24,10 @@ import {
   markTabSyncVersion,
   requestServiceWorkerIdlePrefetch,
   MessagePlugin,
-  hasTuziSystemToken,
-  importLocalTuziCredentials,
-  isLocalTuziSession,
-  isTuziEmbeddedMode,
-  syncTuziSessionProvidersOnStartup,
 } from '@drawnix/drawnix/runtime';
 import type {
   PlaitBoard,
+  PlaitOperation,
   PlaitElement,
   PlaitTheme,
   Viewport,
@@ -38,6 +37,8 @@ import { collectAndDownloadErrorLog } from '../utils/error-log-exporter';
 import {
   readExperienceVersion,
   writeExperienceVersion,
+  shouldShowWorkbenchHome,
+  markWorkbenchHomeSeen,
   type ExperienceVersion,
 } from './experience-version';
 import styles from './app.module.scss';
@@ -57,8 +58,6 @@ const NewExperienceSettingsOverlay = lazy(() =>
     default: module.NewExperienceSettingsOverlay,
   }))
 );
-
-importLocalTuziCredentials();
 
 const loadDrawnix = createCachedLoader(() =>
   import('@drawnix/drawnix').then((module) => ({
@@ -86,7 +85,7 @@ const entryNames = { home: '工作台', legacy: '自由画布', new: '无限画�
 
 function CanvasEntryLoading({ target }: { target: EntryTarget }) {
   return <div className={styles.entryLoading} data-testid="entry-loading" role="status" aria-live="polite">
-    <div className={styles.entryLoadingHeader} aria-hidden="true"><strong>OpenTu</strong><span>{entryNames[target]}</span></div>
+    <div className={styles.entryLoadingHeader} aria-hidden="true"><strong>OpenFox</strong><span>{entryNames[target]}</span></div>
     <div className={styles.entryLoadingBody}>
       <LoaderCircle className={styles.loadingIndicator} size={20} aria-hidden="true" />
       <span>正在打开{entryNames[target]}...</span>
@@ -144,39 +143,6 @@ function updateBootStatus(options: { progress?: number; tip?: string }): void {
   getBootController()?.setProgress?.(options.progress, {
     tip: options.tip,
     source: 'phase',
-  });
-}
-
-let tuziStartupPromise: Promise<boolean> | null = null;
-
-function shouldWaitForTuziStartup(): boolean {
-  return (isTuziEmbeddedMode() || isLocalTuziSession()) && hasTuziSystemToken();
-}
-
-function getTuziStartupPromise(): Promise<boolean> | null {
-  if (!shouldWaitForTuziStartup()) {
-    return null;
-  }
-  if (!tuziStartupPromise) {
-    updateBootStatus({
-      progress: 88,
-      tip: '正在加载 Tuzi 供应商和模型，请稍候...',
-    });
-    tuziStartupPromise = syncTuziSessionProvidersOnStartup();
-  }
-  return tuziStartupPromise;
-}
-
-async function waitForTuziStartup(
-  startupPromise: Promise<boolean> | null
-): Promise<void> {
-  if (!startupPromise) return;
-  const synchronized = await startupPromise;
-  updateBootStatus({
-    progress: synchronized ? 96 : 92,
-    tip: synchronized
-      ? 'Tuzi 供应商模型已就绪，正在进入工作台...'
-      : 'Tuzi 数据同步未完成，正在进入工作台...',
   });
 }
 
@@ -272,9 +238,26 @@ export function App() {
     }
   );
   const [showNewHome, setShowNewHome] = useState(
-    () => !window.location.pathname.startsWith('/workflow') && new URLSearchParams(window.location.search).get('view') !== 'canvas' && new URLSearchParams(window.location.search).get('experience') !== 'legacy'
+    () => shouldShowWorkbenchHome(new URL(window.location.href))
   );
   const [showHomeSettings, setShowHomeSettings] = useState(false);
+  useEffect(() => {
+    const handleAccountError = (event: Event) => {
+      const detail = (event as CustomEvent<ApiAuthErrorDetail>).detail;
+      const reason = detail.reason || classifyApiAccountError(detail.message);
+      if (!reason) return;
+      event.preventDefault();
+      if (reason === 'balance') {
+        MessagePlugin.warning({ content: <span>余额或令牌额度不足。<a href={OPENFOX_WALLET_URL} target="_blank" rel="noopener noreferrer">查看余额</a> · <a href={OPENFOX_KEYS_URL} target="_blank" rel="noopener noreferrer">管理令牌额度</a></span>, duration: 12000 });
+        return;
+      }
+      MessagePlugin.info({ content: reason === 'missing' ? '请先完成 OpenFox 令牌与模型配置，输入内容已保留。' : '令牌无效或已过期，请重新配置。', duration: 5000 });
+      setShowHomeSettings(true);
+    };
+    window.addEventListener(API_AUTH_ERROR_EVENT, handleAccountError, true);
+    return () => window.removeEventListener(API_AUTH_ERROR_EVENT, handleAccountError, true);
+  }, []);
+
   const { pending, failed, navigate, cancel } = useEntryTransition(preloadEntry);
   const isNewExperience = experienceVersion === 'new';
   const isNewHome = showNewHome;
@@ -299,7 +282,7 @@ export function App() {
       const workflow = url.pathname === '/workflow' || url.pathname.startsWith('/workflow/');
       const version = workflow ? 'new' : url.searchParams.get('experience');
       if (version === 'new' || version === 'legacy') setExperienceVersion(version);
-      setShowNewHome(!workflow && url.searchParams.get('view') !== 'canvas' && version !== 'legacy');
+      setShowNewHome(shouldShowWorkbenchHome(url));
     };
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
@@ -314,21 +297,7 @@ export function App() {
       setExperienceVersion(version);
       setShowNewHome(!url.pathname.startsWith('/workflow') && url.searchParams.get('view') !== 'canvas');
       setShowHomeSettings(false);
-      window.history.replaceState(window.history.state, '', url);
-    });
-  };
-  const openWorkbenchHome = () => {
-    void navigate('home', () => {
-      if (experienceVersion === 'new' && !showNewHome) {
-        experienceNavigation(new URL(window.location.href), 'legacy', 'new');
-      }
-      setShowNewHome(true);
-      setShowHomeSettings(false);
-      const url = new URL(window.location.href);
-      url.pathname = '/';
-      url.searchParams.delete('experience');
-      url.searchParams.delete('view');
-      window.history.pushState(window.history.state, '', url);
+      if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
     });
   };
   const preloadIntent = (event: SyntheticEvent) => {
@@ -384,7 +353,9 @@ export function App() {
   // 标记本标签页是否有用户主动修改（只有用户修改过才在 visibilitychange 时保存）
   const localDirtyRef = useRef<boolean>(false);
   // 标记当前标签页是否还有未落盘的本地变更（含元素与 viewport）
-  const hasPendingPersistenceRef = useRef<boolean>(false);
+  const [pendingPersistence] = useState(() => new PendingPersistence());
+  const tabSyncRequestRef = useRef(0);
+  const appliedSyncDataRef = useRef<BoardChangeData | null>(null);
 
   // 使用 useDocumentTitle hook 管理页面标题
   useDocumentTitle(currentBoardId);
@@ -419,7 +390,7 @@ export function App() {
         !snapshot ||
         !boardId ||
         snapshot.boardId !== boardId ||
-        !hasPendingPersistenceRef.current
+        !pendingPersistence.hasPending
       ) {
         return;
       }
@@ -464,7 +435,6 @@ export function App() {
   // Initialize workspace and handle migration
   useEffect(() => {
     const initialize = async () => {
-      importLocalTuziCredentials();
       // 检查是否需要显示崩溃恢复对话框
       if (
         crashRecoveryService.shouldShowSafeModePrompt() &&
@@ -475,20 +445,13 @@ export function App() {
         return;
       }
 
-      const tuziStartup = crashRecoveryService.isSafeMode()
-        ? null
-        : getTuziStartupPromise();
-
       // Prevent duplicate initialization in StrictMode
       if (appInitialized) {
         // 等待 workspaceService 完全初始化
         const workspaceService = WorkspaceService.getInstance();
         // 首屏壳子已可挂载，不再等待工作区数据恢复完成才结束启动遮罩。
-        if (!tuziStartup) {
-          setIsLoading(false);
-        }
+        setIsLoading(false);
         await workspaceService.waitForInitialization();
-        void waitForTuziStartup(tuziStartup);
         // 使用 switchBoard 确保加载完整数据
         const currentBoardId = workspaceService.getState().currentBoardId;
         // 验证画板是否存在，防止旧状态中的 currentBoardId 指向不存在的画板
@@ -510,7 +473,6 @@ export function App() {
             nextData,
             currentBoard.updatedAt
           );
-          hasPendingPersistenceRef.current = false;
           setValue(nextData);
         }
         setIsLoading(false);
@@ -523,9 +485,7 @@ export function App() {
       try {
         const workspaceService = WorkspaceService.getInstance();
         // boot loading 只覆盖首屏壳子资源，不阻塞后续工作区初始化与缓存预热。
-        if (!tuziStartup) {
-          setIsLoading(false);
-        }
+        setIsLoading(false);
         await workspaceService.initialize();
 
         // Check and perform migration if needed
@@ -637,7 +597,7 @@ export function App() {
           setCurrentBoardId(currentBoard.id);
           // 持久化到 sessionStorage，确保标签页隔离
           workspaceService.persistCurrentBoardId(currentBoard.id);
-          hasPendingPersistenceRef.current = false;
+          pendingPersistence.reset();
         }
 
         if (currentBoard) {
@@ -664,11 +624,11 @@ export function App() {
               updatedAt: closeSnapshot.updatedAt,
             };
             const restoredBoardId = currentBoard.id;
+            const restoreRevision = pendingPersistence.begin();
             void workspaceService
               .saveBoard(restoredBoardId, initialData)
               .then(() => {
-                hasPendingPersistenceRef.current = false;
-                clearBoardCloseSnapshot(restoredBoardId);
+                if (pendingPersistence.complete(restoreRevision)) clearBoardCloseSnapshot(restoredBoardId);
               })
               .catch((error: Error) => {
                 console.warn(
@@ -694,7 +654,6 @@ export function App() {
             initialData,
             currentBoard.updatedAt
           );
-          hasPendingPersistenceRef.current = false;
 
           // 先设置原始元素，让页面先渲染
           setValue(initialData);
@@ -717,8 +676,6 @@ export function App() {
             });
         }
 
-        // Tuzi 供应商/模型同步在后台进行，不阻塞工作区首屏进入。
-        void waitForTuziStartup(tuziStartup);
       } catch (error) {
         console.error('[App] Initialization failed:', error);
         setInitError(error instanceof Error ? error : new Error(String(error)));
@@ -749,7 +706,7 @@ export function App() {
 
         // 切换画布时重置脏标志，新画布的初始数据不需要保存
         localDirtyRef.current = false;
-        hasPendingPersistenceRef.current = false;
+        pendingPersistence.reset();
 
         // 在设置 state 之前，预先恢复失效的视频 URL
         const elements = await recoverVideoUrlsInElements(board.elements || []);
@@ -824,12 +781,21 @@ export function App() {
   }, [currentBoardId, handleBoardSwitch]);
 
   // Handle tab sync (when other tab modified data)
-  const handleTabSyncNeeded = useCallback(async () => {
-    // 设置同步标志，防止同步期间的 onChange 触发保存（保存旧数据覆盖新数据）
-    isSyncingRef.current = true;
+  const handleTabSyncNeeded = useCallback(async (): Promise<boolean> => {
+    if (pendingPersistence.hasPending || isSyncingRef.current) return false;
+    const workspaceService = WorkspaceService.getInstance();
+    const syncBoardId = workspaceService.getState().currentBoardId;
+    if (!syncBoardId) return false;
+    const requestId = ++tabSyncRequestRef.current;
+    const revision = pendingPersistence.currentRevision;
+    const canApply = () =>
+      tabSyncRequestRef.current === requestId &&
+      pendingPersistence.currentRevision === revision &&
+      !pendingPersistence.hasPending &&
+      workspaceService.getState().currentBoardId === syncBoardId;
+    let applied = false;
 
     try {
-      const workspaceService = WorkspaceService.getInstance();
       let currentBoard = workspaceService.getCurrentBoard();
 
       // 如果画板未加载（getCurrentBoard 返回 null），先通过 switchBoard 加载
@@ -837,7 +803,7 @@ export function App() {
         const currentBoardId = workspaceService.getState().currentBoardId;
         if (!currentBoardId) {
           console.warn('[App] handleTabSyncNeeded: no current board ID');
-          return;
+          return false;
         }
 
         // 验证画板是否存在
@@ -846,7 +812,7 @@ export function App() {
             '[App] handleTabSyncNeeded: board not found',
             currentBoardId
           );
-          return;
+          return true;
         }
 
         try {
@@ -857,49 +823,80 @@ export function App() {
             '[App] handleTabSyncNeeded: failed to load board',
             error
           );
-          return;
+          return false;
         }
       }
 
       // 使用 reloadBoard 强制从 IndexedDB 重新加载数据（而不是使用缓存）
-      const updatedBoard = await workspaceService.reloadBoard(currentBoard.id);
+      const updatedBoard = await workspaceService.reloadBoard(
+        currentBoard.id,
+        canApply
+      );
 
       if (updatedBoard) {
         // 恢复视频 URL
         const elements = await recoverVideoUrlsInElements(
           updatedBoard.elements || []
         );
+        if (!canApply()) return false;
         const nextData = {
           children: elements,
           viewport: updatedBoard.viewport,
           theme: updatedBoard.theme,
         };
+        isSyncingRef.current = true;
+        appliedSyncDataRef.current = nextData;
+        applied = true;
         updateLatestBoardData(
           updatedBoard.id,
           nextData,
           updatedBoard.updatedAt
         );
-        hasPendingPersistenceRef.current = false;
+        pendingPersistence.reset();
 
         // 更新 React 状态，触发重新渲染
         setValue(nextData);
+        return true;
       }
+      return false;
     } catch (error) {
       console.error('[App] Failed to sync board data:', error);
       // 如果同步失败，降级到刷新页面
-      void safeReload();
+      if (canApply()) {
+        void safeReload();
+        return true;
+      }
+      return false;
     } finally {
       // 延迟清除同步标志，等待 React 重渲染完成后 onChange 触发的保存被跳过
       // React 18 的批量更新可能在下一帧才执行，所以使用 setTimeout 确保足够延迟
-      setTimeout(() => {
-        isSyncingRef.current = false;
-      }, 100);
+      if (applied) {
+        setTimeout(() => {
+          if (tabSyncRequestRef.current !== requestId) return;
+          isSyncingRef.current = false;
+          appliedSyncDataRef.current = null;
+        }, 100);
+      }
     }
-  }, [updateLatestBoardData]);
+  }, [pendingPersistence, updateLatestBoardData]);
 
   // Handle board changes (auto-save)
   const handleBoardChange = useCallback(
-    (data: BoardChangeData) => {
+    (data: BoardChangeData & { operations?: PlaitOperation[] }) => {
+      // Selection is transient; viewport has its own debounced persistence path.
+      // Keep empty/legacy batches and mixed content/theme edits on the save path.
+      if (
+        data.children === latestBoardDataRef.current?.children &&
+        data.theme === latestBoardDataRef.current?.theme &&
+        data.operations?.length &&
+        data.operations.every(
+          (operation) =>
+            operation.type === 'set_selection' ||
+            operation.type === 'set_viewport'
+        )
+      ) {
+        return;
+      }
       setValue(data);
       // 同步更新最新 viewport
       latestViewportRef.current = data.viewport;
@@ -910,14 +907,17 @@ export function App() {
         return;
       }
 
-      // 同步期间不保存，防止用旧数据覆盖其他标签页保存的新数据
-      if (isSyncingRef.current) {
+      // 仅跳过同步快照自身的回写，期间新插入的节点仍正常保存。
+      if (
+        isSyncingRef.current &&
+        data.children === appliedSyncDataRef.current?.children
+      ) {
         return;
       }
 
       // 标记本标签页有用户主动修改
       localDirtyRef.current = true;
-      hasPendingPersistenceRef.current = true;
+      const persistenceRevision = pendingPersistence.begin();
 
       // Save to current board
       const workspaceService = WorkspaceService.getInstance();
@@ -931,13 +931,18 @@ export function App() {
         return;
       }
 
+      if (viewportSaveTimerRef.current) {
+        clearTimeout(viewportSaveTimerRef.current);
+        viewportSaveTimerRef.current = null;
+      }
       updateLatestBoardData(currentBoard.id, data);
 
       workspaceService
         .saveCurrentBoard(data)
         .then(() => {
-          hasPendingPersistenceRef.current = false;
-          clearBoardCloseSnapshot(currentBoard.id);
+          if (pendingPersistence.complete(persistenceRevision)) {
+            clearBoardCloseSnapshot(currentBoard.id);
+          }
           // 通知其他标签页数据已更新
           markTabSyncVersion(currentBoard.id);
         })
@@ -945,7 +950,7 @@ export function App() {
           console.error('[App] Failed to save board:', err);
         });
     },
-    [updateLatestBoardData]
+    [pendingPersistence, updateLatestBoardData]
   );
 
   // Handle viewport changes (pan/zoom) - 单独保存 viewport
@@ -962,26 +967,37 @@ export function App() {
         };
       }
 
-      // 同步期间不保存 viewport，防止用旧数据覆盖
-      if (isSyncingRef.current) {
+      // 同步快照的视口不回写，用户随后移动视口仍正常保存。
+      if (
+        isSyncingRef.current &&
+        viewport === appliedSyncDataRef.current?.viewport
+      ) {
         return;
       }
 
-      hasPendingPersistenceRef.current = true;
+      if (!isDataReadyRef.current) return;
+      const workspaceService = WorkspaceService.getInstance();
+      const boardId = workspaceService.getCurrentBoard()?.id;
+      if (!boardId) return;
+      localDirtyRef.current = true;
+      const persistenceRevision = pendingPersistence.begin();
 
       // 防抖保存
       if (viewportSaveTimerRef.current) {
         clearTimeout(viewportSaveTimerRef.current);
       }
       viewportSaveTimerRef.current = setTimeout(() => {
+        viewportSaveTimerRef.current = null;
         // 再次检查同步状态
-        if (isSyncingRef.current) {
+        if (
+          isSyncingRef.current &&
+          viewport === appliedSyncDataRef.current?.viewport
+        ) {
           return;
         }
 
-        const workspaceService = WorkspaceService.getInstance();
         const currentBoard = workspaceService.getCurrentBoard();
-        if (currentBoard) {
+        if (currentBoard?.id === boardId) {
           // 只保存 viewport，不影响其他数据
           workspaceService
             .saveCurrentBoard({
@@ -990,8 +1006,10 @@ export function App() {
               theme: currentBoard.theme,
             })
             .then(() => {
-              hasPendingPersistenceRef.current = false;
-              clearBoardCloseSnapshot(currentBoard.id);
+              if (pendingPersistence.complete(persistenceRevision)) {
+                clearBoardCloseSnapshot(currentBoard.id);
+              }
+              markTabSyncVersion(currentBoard.id);
             })
             .catch((err: Error) => {
               console.error('[App] Failed to save viewport:', err);
@@ -999,7 +1017,7 @@ export function App() {
         }
       }, VIEWPORT_SAVE_DEBOUNCE);
     },
-    [updateLatestBoardData]
+    [pendingPersistence]
   );
 
   // 页面关闭/隐藏前保存当前画布快照，并尽量 flush 到 IndexedDB
@@ -1014,7 +1032,7 @@ export function App() {
       }
 
       // 同步期间不保存，防止旧数据覆盖
-      if (isSyncingRef.current) {
+      if (isSyncingRef.current && !pendingPersistence.hasPending) {
         return;
       }
 
@@ -1139,6 +1157,7 @@ export function App() {
       {isNewHome && (
         <Suspense fallback={<CanvasEntryLoading target="home" />}>
           <NewExperienceHome
+            onShown={markWorkbenchHomeSeen}
             currentBoardId={currentBoardId}
             hasCanvasContent={value.children.length > 0}
             canvasType={experienceVersion}
@@ -1152,7 +1171,6 @@ export function App() {
       {showHomeSettings && <Suspense fallback={<div className={styles.transitionNotice} role="status">正在加载配置...</div>}><NewExperienceSettingsOverlay initialView="providers" onClose={() => setShowHomeSettings(false)} /></Suspense>}
       {isNewExperience && !isNewHome ? <Suspense fallback={<CanvasEntryLoading target="new" />}>
         <NewCanvasHost boardId={currentBoardId} onLegacy={() => switchExperience('legacy')}
-          onHome={openWorkbenchHome}
           onProviderSettings={() => setShowHomeSettings(true)} />
       </Suspense> : !isNewExperience && !isNewHome && <div
         style={{
@@ -1163,7 +1181,6 @@ export function App() {
         <Suspense fallback={<CanvasEntryLoading target="legacy" />}>
           <Drawnix
             canvasLayout="workbench"
-            onBackToNewHome={openWorkbenchHome}
             onSwitchToLegacy={() => switchExperience('new')}
             onOpenWorkflowMode={() => switchExperience('new')}
             value={value.children}

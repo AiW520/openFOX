@@ -98,17 +98,6 @@ export const BUILT_IN_TOOL_MANIFESTS: ToolDefinition[] = [
     defaultHeight: 700,
   },
   {
-    id: 'chat-mj',
-    name: 'Chat-MJ',
-    description: 'ChatGPT Web 聊天界面，支持 Midjourney 绘图代理；外部工具暂不支持知识库上下文',
-    icon: React.createElement(MessageIcon),
-    category: ToolCategory.AI_TOOLS,
-    url: 'https://vercel.ddaiai.com/#/?settings={"key":"${apiKey}","url":"https://api.tu-zi.com"}',
-    defaultWidth: 1000,
-    defaultHeight: 700,
-    permissions: [...DEFAULT_TOOL_PERMISSIONS],
-  },
-  {
     id: IMAGE_INSPECTION_TOOL_ID,
     name: '生图巡检报表',
     description: '自动测试各分组生图模型的比例与尺寸，并汇总真实图片 URL',

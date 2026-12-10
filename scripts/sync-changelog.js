@@ -37,6 +37,8 @@ function stripCommitLink(line) {
 
 // 判断条目是否为噪音（对用户无价值）
 function isNoiseEntry(text) {
+  // Upstream-specific account integrations are not available in OpenFox.
+  if (/tu-zi|tuzi|兔子|扫码|二维码/i.test(text)) return true;
   // 版本号 bump
   if (/^(bump|update)\s+(app\s+)?version\s+to\s/i.test(text)) return true;
   if (/^更新(应用)?版本至/i.test(text)) return true;

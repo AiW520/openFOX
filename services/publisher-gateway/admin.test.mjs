@@ -49,6 +49,7 @@ test('sharing toggle distinguishes unsaved changes, failed saves and confirmed s
   await flush();
   assert.equal(status(), '待保存开放');
   assert.equal(document.getElementById('message').textContent, '保存失败');
+  assert.equal(document.getElementById('saveState').textContent, '保存未完成，请重试');
   assert.equal(savedEnabled, false);
   rejectSave = false;
   submit();
@@ -56,6 +57,9 @@ test('sharing toggle distinguishes unsaved changes, failed saves and confirmed s
   await flush();
   assert.equal(status(), '共享已开放');
   assert.equal(savedEnabled, true);
+  assert.equal(document.getElementById('saveState').textContent, '设置已同步');
+  document.dispatchEvent(new window.Event('publisher-editor-change'));
+  assert.equal(document.getElementById('saveState').textContent, '有未保存的更改');
   assert.equal(readCount, 2);
   assert.equal(document.getElementById('enabled').disabled, false);
   toggle(false);

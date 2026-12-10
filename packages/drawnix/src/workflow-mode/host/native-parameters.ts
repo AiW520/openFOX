@@ -2,6 +2,7 @@ import {
   getAllBuiltInModelConfigs,
   getCompatibleParams,
   getModelConfig,
+  isGPTImage26ModelId,
   type ParamConfig,
 } from '../../constants/model-config';
 import {
@@ -21,6 +22,7 @@ import type {
 export const PARAMETER_CONSUMERS: Record<Capability, Record<string, string>> = {
   image: {
     size: 'image adapters: request.size',
+    imageSize: 'Gemini generateContent generationConfig.imageConfig.imageSize',
     resolution: 'image-size-quality-resolver.resolveImageResolutionTier',
     quality: 'image-size-quality-resolver / Gemini image options',
     thinking: 'Gemini generateContent generationConfig.thinkingConfig',
@@ -90,6 +92,7 @@ export const PARAMETER_CONSUMERS: Record<Capability, Record<string, string>> = {
 
 const ADAPTER_PARAMETER_IDS: Record<string, string[]> = {
   'gemini-image-adapter': [
+    'imageSize',
     'size',
     'quality',
     'resolution',
@@ -288,7 +291,7 @@ export function describeNativeModel(
   capability: Capability
 ): Pick<WorkflowChannel['models'][number], 'parameters' | 'referenceInputs'> {
   const normalizedModelId = modelId.toLowerCase();
-  // Tuzi discovery may return a concrete Kling version while OpenTu's
+  // OpenFox discovery may return a concrete Kling version while OpenTu's
   // contract is declared on the capability model. Resolve that alias before
   // loading parameters so local channels receive the same dedicated fields.
   const physicalSeedance = normalizedModelId.match(
@@ -331,6 +334,7 @@ export function describeNativeModel(
   if (
     capability === 'image' &&
     known?.imageDefaults &&
+    !isGPTImage26ModelId(modelId) &&
     !modelId.startsWith('mj') &&
     !parameters.some((parameter) => parameter.id === 'size')
   ) {
@@ -416,7 +420,8 @@ export function describeNativeModel(
 
 export function extendAdapterParameters(
   parameters: NativeParameter[],
-  adapterId?: string
+  adapterId?: string,
+  modelId?: string
 ): NativeParameter[] {
   const result = [...parameters];
   const add = (parameter: NativeParameter) => {
@@ -449,6 +454,9 @@ export function extendAdapterParameters(
       defaultValue: 1,
     });
     add(enumeration('response_format', '返回格式', ['url', 'b64_json']));
+  }
+  if (isGPTImage26ModelId(modelId)) {
+    return result.filter(parameter => ['n', 'response_format'].includes(parameter.id));
   }
   if (
     adapterId === 'gpt-image-adapter' ||

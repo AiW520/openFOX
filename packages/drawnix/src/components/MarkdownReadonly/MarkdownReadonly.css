@@ -214,6 +214,15 @@
   margin-top: 0.7em;
 }
 
+.markdown-readonly.card-markdown-viewer strong {
+  color: #111827;
+  font-weight: 700;
+}
+
+.markdown-readonly.card-markdown-viewer p + p {
+  margin-top: 0.7em;
+}
+
 .markdown-readonly.chat-markdown {
   width: 100%;
 }

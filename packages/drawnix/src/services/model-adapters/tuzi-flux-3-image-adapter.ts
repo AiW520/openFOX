@@ -41,7 +41,7 @@ export function buildTuziFlux3ImageRequestBody(
     !TUZI_FLUX_3_IMAGE_RESOLUTIONS.includes(resolution)
   ) {
     throw new Error(
-      'Tuzi Flux 3 分辨率必须为 1k、2k 或 4k；官方 768sq、1.5k 档位尚未验证'
+      'OpenFox Flux 3 分辨率必须为 1k、2k 或 4k；官方 768sq、1.5k 档位尚未验证'
     );
   }
   const format = params.response_format ?? 'url';
@@ -101,7 +101,7 @@ export function buildTuziFlux3ImageRequestBody(
 
 export const tuziFlux3ImageAdapter: ImageModelAdapter = {
   id: 'tuzi-flux-3-image-adapter',
-  label: 'Tuzi Flux 3 Image',
+  label: 'OpenFox Flux 3 Image',
   kind: 'image',
   docsUrl: 'https://docs.bfl.ml/flux_3/flux3_image_overview',
   matchRequestSchemas: ['tuzi.image.flux-3-generation-json'],
@@ -129,14 +129,14 @@ export const tuziFlux3ImageAdapter: ImageModelAdapter = {
       /^\s*(?:<!doctype|<html)/i.test(text)
     ) {
       throw new Error(
-        'Tuzi Flux 3 接口返回 HTML 网页，无法解析图片。请检查服务地址并使用 /v1/images/generations'
+        'OpenFox Flux 3 接口返回 HTML 网页，无法解析图片。请检查服务地址并使用 /v1/images/generations'
       );
     }
     let data;
     try {
       data = JSON.parse(text);
     } catch {
-      throw new Error(`Tuzi Flux 3 接口未返回 JSON (HTTP ${response.status})`);
+      throw new Error(`OpenFox Flux 3 接口未返回 JSON (HTTP ${response.status})`);
     }
     if (!response.ok) {
       throw Object.assign(
@@ -145,7 +145,7 @@ export const tuziFlux3ImageAdapter: ImageModelAdapter = {
             data?.message ||
             (typeof data?.error === 'string'
               ? data.error
-              : `Tuzi Flux 3 请求失败: ${response.status}`)
+              : `OpenFox Flux 3 请求失败: ${response.status}`)
         ),
         { httpStatus: response.status }
       );
@@ -158,7 +158,7 @@ export const tuziFlux3ImageAdapter: ImageModelAdapter = {
         )
       : [];
     if (!images.length) {
-      throw new Error('Tuzi Flux 3 API 未返回有效的图片数据');
+      throw new Error('OpenFox Flux 3 API 未返回有效的图片数据');
     }
     const normalized = {
       ...data,

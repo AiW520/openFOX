@@ -33,8 +33,6 @@ type SharedPricingResponseCacheEntry = {
   response: PricingApiResponse;
 };
 
-const TUZI_ROOT_HOST = 'tu-zi.com';
-const TUZI_API_HOST = 'api.tu-zi.com';
 const DEFAULT_GROUP_NAME = 'default';
 export const DEFAULT_TUZI_CNY_PER_USD = 0.7;
 export const MODEL_PRICING_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -68,33 +66,8 @@ export function derivePricingUrl(baseUrl: string): string {
   }
 }
 
-function isTuziProvider(baseUrl: string): boolean {
-  try {
-    const hostname = new URL(baseUrl).hostname.toLowerCase();
-    return hostname === TUZI_ROOT_HOST || hostname.endsWith(`.${TUZI_ROOT_HOST}`);
-  } catch {
-    return false;
-  }
-}
-
-function isTuziPricingUrl(pricingUrl: string): boolean {
-  const normalized = normalizePricingUrl(pricingUrl);
-  if (!normalized) return false;
-
-  try {
-    const url = new URL(normalized);
-    const hostname = url.hostname.toLowerCase();
-    return (
-      (hostname === TUZI_ROOT_HOST || hostname.endsWith(`.${TUZI_ROOT_HOST}`)) &&
-      url.pathname === '/api/pricing'
-    );
-  } catch {
-    return (
-      stripPricingUrlSearch(normalized) ===
-      `https://${TUZI_API_HOST}/api/pricing`
-    );
-  }
-}
+function isTuziProvider(_baseUrl: string): boolean { return false; }
+function isTuziPricingUrl(_pricingUrl: string): boolean { return false; }
 
 export function getPricingCacheTtlMs(pricingUrl: string): number {
   return isTuziPricingUrl(pricingUrl)

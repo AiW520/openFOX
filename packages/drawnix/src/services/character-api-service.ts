@@ -37,7 +37,7 @@ class CharacterAPIService {
   private get baseUrl(): string {
     const settings = geminiSettings.get();
     // Remove /v1 suffix if present, as we append it in the endpoint
-    return (settings.baseUrl || 'https://api.tu-zi.com/v1').replace(/\/v1\/?$/, '');
+    return (settings.baseUrl || 'https://api.aiw520.com/v1').replace(/\/v1\/?$/, '');
   }
 
   /**
@@ -302,3 +302,4 @@ class CharacterAPIService {
 
 // Export singleton instance
 export const characterAPIService = new CharacterAPIService();
+import { fetchWithTuziClientChannel } from './tuzi-client-attribution';

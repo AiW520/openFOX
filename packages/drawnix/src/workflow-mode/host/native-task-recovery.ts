@@ -17,7 +17,7 @@ const contextIdentity = (context: AdapterContext) => JSON.stringify([context.bas
 const routeOptions = (request: GenerationRequest) => request.capability === 'image' && request.images.length ? { preferredRequestSchema: GPT_IMAGE_EDIT_REQUEST_SCHEMAS } : {};
 
 async function routeIdentity(request: GenerationRequest) {
-  const channel = (await readNativeModels()).channels.find(c => c.id === request.channelId);
+  const channel = (await readNativeModels({ channelId: request.channelId, model: request.model, capability: request.capability })).channels.find(c => c.id === request.channelId);
   if (!channel) throw new Error('等待原渠道配置');
   const modelRef = { profileId: channel.opentuProfileId ?? null, modelId: request.model };
   const context = getAdapterContextFromSettings(request.capability, modelRef, routeOptions(request));
@@ -131,6 +131,19 @@ export function recoverNativeTask(id: string): Promise<GenerationResult | null> 
   const work = recoverPreparedTask(id).finally(() => active.delete(id));
   active.set(id, work);
   return work;
+}
+
+export async function recoverNativeImageOnce(id: string): Promise<string[]> {
+  const { recoverOriginalImage } = await import('../../services/manual-image-recovery');
+  return recoverOriginalImage(id, async task => {
+    const request = task.params.nativeRequest as GenerationRequest;
+    const owner = task.params.workflow as { routeIdentity: string };
+    if (!request || (await routeIdentity(request)).fingerprint !== owner.routeIdentity) throw new WorkflowRecoveryUnavailable('等待原配置：原渠道或 Key 已修改');
+    const route = await routeIdentity(request);
+    const context = getAdapterContextFromSettings('image', route.modelRef, routeOptions(request));
+    if (!context.apiKey) throw new WorkflowRecoveryUnavailable('原渠道未配置 Key');
+    return { baseUrl: context.baseUrl, apiKey: context.apiKey };
+  });
 }
 
 async function recoverPreparedTask(id: string): Promise<GenerationResult | null> {

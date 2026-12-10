@@ -1,0 +1,19 @@
+.workbench-actions, .workbench-actions__content { display: contents; }
+.workbench-actions__content[hidden] { display: none; }
+.workbench-actions--compact {
+  display: block;
+  margin-left: auto;
+  .workbench-actions__toggle { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 6px; border: 0; background: transparent; color: inherit; font: inherit; }
+  .workbench-actions__content:not([hidden]) {
+    display: flex; flex-direction: column; gap: 4px; position: absolute;
+    top: 100%; right: 8px; z-index: 100; width: min(280px, calc(100vw - 16px));
+    max-height: calc(var(--opentu-visible-height, 100dvh) - 72px); overflow-y: auto;
+    padding: 8px; border: 1px solid var(--workbench-menu-border, var(--aitu-ui-border));
+    border-radius: 12px; background: var(--workbench-menu-bg, var(--aitu-ui-surface));
+    color: var(--workbench-menu-text, var(--aitu-ui-text-primary));
+  }
+  .workbench-actions__content nav { display: flex; flex-direction: column; width: 100%; gap: 4px; }
+  .workbench-actions__content nav button, .workbench-actions__content > button { width: 100%; min-height: 44px; justify-content: flex-start; margin: 0; }
+  .workbench-actions__content .workbench-topbar__task-slot { width: 100%; }
+  .workbench-actions__content .workbench-topbar__button > span:not([class]) { display: inline; }
+}

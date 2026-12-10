@@ -55,8 +55,7 @@ function inferProviderType(
   if (
     normalized.includes('/openai') ||
     normalized.endsWith('/v1') ||
-    normalized.includes('api.openai.com') ||
-    normalized.includes('.tu-zi.com')
+    normalized.includes('api.openai.com')
   ) {
     return 'openai-compatible';
   }

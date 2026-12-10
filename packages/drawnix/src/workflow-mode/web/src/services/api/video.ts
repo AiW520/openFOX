@@ -31,7 +31,7 @@ type VideoMediaOptions = RequestOptions & { videos?: ReferenceVideo[]; audios?: 
 const apiText = (key: string, options?: Record<string, unknown>) => i18n.t(`apiErrors.${key}`, options);
 
 export type VideoGenerationResult = { blob?: Blob; url?: string; mimeType?: string };
-export type VideoGenerationTask = { id: string; provider: "openai" | "gemini" | "plugin" | "native"; protocol?: "minimax-h3-v2" | "kling-text2video" | "kling-image2video"; model: string; tuziCredential?: {channelId:string;credentialId:string} };
+export type VideoGenerationTask = { id: string; provider: "openai" | "gemini" | "plugin" | "native"; protocol?: "minimax-h3-v2" | "kling-text2video" | "kling-image2video"; model: string };
 type GeminiInlineData = { bytesBase64Encoded: string; mimeType: string };
 type GeminiVideoOperation = {
     name?: string;
@@ -89,10 +89,7 @@ export async function createVideoGenerationTask(config: AiConfig, prompt: string
             () => createVideoGenerationTask(config, prompt, references, { ...options, taskId: undefined }), () => null);
         return { id: options.taskId, provider: "native", model: config.model || config.videoModel };
     }
-    const task = await createVideoGenerationTaskInternal(config,prompt,references,options);
-    const channel = config.channels.find(c => c.providerKind === 'tuzi-fixed' && task.model.startsWith(`${c.id}::`));
-    if (channel?.activeCredentialId) return {...task,tuziCredential:{channelId:channel.id,credentialId:channel.activeCredentialId}};
-    return task;
+    return createVideoGenerationTaskInternal(config,prompt,references,options);
 }
 
 async function createVideoGenerationTaskInternal(config: AiConfig, prompt: string, references: ReferenceImage[] = [], options?: VideoMediaOptions): Promise<VideoGenerationTask> {
@@ -200,14 +197,6 @@ export async function pollVideoGenerationTask(config: AiConfig, task: VideoGener
         return result ? { status: "completed", result } : { status: "failed", error: apiText("pluginVideoExpired") };
     }
     const requestConfig = resolveModelRequestConfig(config, task.model, "video");
-    if (task.tuziCredential) {
-        const channel = config.channels.find(c => c.id === task.tuziCredential?.channelId && c.providerKind === 'tuzi-fixed');
-        const credential = channel?.credentials?.find(c => c.id === task.tuziCredential?.credentialId);
-        if (!credential?.apiKey) throw new Error('原任务使用的 Tuzi Key 已移除或修改，无法使用其他 Key 查询');
-        requestConfig.baseUrl = 'https://api.tu-zi.com'; requestConfig.apiFormat = 'openai';requestConfig.apiKey = credential.apiKey;
-    } else if (config.channels.some(c=>c.providerKind==='tuzi-fixed' && task.model.startsWith(`${c.id}::`))) {
-        throw new Error('该 Tuzi 任务缺少原 Key 标识，不能使用当前 Key 猜测恢复');
-    }
     assertVideoConfig(requestConfig, requestConfig.model);
     if (task.protocol === "kling-text2video" || task.protocol === "kling-image2video") {
         const action = task.protocol.slice("kling-".length);
@@ -301,6 +290,7 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
     const videos = await Promise.all((options?.videos || []).map((video) => referenceMediaToFile(video, "ref.mp4", "invalidReferenceVideo", options)));
     const audios = await Promise.all((options?.audios || []).map((audio) => referenceMediaToFile(audio, "ref.mp3", "invalidReferenceAudio", options)));
     const mode = resolveVideoMode(config.videoMode, images.length);
+    const ratio = inferVideoRatio(config.size || "16:9");
     const body = new FormData();
     const submission = params ? resolveVideoSubmission(modelOptionName(model), params.duration === undefined ? undefined : String(params.duration), undefined, params) : undefined;
     body.append("model", submission?.model || modelOptionName(model));
@@ -320,7 +310,10 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
         if (images[0]) body.append("first_frame", images[0], "first.png");
         if (images[1]) body.append("last_frame", images[1], "last.png");
     } else {
-        images.forEach((file) => body.append("image[]", file, "ref.png"));
+        images.forEach((file, idx) => {
+            body.append("image[]", file, `ref_${idx + 1}.png`);
+            body.append("images", file, `ref_${idx + 1}.png`);
+        });
     }
     videos.forEach((file) => body.append("video[]", file));
     audios.forEach((file) => body.append("audio[]", file));

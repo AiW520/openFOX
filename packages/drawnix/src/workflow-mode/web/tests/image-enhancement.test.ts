@@ -9,6 +9,16 @@ vi.mock('localforage', () => ({ default: { createInstance: ({ storeName }: { sto
 beforeEach(() => { vi.resetModules(); databases.clear(); vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+test('GIF enhancement preserves the original without submitting a static-image job', async () => {
+    const client = await import('../../../services/image-enhancement');
+    const ref = client.newEnhancement();
+    const fetchMock = vi.fn(); vi.stubGlobal('fetch', fetchMock);
+    await client.trackEnhancement(ref, async () => new Blob(['GIF89a'], { type: 'image/gif' }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(client.enhancementSnapshot(ref.requestId)).toMatchObject({ status: 'failed', error: expect.stringContaining('GIF') });
+    expect(await client.enhancementOriginal(ref.requestId)).toBeTruthy();
+});
+
 test('cancelling during source loading persists cancellation and never submits', async () => {
     const client = await import('../../../services/image-enhancement');
     const fetchMock = vi.fn(); vi.stubGlobal('fetch', fetchMock);

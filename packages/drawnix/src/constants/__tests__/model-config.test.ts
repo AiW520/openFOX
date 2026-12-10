@@ -24,6 +24,17 @@ describe('model-config image size options', () => {
     ]);
   });
 
+  it('exposes four Nano Banana 3 resolutions and the extended aspect ratios', () => {
+    const id = 'gemini-nano-banana-3';
+    expect(getStaticModelConfig(id)).toMatchObject({ shortCode: 'nb3', type: 'image' });
+    const params = getCompatibleParams(id);
+    expect(params.find(p => p.id === 'imageSize')?.options?.map(o => o.value)).toEqual(['1K', '2K', '4K', '8K']);
+    expect(params.find(p => p.id === 'imageSize')?.defaultValue).toBe('1K');
+    expect(getSizeOptionsForModel(id)).toEqual(getSizeOptionsForModel('gemini-nano-banana-2.1'));
+    expect(params.some(p => p.id === 'thinking')).toBe(false);
+    expect(getCompatibleParams('gemini-nano-banana-2.1').some(p => p.id === 'imageSize')).toBe(false);
+  });
+
   it('exposes Nano Banana 2.1 supported ratios, tiers and isolated Thinking', () => {
     expect(getStaticModelConfig('gemini-nano-banana-2.1')).toMatchObject({
       shortCode: 'nb21', type: 'image', vendor: ModelVendor.GEMINI,
@@ -48,6 +59,45 @@ describe('model-config image size options', () => {
       expect(getCompatibleParams(id).some(param => param.id === 'thinking')).toBe(false);
     }
   });
+
+  it.each([
+    'gemini-2.0-flash-preview-image-generation',
+    'gemini-3.1-flash-lite-image',
+    'nano-banana-2-2k',
+    'nano-banana-2-4k',
+    'nano-banana-pro-4k',
+    'nano-banana-pro-4k-vip',
+  ])('%s exposes Gemini image ratios when discovered at runtime', (modelId) => {
+    setRuntimeModelConfigs([
+      {
+        id: modelId,
+        label: modelId,
+        type: 'image',
+        vendor: ModelVendor.GEMINI,
+        tags: ['runtime'],
+      },
+    ]);
+
+    expect(getSizeOptionsForModel(modelId).map((option) => option.value)).toEqual([
+      'auto', '1x1', '16x9', '9x16', '3x2', '2x3', '4x3', '3x4', '5x4',
+      '4x5', '21x9',
+    ]);
+  });
+
+  it('does not add Gemini image ratios to non-Gemini runtime image models', () => {
+    setRuntimeModelConfigs([
+      {
+        id: 'custom-image-model',
+        label: 'custom-image-model',
+        type: 'image',
+        vendor: ModelVendor.OTHER,
+        tags: ['runtime'],
+      },
+    ]);
+
+    expect(getSizeOptionsForModel('custom-image-model')).toEqual([]);
+  });
+
   it.each([
     'gpt-image-2.5-1k',
     'gpt-image-2.5', 'gpt-image-2.5-vip',
@@ -308,6 +358,41 @@ describe('model-config image size options', () => {
     }
   });
 
+  it('为 Seedream 5.5 暴露独立分辨率、比例、透明背景和输出格式参数', () => {
+    const modelId = 'doubao-seedream-5-5-261028';
+    expect(getStaticModelConfig(modelId)).toMatchObject({
+      id: modelId,
+      label: 'Seedream 5.5',
+      type: 'image',
+      vendor: ModelVendor.DOUBAO,
+      tags: ['seedream', 'new'],
+    });
+
+    const params = getCompatibleParams(modelId);
+    expect(params.filter((param) => param.id === 'size')).toHaveLength(1);
+    expect(getSizeOptionsForModel(modelId).map((option) => option.value)).toEqual([
+      '1K', '1.5K', '2K',
+    ]);
+    expect(params.find((param) => param.id === 'aspect_ratio')).toMatchObject({
+      defaultValue: '1x1',
+      options: ['1x1', '16x9', '9x16', '3x2', '2x3', '4x3', '3x4', '21x9']
+        .map((value) => expect.objectContaining({ value })),
+    });
+    expect(params.find((param) => param.id === 'background')?.options?.map((option) => option.value))
+      .toEqual(['auto', 'transparent', 'opaque']);
+    expect(params.find((param) => param.id === 'output_format')?.options?.map((option) => option.value))
+      .toEqual(['png', 'jpeg']);
+    expect(params.filter((param) => param.id === 'watermark')).toEqual([
+      expect.objectContaining({
+        defaultValue: 'false',
+        options: [
+          { value: 'false', label: '无水印' },
+          { value: 'true', label: '有水印' },
+        ],
+      }),
+    ]);
+  });
+
 
   it.each(['gpt-image-2.5', 'gpt-image-2.5-sunburst', 'gpt-image-2.5-flare'])(
     '为 %s 暴露分辨率与最高到 xhigh 的画质选项',
@@ -407,12 +492,13 @@ describe('model-config image size options', () => {
     ]);
   });
 
-  it('为 Midjourney 暴露 V8 和 V8.1 版本参数', () => {
+  it('为 Midjourney 暴露 V8、V8.1 和 V8.2 版本参数', () => {
     const params = getCompatibleParams('mj-imagine');
     const versionParam = params.find((param) => param.id === 'mj_v');
 
     expect(versionParam?.options?.map((option) => option.value)).toEqual([
       'default',
+      '8.2',
       '8.1',
       '8',
       '7',

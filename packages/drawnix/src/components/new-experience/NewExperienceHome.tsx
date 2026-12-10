@@ -37,6 +37,7 @@ const PromptOptimizeDialog = lazy(() =>
 );
 
 export interface NewExperienceHomeProps {
+  onShown?: () => void;
   currentBoardId?: string | null;
   hasCanvasContent?: boolean;
   onOpenCanvas: () => void;
@@ -69,12 +70,13 @@ const PLACEHOLDERS: Record<CreationType, string> = {
 };
 
 function getProviderLabel(profileNames: string[]): string {
-  if (profileNames.length === 0) return '本地 Provider';
+  if (profileNames.length === 0) return 'OpenFox API · 未配置';
   if (profileNames.length === 1) return profileNames[0];
   return `${profileNames[0]} 等 ${profileNames.length} 个分组`;
 }
 
 export function NewExperienceHome({
+  onShown,
   currentBoardId,
   hasCanvasContent = false,
   onOpenCanvas,
@@ -83,6 +85,7 @@ export function NewExperienceHome({
   onSelectCanvas,
   onPreloadCanvas,
 }: NewExperienceHomeProps) {
+  useEffect(() => { onShown?.(); }, [onShown]);
   useEffect(() => {
     if (!onPreloadCanvas) return undefined;
     return scheduleIdlePreload(() => onPreloadCanvas(canvasType));
@@ -96,7 +99,7 @@ export function NewExperienceHome({
   const composerRef = useRef<HTMLDivElement>(null);
   const shareDialogRef = useRef<HTMLDialogElement>(null);
   const shareUrlRef = useRef<HTMLInputElement>(null);
-  const shareUrl = 'https://api.tu-zi.com/console/chat/2';
+  const shareUrl = 'https://openfox.vip/';
   const homeUrl = new URL(window.location.href);
   homeUrl.searchParams.set('experience', 'new');
   homeUrl.searchParams.delete('view');
@@ -137,8 +140,8 @@ export function NewExperienceHome({
 
   const handleShareSite = async () => {
     const shareData = {
-      title: 'OpenTu · AI 创作画布',
-      text: 'OpenTu 开图：用 AI 生成图片、批量探索创意，将素材与结果整理到同一张画布。由兔子 API 提供模型服务：https://api.tu-zi.com',
+      title: 'OpenFox · AI 创作画布',
+      text: 'OpenFox 开图：用 AI 生成图片、批量探索创意，将素材与结果整理到同一张画布。由OpenFox API 提供模型服务：https://api.aiw520.com',
       url: shareUrl,
     };
 
@@ -156,7 +159,7 @@ export function NewExperienceHome({
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
-      setShareState('兔子 API 工作台链接已复制');
+      setShareState('OpenFox API 工作台链接已复制');
     } catch {
       shareUrlRef.current?.focus();
       shareUrlRef.current?.select();
@@ -170,7 +173,7 @@ export function NewExperienceHome({
         <a
           className="new-experience__brand"
           href={homeUrl.href}
-          aria-label="OpenTu 工作台首页"
+          aria-label="OpenFox 工作台首页"
           onClick={(event) => {
             // This is already the home view. Avoid reloading its unsent draft.
             if (
@@ -185,8 +188,8 @@ export function NewExperienceHome({
             event.currentTarget.scrollIntoView({ block: 'start' });
           }}
         >
-          <span className="new-experience__brand-mark">O</span>
-          <span>OpenTu</span>
+          <img className="new-experience__brand-mark" src="/brand/openfox-mark.png" alt="" />
+          <span>OpenFox</span>
           <span className="new-experience__brand-edition">工作台</span>
         </a>
         <div className="new-experience__header-actions">
@@ -197,7 +200,7 @@ export function NewExperienceHome({
               setShareState('');
               shareDialogRef.current?.showModal();
             }}
-            aria-label="分享 OpenTu 站点"
+            aria-label="分享 OpenFox 站点"
           >
             <Share2 size={15} />
             <span>分享站点</span>
@@ -209,7 +212,7 @@ export function NewExperienceHome({
             aria-label="打开模型配置"
           >
             <Settings2 size={15} />
-            <span>模型配置</span>
+            <span>{compactScreen ? '配置' : '模型配置'}</span>
           </button>
           <div
             className={`new-experience__connection${
@@ -228,15 +231,21 @@ export function NewExperienceHome({
 
       <section className="new-experience__workspace">
         {compactScreen ? <div className="new-experience__mobile-heading">
-          <div><span>创作工作台</span><h1>OpenTu</h1></div>
+          <div><span>创作工作台</span><h1>从哪里开始？</h1></div>
           <img src={showcaseArtwork.studio} alt="晨光创作工作室" width={88} height={88} />
         </div> : <FeaturedContent onOpenCanvas={onOpenCanvas} />}
 
         <div className="new-experience__composer" ref={composerRef}>
           <div className="new-experience__canvas-selector" role="group" aria-label="选择画布">
-            <button type="button" data-canvas-entry="legacy" aria-pressed={canvasType === 'legacy'} onClick={() => onSelectCanvas?.('legacy')}><PencilRuler size={16} />自由画布</button>
-            <button type="button" data-canvas-entry="new" aria-pressed={canvasType === 'new'} onClick={() => onSelectCanvas?.('new')}><Workflow size={16} />无限画布</button>
+            <button type="button" data-canvas-entry="legacy" aria-label="自由画布" aria-pressed={canvasType === 'legacy'} onClick={() => onSelectCanvas?.('legacy')}><PencilRuler size={18} /><span>自由画布{compactScreen && <small>画图、写字、整理灵感</small>}</span></button>
+            <button type="button" data-canvas-entry="new" aria-label="无限画布" aria-pressed={canvasType === 'new'} onClick={() => onSelectCanvas?.('new')}><Workflow size={18} /><span>无限画布{compactScreen && <small>AI 创作、连接素材</small>}</span></button>
           </div>
+          {compactScreen && <div className="new-experience__mobile-entry">
+            <button type="button" data-canvas-entry={canvasType} disabled={isPromptOptimizeOpen} onClick={() => { if (prompt.trim()) openCanvasWithDraft(); else onOpenCanvas(); }}>
+              {hasCanvasContent && canvasType === 'legacy' ? '继续自由画布' : `打开${canvasType === 'legacy' ? '自由画布' : '无限画布'}`}<ArrowRight size={18} />
+            </button>
+            <p>直接进入，也可以在下方填写描述再去创作。</p>
+          </div>}
           <div className="new-experience__composer-header">
             <div
               className="new-experience__type-tabs"
@@ -317,7 +326,7 @@ export function NewExperienceHome({
                 onClick={handleStart}
                 aria-label="带入描述并进入画布"
               >
-                去画布创作
+                {compactScreen ? '带入描述，进入画布' : '去画布创作'}
                 <ArrowRight size={18} />
               </button>
             </div>
@@ -391,13 +400,12 @@ export function NewExperienceHome({
             </button>
           </div>
         </div>
-        {!compactScreen && <div className="new-experience__composer-note">
+        <div className="new-experience__composer-note">
           <span id="new-home-handoff-hint">
-            Enter 进入画布 · Shift+Enter
-            换行。描述与设置会一起带入，确认后再生成。
+            {compactScreen ? '描述和设置会一起带入画布，确认后再生成。' : 'Enter 进入画布 · Shift+Enter 换行。描述与设置会一起带入，确认后再生成。'}
           </span>
-          <span>{currentBoardId ? '当前工作区' : '本地工作区'}</span>
-        </div>}
+          {!compactScreen && <span>{currentBoardId ? '当前工作区' : '本地工作区'}</span>}
+        </div>
 
         {!compactScreen && <ModelShowcase
           imageModels={controls.imageModels}
@@ -450,22 +458,22 @@ export function NewExperienceHome({
             <X size={18} />
           </button>
         </form>
-        <h2 id="share-site-title">把 OpenTu 分享给朋友</h2>
+        <h2 id="share-site-title">把 OpenFox 分享给朋友</h2>
         <p>
           一个融合 AI
           生成与无限画布的开源创作工具。在这里生成图片、探索创意、整理素材，让想法逐渐成形。
         </p>
         <a href={shareUrl} target="_blank" rel="noreferrer">
-          在兔子 API 打开工作台 <ArrowRight size={14} />
+          在OpenFox API 打开工作台 <ArrowRight size={14} />
         </a>
         <p>
-          由兔子 API 提供模型服务，一站接入全球主流 AI 模型。
+          由OpenFox API 提供模型服务，一站接入全球主流 AI 模型。
           <a
-            href="https://api.tu-zi.com"
+            href="https://api.aiw520.com"
             target="_blank"
             rel="noopener noreferrer"
           >
-            了解兔子 API
+            了解OpenFox API
           </a>
         </p>
         <label htmlFor="site-share-url">工作台链接</label>

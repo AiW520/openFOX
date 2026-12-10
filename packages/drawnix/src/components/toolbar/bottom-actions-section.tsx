@@ -15,7 +15,6 @@ import { ToolButton } from '../tool-button';
 import { useTaskQueue } from '../../hooks/useTaskQueue';
 import type { Task } from '../../types/task.types';
 import { FeedbackButton } from '../feedback-button/feedback-button';
-import { CanvasResourcesButton } from './canvas-resources-button';
 import { FolderIcon, ToolboxIcon, TaskIcon, TrashIcon } from '../icons';
 import './bottom-actions-section.scss';
 
@@ -168,7 +167,6 @@ export const BottomActionsSection: React.FC<BottomActionsSectionProps> = ({
 
   return (
     <div className="bottom-actions-section">
-      {showResources && <CanvasResourcesButton />}
       {/* 反馈按钮 */}
       <FeedbackButton />
 

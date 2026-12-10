@@ -145,7 +145,7 @@ export function PublisherGate({ children }: { children: ReactNode }) {
         <span>{shared ? '退出平台体验' : '平台体验'}</span>
     </button>}
     {entry && <div className="publisher-entry" role="dialog" aria-modal="true" aria-labelledby="publisher-heading">
-      <header><img src="/icons/favicon-32x32.png" alt="" /><strong>OpenTu</strong><span>平台体验</span></header>
+      <header><img src="/brand/openfox-mark.png" width={32} height={32} alt="" /><strong>OpenFox</strong><span>平台体验</span></header>
       <main><form onSubmit={login}>
         <h1 id="publisher-heading">平台共享模型</h1>
         <label htmlFor="publisher-code">体验码</label>

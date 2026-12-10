@@ -5,6 +5,10 @@
  * 保持 LLM 日志、任务存储、认证错误检测等基础设施。
  */
 
+import { toImageTaskError } from '../../utils/image-error-details';
+import { SEEDREAM_55_MODEL_ID } from '../../constants/model-config';
+import { isPublicHttpMediaUrl, isVirtualMediaUrl } from '../../utils/virtual-media-url';
+
 import type { ModelRef } from '../../utils/settings-manager';
 import type {
   GenerationParams,
@@ -15,6 +19,7 @@ import type { ExecutionOptions } from './types';
 import { taskStorageWriter } from './task-storage-writer';
 import { SubmissionPersistenceError } from '../submission-persistence';
 import { createTaskInvocationRouteSnapshot } from '../task-invocation-route';
+import { SEEDREAM_FLASH_MODEL_ID } from '../../constants/seedream-flash';
 import {
   startLLMApiLog,
   completeLLMApiLog,
@@ -22,11 +27,12 @@ import {
   LLMReferenceImage,
 } from './llm-api-logger';
 import {
-  classifyApiCredentialError,
+  classifyApiAccountError,
   dispatchApiAuthError,
 } from '../../utils/api-auth-error-event';
 import {
   getAdapterContextFromSettings,
+  getTuziGPTImageRequestPath,
   GPT_IMAGE_EDIT_REQUEST_SCHEMAS,
   isGPTImageEditRequestSchema,
 } from '../model-adapters';
@@ -161,7 +167,16 @@ export async function executeImageViaAdapter(
     adapterContext.binding?.modelId || params.modelRef?.modelId || params.model;
 
   const logId = startLLMApiLog({
-    endpoint: `adapter:${adapter.id}`,
+    endpoint:
+      adapter.id === 'tuzi-gpt-image-adapter'
+        ? getTuziGPTImageRequestPath({
+            prompt: params.prompt,
+            model: requestModel,
+            referenceImages: params.referenceImages,
+            maskImage: params.maskImage,
+            params: params.params,
+          })
+        : `adapter:${adapter.id}`,
     model: requestModel,
     taskType: 'image',
     prompt: params.prompt,
@@ -184,9 +199,20 @@ export async function executeImageViaAdapter(
         {
           ...options,
           preserveUrl: (imgUrl) =>
-            supportsRemoteImageReferences(
+            // Flash validates/materializes its own references without lossy compression.
+            requestModel === SEEDREAM_FLASH_MODEL_ID ||
+            // Mask coordinates require the original image dimensions.
+            (adapter.id === 'tuzi-gpt-image-adapter' &&
+              !!(params.maskImage?.trim() ||
+                getStringParam(params, ['maskImage', 'mask_image']))) ||
+            // Native Seedream accepts signed URLs directly; fetching them here
+            // fails for display-only CDN responses without CORS headers.
+            (adapter.id === 'seedream-image-adapter' &&
+              requestModel === SEEDREAM_55_MODEL_ID &&
+              isPublicHttpMediaUrl(imgUrl) && !isVirtualMediaUrl(imgUrl)) ||
+            (supportsRemoteImageReferences(
               adapterContext.binding?.requestSchema
-            ) && /^https?:\/\//i.test(imgUrl),
+            ) && /^https?:\/\//i.test(imgUrl)),
         }
       );
     }
@@ -204,10 +230,12 @@ export async function executeImageViaAdapter(
         onResponse: (response) => {
           recoveryRequestId =
             readImageRecoveryRequestId(response) || recoveryRequestId;
+          // Keep diagnostic IDs, but Flash has no documented v1 recovery endpoint.
+          if (requestModel === SEEDREAM_FLASH_MODEL_ID) return;
           recoveryUrl =
             buildImageRecoveryUrl(
               adapterContext.baseUrl,
-              submissionRequestId
+              recoveryRequestId || submissionRequestId
             ) || recoveryUrl;
           if (recoveryRequestId) {
             void taskStorageWriter.updateImageRecovery(taskId, {
@@ -279,8 +307,9 @@ export async function executeImageViaAdapter(
     await taskStorageWriter.updateImageRecovery(taskId, {
       requestId: recoveryRequestId || submissionRequestId,
       url:
-        recoveryUrl ||
-        buildImageRecoveryUrl(adapterContext.baseUrl, submissionRequestId),
+        requestModel === SEEDREAM_FLASH_MODEL_ID
+          ? undefined
+          : recoveryUrl || buildImageRecoveryUrl(adapterContext.baseUrl, recoveryRequestId || submissionRequestId),
       status: 'succeeded',
       urls: allUrls,
       checkedAt: Date.now(),
@@ -316,7 +345,7 @@ export async function executeImageViaAdapter(
       throw error;
     }
 
-    const credentialErrorKind = classifyApiCredentialError(error);
+    const credentialErrorKind = classifyApiAccountError(error);
     if (credentialErrorKind) {
       dispatchApiAuthError({
         message: errorMessage,
@@ -331,10 +360,7 @@ export async function executeImageViaAdapter(
     }
     await taskStorageWriter.failTask(
       taskId,
-      {
-        code: error.code || 'IMAGE_GENERATION_ERROR',
-        message: errorMessage,
-      },
+      toImageTaskError(error, error.code || 'IMAGE_GENERATION_ERROR', params.model),
       submissionRequestId,
       createStorageWriteGuard(options)
     );
@@ -427,7 +453,7 @@ export async function executeVideoViaAdapter(
               phase: safeProgress <= 10 ? 'submitting' : 'polling',
             });
           },
-          onSubmitted: async (videoId: string) => {
+          onSubmitted: async (videoId: string, apiRequestId?: string) => {
             if (
               options?.signal?.aborted ||
               options?.isCurrentAttempt?.() === false
@@ -442,7 +468,7 @@ export async function executeVideoViaAdapter(
                 params.modelRef || params.model
               ),
               undefined,
-              createStorageWriteGuard(options)
+              { ...createStorageWriteGuard(options), apiRequestId }
             );
           },
         },
@@ -505,7 +531,7 @@ export async function executeVideoViaAdapter(
       throw error;
     }
 
-    const credentialErrorKind = classifyApiCredentialError(error);
+    const credentialErrorKind = classifyApiAccountError(error);
     if (credentialErrorKind) {
       dispatchApiAuthError({
         message: errorMessage,
@@ -517,10 +543,7 @@ export async function executeVideoViaAdapter(
     failLLMApiLog(logId, { duration, errorMessage });
     await taskStorageWriter.failTask(
       taskId,
-      {
-        code: error.code || 'VIDEO_GENERATION_ERROR',
-        message: errorMessage,
-      },
+      toImageTaskError(error, error.code || 'VIDEO_GENERATION_ERROR', params.model),
       undefined,
       createStorageWriteGuard(options)
     );

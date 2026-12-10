@@ -6,6 +6,10 @@ import {
   normalizeModelApiBaseUrl,
   runtimeModelDiscovery,
 } from '../../utils/runtime-model-discovery';
+import {
+  discoverProviderModels,
+  usesTuziMarketplace,
+} from '../../services/provider-model-catalog';
 
 export function getCredentialChangedProfiles(
   profiles: ProviderProfile[],
@@ -38,17 +42,23 @@ export async function refreshChangedProviderModels(
         return null;
       }
       try {
-        const models = await runtimeModelDiscovery.discover(
-          profile.id,
-          profile.baseUrl || TUZI_PROVIDER_DEFAULT_BASE_URL,
-          profile.apiKey.trim()
-        );
-        runtimeModelDiscovery.applySelection(
-          profile.id,
-          models.map((model) => model.id)
-        );
+        const models = usesTuziMarketplace(profile)
+          ? await discoverProviderModels(profile)
+          : await runtimeModelDiscovery.discover(
+              profile.id,
+              profile.baseUrl || TUZI_PROVIDER_DEFAULT_BASE_URL,
+              profile.apiKey.trim()
+            );
+        runtimeModelDiscovery.applySelection(profile.id, [
+          ...models.map((model) => model.id),
+          ...runtimeModelDiscovery
+            .getState(profile.id)
+            .models.filter((model) => model.tags?.includes('manual'))
+            .map((model) => model.id),
+        ]);
         return null;
-      } catch {
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return null;
         // Do not expose gateway responses that might contain credentials.
         runtimeModelDiscovery.setError(
           profile.id,

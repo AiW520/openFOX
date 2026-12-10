@@ -1,6 +1,17 @@
 export type ExperienceVersion = 'legacy' | 'new';
 
 export const EXPERIENCE_VERSION_STORAGE_KEY = 'opentu_experience_version_v1';
+export const WORKBENCH_HOME_SEEN_KEY = 'opentu_workbench_home_seen';
+
+// Keep the home component available for a future launch, but never route users to it.
+export function shouldShowWorkbenchHome(_url: URL): boolean {
+  return false;
+}
+
+export function markWorkbenchHomeSeen(): void {
+  try { window.localStorage.setItem(WORKBENCH_HOME_SEEN_KEY, '1'); }
+  catch { /* The page remains usable when browser storage is blocked. */ }
+}
 
 export function parseExperienceVersion(value: unknown): ExperienceVersion {
   return value === 'new' || value === 'legacy' ? value : 'legacy';

@@ -278,10 +278,10 @@ export function TuziTokenPicker({
   const defaultGroup = groups.find((g) => g.group === 'default');
 
   return (
-    <section className="tuzi-token-picker" aria-label="添加 Tuzi 令牌">
+    <section className="tuzi-token-picker" aria-label="添加 OpenFox 令牌">
       {unsupported && (
         <p role="status">
-          当前站点不支持导入已有令牌，仍可创建或复用 Tuzi 账户分组。
+          当前站点不支持导入已有令牌，仍可创建或复用 OpenFox 账户分组。
         </p>
       )}
       <div className="tuzi-token-picker__tabs">
@@ -302,7 +302,7 @@ export function TuziTokenPicker({
           onClick={() => changeMode('create')}
         >
           <Plus size={15} />
-          {unsupported ? '添加 Tuzi 分组' : '创建新令牌'}
+          {unsupported ? '添加 OpenFox 分组' : '创建新令牌'}
         </button>
       </div>
       <div className="tuzi-token-picker__body">
@@ -317,7 +317,7 @@ export function TuziTokenPicker({
               {mode === 'import'
                 ? '添加已有令牌'
                 : unsupported
-                ? '添加 Tuzi 分组'
+                ? '添加 OpenFox 分组'
                 : '创建新令牌'}
             </h3>
             <p>
@@ -405,7 +405,7 @@ export function TuziTokenPicker({
                   onChange={(e) => setName(e.target.value)}
                   placeholder="例如：OpenTu 日常使用"
                 />
-                <small>这个名称也会显示在 Tuzi 的令牌管理中。</small>
+                <small>这个名称也会显示在 OpenFox 的令牌管理中。</small>
               </label>
             )}
             <div className="tuzi-token-picker__label tuzi-token-picker__label--groups">
@@ -449,7 +449,7 @@ export function TuziTokenPicker({
               ))}
               <small>
                 {unsupported
-                  ? '已有账户分组继续复用，缺少的分组由 Tuzi 创建。'
+                  ? '已有账户分组继续复用，缺少的分组由 OpenFox 创建。'
                   : '每个分组创建一枚 · 不限额度与次数 · 长期有效'}
               </small>
             </div>

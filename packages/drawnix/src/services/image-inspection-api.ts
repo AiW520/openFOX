@@ -101,26 +101,9 @@ export interface ImageInspectionApiClient {
   exportRun(runId: number, signal?: AbortSignal): Promise<Blob>;
 }
 
-const TUZI_API_HOSTS = new Set([
-  'api.tu-zi.com',
-  'apius.tu-zi.com',
-  'apicdn.tu-zi.com',
-  'api.sydney-ai.com',
-  'api.ourzhishi.top',
-  'apisz.ourzhishi.top',
-]);
-
-export function isTuziProviderProfile(profile: ProviderProfile): boolean {
-  try {
-    const url = new URL(
-      /^[a-z][a-z\d+\-.]*:\/\//i.test(profile.baseUrl)
-        ? profile.baseUrl
-        : `https://${profile.baseUrl}`
-    );
-    return TUZI_API_HOSTS.has(url.hostname.toLowerCase());
-  } catch {
-    return false;
-  }
+// Server-side inspection is a legacy extension, not part of the New API contract.
+export function isTuziProviderProfile(_profile: ProviderProfile): boolean {
+  return false;
 }
 
 export function selectImageInspectionProfile(

@@ -4,13 +4,13 @@ const TUZI_ORIGIN = 'https://api.tu-zi.com';
 
 export function tuziPricingUrl(origin = window.location.origin): string {
     // The public web endpoint omits CORS headers. Reuse the host's existing
-    // Tuzi proxy (Vite/Netlify/Vercel); never attach account or model keys.
+    // OpenFox proxy (Vite/Netlify/Vercel); never attach account or model keys.
     return origin === TUZI_ORIGIN ? '/api/pricing' : '/__opentu_tuzi_session__/api/pricing';
 }
 
 export function parseTuziModels(payload: unknown, mode: 'hot' | 'all'): ChannelModel[] {
     const data = payload as { success?: boolean; data?: unknown };
-    if (!data?.success || !Array.isArray(data.data) || data.data.length > 10000) throw new Error('Tuzi 模型列表格式无效或超出数量限制');
+    if (!data?.success || !Array.isArray(data.data) || data.data.length > 10000) throw new Error('OpenFox 模型列表格式无效或超出数量限制');
     const seen = new Set<string>();
     const rows = data.data.filter((r): r is {model_name:string;hot_rank?:number;tags?:unknown} => {
         if (!r || typeof r.model_name !== 'string' || !r.model_name.trim() || seen.has(r.model_name)) return false;
@@ -34,9 +34,9 @@ export async function fetchTuziModels(mode: 'hot'|'all', signal?: AbortSignal): 
     try {
         signal?.throwIfAborted();
         const response = await fetch(tuziPricingUrl(), {signal:controller.signal,credentials:'omit',redirect:'error'});
-        if (!response.ok) throw new Error(`Tuzi 榜单接口返回 HTTP ${response.status}，请稍后重试`);
+        if (!response.ok) throw new Error(`OpenFox 榜单接口返回 HTTP ${response.status}，请稍后重试`);
         if (!response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
-            throw new Error('榜单接口未返回 JSON，请检查站点的 Tuzi 同源代理配置');
+            throw new Error('榜单接口未返回 JSON，请检查站点的 OpenFox 同源代理配置');
         }
         const reader = response.body?.getReader();
         if (!reader) throw new Error('模型响应为空');
@@ -46,12 +46,12 @@ export async function fetchTuziModels(mode: 'hot'|'all', signal?: AbortSignal): 
         const bytes = new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
         let payload: unknown;
         try { payload = JSON.parse(new TextDecoder().decode(bytes)); }
-        catch { throw new Error('Tuzi 榜单响应不是有效 JSON，请稍后重试'); }
+        catch { throw new Error('OpenFox 榜单响应不是有效 JSON，请稍后重试'); }
         return parseTuziModels(payload,mode);
     } catch (error) {
         signal?.throwIfAborted();
-        if (controller.signal.aborted) throw new Error('获取 Tuzi 榜单超时，请稍后重试');
-        if (error instanceof TypeError) throw new Error('无法连接 Tuzi 榜单，请检查网络和站点同源代理');
+        if (controller.signal.aborted) throw new Error('获取 OpenFox 榜单超时，请稍后重试');
+        if (error instanceof TypeError) throw new Error('无法连接 OpenFox 榜单，请检查网络和站点同源代理');
         throw error;
     } finally {clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }

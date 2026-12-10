@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Empty, Input, Modal, Pagination, Tag } from "antd";
+import { Empty, Input, Modal, Pagination, Select, Tag } from "antd";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -56,11 +56,21 @@ function PickerCard({ asset, onClick }: { asset: Asset; onClick: () => void }) {
     );
 }
 
+function assetFolder(asset: Asset): string {
+    const folder = asset.metadata?.folder;
+    return typeof folder === "string" ? folder.trim() : "";
+}
+
 function MyAssetsTab({ onInsert }: { onInsert: (payload: InsertAssetPayload) => void }) {
     const { t } = useTranslation();
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
     const assets = useAssetStore((state) => state.assets);
     const [keyword, setKeyword] = useState("");
+    const [folder, setFolder] = useState<string>();
+    const [movingAsset, setMovingAsset] = useState<Asset | null>(null);
+    const [destination, setDestination] = useState("");
+    const updateAsset = useAssetStore((state) => state.updateAsset);
+    const folders = useMemo(() => Array.from(new Set(assets.map(assetFolder).filter(Boolean))).sort((a, b) => a.localeCompare(b)), [assets]);
     const [kindFilter, setKindFilter] = useState("all");
     const [page, setPage] = useState(1);
 
@@ -68,9 +78,10 @@ function MyAssetsTab({ onInsert }: { onInsert: (payload: InsertAssetPayload) => 
         const query = keyword.trim().toLowerCase();
         return assets
             .filter((a) => a.kind === "text" || a.kind === "image" || a.kind === "video")
+            .filter((a) => folder === undefined || assetFolder(a) === folder)
             .filter((a) => kindFilter === "all" || a.kind === kindFilter)
             .filter((a) => !query || [a.title, ...(a.tags || [])].join(" ").toLowerCase().includes(query));
-    }, [assets, keyword, kindFilter]);
+    }, [assets, keyword, kindFilter, folder]);
 
     const visible = useMemo(() => filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [filtered, page]);
 
@@ -102,6 +113,12 @@ function MyAssetsTab({ onInsert }: { onInsert: (payload: InsertAssetPayload) => 
                         setKeyword(e.target.value);
                     }}
                 />
+                <Select
+                    size="small" allowClear className="min-w-32"
+                    aria-label={t("canvas.assetPicker.folder")} placeholder={t("canvas.assetPicker.allFolders")}
+                    value={folder} onChange={(value) => { setFolder(value); setPage(1); }}
+                    options={[{ value: "", label: t("canvas.assetPicker.unfiled") }, ...folders.map((name) => ({ value: name, label: name }))]}
+                />
                 <div className="flex gap-1.5">
                     {kindOptions.map((option) => (
                         <Tag.CheckableTag
@@ -120,15 +137,34 @@ function MyAssetsTab({ onInsert }: { onInsert: (payload: InsertAssetPayload) => 
             </div>
 
             {visible.length ? (
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {visible.map((asset) => (
-                        <PickerCard key={asset.id} asset={asset} onClick={() => handleInsert(asset)} />
+                        <div key={asset.id} className="flex min-w-0 flex-col gap-1">
+                            <PickerCard asset={asset} onClick={() => handleInsert(asset)} />
+                            <button type="button" className="truncate text-start text-xs underline" onClick={() => {
+                                setDestination(assetFolder(asset));
+                                setMovingAsset(asset);
+                            }}>{t("canvas.assetPicker.move")}</button>
+                        </div>
                     ))}
                 </div>
             ) : (
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("canvas.assetPicker.empty")} className="py-12" />
             )}
 
+            <Modal title={t("canvas.assetPicker.move")} open={!!movingAsset} onCancel={() => setMovingAsset(null)} onOk={() => {
+                if (movingAsset) {
+                    const current = useAssetStore.getState().assets.find((asset) => asset.id === movingAsset.id);
+                    if (current) updateAsset(current.id, { metadata: { ...current.metadata, folder: destination.trim() } });
+                }
+                setMovingAsset(null);
+            }}>
+                <Input aria-label={t("canvas.assetPicker.folder")} value={destination} allowClear
+                    placeholder={t("canvas.assetPicker.folderHint")} onChange={(event) => setDestination(event.target.value)} />
+                <div className="mt-2 flex flex-wrap gap-2">
+                    {folders.map((name) => <button type="button" key={name} className="text-xs underline" onClick={() => setDestination(name)}>{name}</button>)}
+                </div>
+            </Modal>
             {filtered.length > PAGE_SIZE && (
                 <div className="flex justify-center">
                     <Pagination size="small" current={page} pageSize={PAGE_SIZE} total={filtered.length} onChange={setPage} showSizeChanger={false} />

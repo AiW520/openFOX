@@ -36,6 +36,8 @@ type Props = {
     selectedNodeIds: Set<string>;
     onFocusNode: (nodeId: string) => void;
     onPreviewNode: (nodeId: string) => void;
+    onHoverNode: (nodeId: string | null) => void;
+    onBrowseFolders: () => void;
     onInsertAsset: (payload: InsertAssetPayload) => void;
 };
 
@@ -55,7 +57,7 @@ const STATUS_COLOR: Record<string, string> = {
     idle: "transparent",
 };
 
-export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreviewNode, onInsertAsset }: Props) {
+export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreviewNode, onHoverNode, onInsertAsset, onBrowseFolders }: Props) {
     const compactScreen = useCompactScreen();
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
@@ -105,7 +107,7 @@ export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreview
                 <TabButton label={t("canvas.sidePanel.prompts")} active={tab === "prompts"} theme={theme} onClick={() => setTab("prompts")} />
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
-                {tab === "canvas" ? <CanvasNodesTab nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={id => { onFocusNode(id); close(); }} onPreviewNode={onPreviewNode} theme={theme} /> : tab === "assets" ? <CanvasAssetsTab onInsert={asset => { onInsertAsset(asset); close(); }} theme={theme} /> : <CanvasPromptsTab onInsert={asset => { onInsertAsset(asset); close(); }} theme={theme} />}
+                {tab === "canvas" ? <CanvasNodesTab nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={id => { onFocusNode(id); close(); }} onPreviewNode={onPreviewNode} onHoverNode={onHoverNode} theme={theme} /> : tab === "assets" ? <CanvasAssetsTab onBrowseFolders={onBrowseFolders} onInsert={asset => { onInsertAsset(asset); close(); }} theme={theme} /> : <CanvasPromptsTab onInsert={asset => { onInsertAsset(asset); close(); }} theme={theme} />}
             </div>
         </Drawer>;
     }
@@ -133,9 +135,9 @@ export function CanvasSidePanel({ nodes, selectedNodeIds, onFocusNode, onPreview
                 </div>
                 <div className="mt-2 min-h-0 flex-1 overflow-hidden">
                     {tab === "canvas" ? (
-                        <CanvasNodesTab nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={onFocusNode} onPreviewNode={onPreviewNode} theme={theme} />
+                        <CanvasNodesTab nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={onFocusNode} onPreviewNode={onPreviewNode} onHoverNode={onHoverNode} theme={theme} />
                     ) : tab === "assets" ? (
-                        <CanvasAssetsTab onInsert={onInsertAsset} theme={theme} />
+                        <CanvasAssetsTab onBrowseFolders={onBrowseFolders} onInsert={onInsertAsset} theme={theme} />
                     ) : (
                         <CanvasPromptsTab onInsert={onInsertAsset} theme={theme} />
                     )}
@@ -166,7 +168,7 @@ function nodePreviewText(node: CanvasNodeData) {
     return getNodeDefinition(node.type)?.title || node.type;
 }
 
-export function CanvasNodesTab({ nodes, selectedNodeIds, onFocusNode, onPreviewNode, theme }: { nodes: CanvasNodeData[]; selectedNodeIds: Set<string>; onFocusNode: (nodeId: string) => void; onPreviewNode: (nodeId: string) => void; theme: CanvasTheme }) {
+export function CanvasNodesTab({ nodes, selectedNodeIds, onFocusNode, onPreviewNode, onHoverNode, theme }: { nodes: CanvasNodeData[]; selectedNodeIds: Set<string>; onFocusNode: (nodeId: string) => void; onPreviewNode: (nodeId: string) => void; onHoverNode: (nodeId: string | null) => void; theme: CanvasTheme }) {
     const { message } = App.useApp();
     const { t } = useTranslation();
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
@@ -214,6 +216,25 @@ export function CanvasNodesTab({ nodes, selectedNodeIds, onFocusNode, onPreviewN
     const allChecked = filtered.length > 0 && filtered.every((node) => checked.has(node.id));
     const toggleAll = () => setChecked(allChecked ? new Set() : new Set(filtered.map((node) => node.id)));
 
+    // Let the hover preview fade out before the canvas starts moving to the node.
+    const PRESS_FOCUS_DELAY = 180;
+    const focusTimerRef = useRef<number | null>(null);
+    useEffect(() => () => { if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current); }, []);
+    const activateNode = (node: CanvasNodeData) => {
+        if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = null;
+        const hasPreview = (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video) && Boolean(node.metadata?.content);
+        if (!hasPreview) {
+            onFocusNode(node.id);
+            return;
+        }
+        onHoverNode(null);
+        focusTimerRef.current = window.setTimeout(() => {
+            focusTimerRef.current = null;
+            onFocusNode(node.id);
+        }, PRESS_FOCUS_DELAY);
+    };
+
     const handleExport = async () => {
         const targets = nodes.filter((node) => checked.has(node.id));
         if (!targets.length) return;
@@ -233,14 +254,14 @@ export function CanvasNodesTab({ nodes, selectedNodeIds, onFocusNode, onPreviewN
     };
 
     return (
-        <div className="flex h-full flex-col" data-canvas-node-view={nodeViewMode}>
+        <div className="flex h-full flex-col" data-canvas-node-view={nodeViewMode} onMouseLeave={() => onHoverNode(null)}>
             <div className="flex flex-wrap items-center gap-1 px-3 pb-2.5 pt-1">
                 <span className="text-xs font-medium opacity-60">{t("canvas.sidePanel.elements")}</span>
                 {filtered.length ? <span className="text-xs opacity-35">{filtered.length}</span> : null}
                 <button
                     type="button"
                     onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}
-                    className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium opacity-70 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
+                    className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium opacity-70 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
                     style={selectMode ? { color: theme.toolbar.activeText, opacity: 1 } : undefined}
                 >
                     <ListChecks className="size-3.5" />
@@ -264,7 +285,7 @@ export function CanvasNodesTab({ nodes, selectedNodeIds, onFocusNode, onPreviewN
                             const isChecked = checked.has(node.id);
                             const active = selectMode ? isChecked : selectedNodeIds.has(node.id);
                             return (
-                                <div key={node.id} data-canvas-node-item={node.id} className={cn("group relative flex min-w-0 rounded-lg transition", tile ? "flex-col" : "items-center", grid && !tile && "col-span-2", !grid && depth && "ml-5", active ? "" : "hover:bg-black/5 dark:hover:bg-white/5")} style={active ? { background: theme.toolbar.activeBg } : undefined}>
+                                <div key={node.id} data-canvas-node-item={node.id} onMouseEnter={() => onHoverNode(node.id)} onMouseLeave={() => onHoverNode(null)} className={cn("group relative flex min-w-0 rounded-lg transition", tile ? "flex-col" : "items-center", grid && !tile && "col-span-2", !grid && depth && "ml-5", active ? "" : "hover:bg-black/5 dark:hover:bg-white/5")} style={active ? { background: theme.toolbar.activeBg } : undefined}>
                                     {!grid && depth ? <span className="pointer-events-none absolute -left-3 top-[calc(-50%-0.4rem)] h-[calc(100%+0.4rem)] w-3 rounded-bl-md border-b border-l opacity-45" style={{ borderColor: theme.node.stroke }} /> : null}
                                     {node.type === CanvasNodeType.Group && hasChildren ? (
                                         <button type="button" onClick={() => setCollapsedGroups((prev) => (prev.has(node.id) ? new Set([...prev].filter((id) => id !== node.id)) : new Set(prev).add(node.id)))} className="ml-1 grid size-8 shrink-0 place-items-center opacity-55 transition hover:opacity-100" aria-label={node.title} aria-expanded={!collapsedGroups.has(node.id)}>
@@ -343,7 +364,7 @@ function buildInsertPayload(asset: Asset): InsertAssetPayload {
     return { kind: "image", dataUrl: asset.data.dataUrl, storageKey: asset.data.storageKey, title: asset.title };
 }
 
-const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }: { onInsert: (payload: InsertAssetPayload) => void; theme: CanvasTheme }) {
+const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme, onBrowseFolders }: { onBrowseFolders: () => void; onInsert: (payload: InsertAssetPayload) => void; theme: CanvasTheme }) {
     const { message } = App.useApp();
     const { t } = useTranslation();
     const assets = useAssetStore((state) => state.assets);
@@ -397,6 +418,7 @@ const CanvasAssetsTab = memo(function CanvasAssetsTab({ onInsert, theme }: { onI
     return (
         <div className="flex h-full flex-col">
             <div className="flex items-center gap-2 px-3 pb-2 pt-1">
+                <button type="button" className="shrink-0 text-xs underline" onClick={onBrowseFolders}>{t("canvas.assetPicker.folder")}</button>
                 <Input size="small" allowClear prefix={<Search className="size-3.5 text-stone-400" />} placeholder={t("canvas.sidePanel.searchAssets")} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
                 <button
                     type="button"

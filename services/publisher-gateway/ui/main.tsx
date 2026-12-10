@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Check, Plus, Search, Trash2 } from 'lucide-react';
 import { ProviderApiKeyField } from '../../../packages/drawnix/src/components/settings-dialog/provider-api-key-field';
 import { ModelDiscoveryDialog } from '../../../packages/drawnix/src/components/settings-dialog/model-discovery-dialog';
 import { adaptRuntimeModel } from '../../../packages/drawnix/src/utils/runtime-model-discovery';
@@ -19,8 +19,12 @@ function ProviderEditor() {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [type, setType] = useState('all');
+  const visibleModels = selected.filter(model => (type === 'all' || model.type === type) && `${model.label} ${model.id}`.toLowerCase().includes(query.trim().toLowerCase()));
   const state = useRef({ key, selected, loading });
   state.current = { key, selected, loading };
+  const dirty = () => document.dispatchEvent(new Event('publisher-editor-change'));
 
   useEffect(() => {
     const baseUrl = document.getElementById('baseUrl')!;
@@ -72,7 +76,7 @@ function ProviderEditor() {
 
   return <>
     {createPortal(<>
-      <ProviderApiKeyField value={key} onChange={(value) => { setKey(value); setError(''); setModels([]); }}
+      <ProviderApiKeyField value={key} onChange={(value) => { setKey(value); setError(''); setModels([]); dirty(); }}
         onFetchModels={fetchModels} id="apiKey" loading={loading}
         disabled={!key.trim() && !hasKey}
         placeholder={hasKey ? '已保存，留空保留现有 Key' : '填写 API Key'} />
@@ -83,20 +87,25 @@ function ProviderEditor() {
       <button type="button" className="secondary" onClick={() => models.length ? setOpen(true) : fetchModels()}
         disabled={loading || (!key.trim() && !hasKey)}><Plus size={16} /> 添加模型</button>
     </div>
+    <div className="publisher-model-filters">
+      <label className="publisher-model-search"><Search size={17} /><input type="search" aria-label="搜索已添加模型" placeholder="搜索模型名称或 ID" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <select aria-label="筛选模型类型" value={type} onChange={event => setType(event.target.value)}><option value="all">全部类型</option><option value="image">图片</option><option value="text">文本</option><option value="video">视频</option><option value="audio">音频</option></select>
+    </div>
     <div className="publisher-selected-models">
-      {selected.map((model) => <div className="publisher-selected-model" key={model.id}>
+      {visibleModels.map((model) => <div className="publisher-selected-model" key={model.id}>
         <Check size={16} /><div><strong>{model.label}</strong><small>{model.id}</small></div>
         <span className="publisher-model-type">{{ image: '图片', text: '文本', video: '视频', audio: '音频' }[model.type]}</span>
         <button type="button" className="remove" title="移除模型" aria-label={`移除模型 ${model.id}`}
-          onClick={() => setSelected((current) => current.filter((entry) => entry.id !== model.id))}><Trash2 size={16} /></button>
+          onClick={() => { setSelected((current) => current.filter((entry) => entry.id !== model.id)); dirty(); }}><Trash2 size={16} /></button>
       </div>)}
-      {!selected.length && <p className="publisher-model-empty">暂无模型</p>}
+      {!visibleModels.length && <p className="publisher-model-empty">{selected.length ? '没有匹配的模型，试试其他关键词或类型。' : '还没有添加模型。填写服务凭据后，点击「添加模型」开始选择。'}</p>}
     </div>
     <ModelDiscoveryDialog open={open} container={document.getElementById('publisherDialogs')}
       models={models} selectedModelIds={selected.map((model) => model.id)} onClose={() => setOpen(false)}
       onConfirm={(ids) => {
         if (ids.length > 10000) { setError('模型数量最多 10000 个'); setOpen(false); return; }
         setSelected(models.filter((model) => ids.includes(model.id)).map(({ id, label, type }) => ({ id, label, type })));
+        dirty();
         setOpen(false);
       }} />
   </>;

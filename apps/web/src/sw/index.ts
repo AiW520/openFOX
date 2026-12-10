@@ -45,7 +45,10 @@ import {
   shouldUseOriginFirstPreload,
   shouldUseAppShellStrategy,
 } from './app-shell-routing';
-import { isUsableImageFetchResponse } from './image-fetch-response';
+import {
+  isAppManagedImageDownload,
+  isUsableImageFetchResponse,
+} from './image-fetch-response';
 import {
   fetchOriginalVideoRequest,
   fetchVideoForCache,
@@ -4297,12 +4300,6 @@ sw.addEventListener('fetch', (event: FetchEvent) => {
   // 而是在 handleImageRequest 中跳过缓存检查直接 fetch，但仍会缓存响应
   // 这样可以确保绕过请求的响应也能被缓存，供后续正常请求使用
 
-  // 放行监控服务域名（Umami），让浏览器直接处理
-  // 这些服务的请求失败不应该影响应用，也不需要记录到调试日志
-  if (url.hostname === 'umami.tu-zi.com') {
-    return; // 静默放行，不记录日志
-  }
-
   // 完全不拦截备用域名，让浏览器直接处理
   if (url.hostname === 'cdn.i666.fun') {
     // console.log('Service Worker: 备用域名请求直接通过，不拦截:', url.href);
@@ -4494,6 +4491,12 @@ sw.addEventListener('fetch', (event: FetchEvent) => {
 
   // 拦截外部图片请求（非同源且为图片格式）
   if (url.origin !== location.origin && isImageRequest(url, event.request)) {
+    // The caller validates and persists these downloads. Let it receive the
+    // original response without another full Blob read, cache write or retry budget.
+    if (isAppManagedImageDownload(event.request)) {
+      return;
+    }
+
     // 检查是否是最近失败的 URL，避免重复请求
     if (isUrlRecentlyFailed(event.request.url)) {
       addDebugLog({

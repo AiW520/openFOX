@@ -595,6 +595,9 @@ class GenerationAPIService {
         throw error;
       }
       const wrappedError = new Error(error.message || '图片生成失败');
+      if (error.diagnostics) {
+        (wrappedError as any).diagnostics = error.diagnostics;
+      }
       if (error.apiErrorBody) {
         (wrappedError as any).apiErrorBody = error.apiErrorBody;
       }
@@ -674,6 +677,9 @@ class GenerationAPIService {
       };
     } catch (error: any) {
       const wrappedError = new Error(error.message || '图片生成失败');
+      if (error.diagnostics) {
+        (wrappedError as any).diagnostics = error.diagnostics;
+      }
       if (error.apiErrorBody) {
         (wrappedError as any).apiErrorBody = error.apiErrorBody;
       }
@@ -785,6 +791,7 @@ class GenerationAPIService {
       console.error('[GenerationAPI] Video generation error:', error);
       if (error instanceof SubmissionPersistenceError) throw error;
       const wrappedError = new Error(error.message || '视频生成失败');
+      if (error.diagnostics) Object.assign(wrappedError, {diagnostics: error.diagnostics});
       if (error.apiErrorBody) {
         (wrappedError as any).apiErrorBody = error.apiErrorBody;
       }
@@ -885,6 +892,7 @@ class GenerationAPIService {
         primaryClipId: result.primaryClipId,
         clipIds: result.clipIds,
         clips: result.clips,
+        analysisData: result.analysisData,
       };
     } catch (error: any) {
       console.error('[GenerationAPI] Audio generation error:', error);
@@ -1035,6 +1043,7 @@ class GenerationAPIService {
       });
 
       const pollingPromise = audioAPIService.resumePolling(remoteId, {
+        params: taskQueueService.getTask(taskId)?.params.params as Record<string, unknown> | undefined,
         interval: 5000,
         assertAvailable,
         routeModel,
@@ -1073,6 +1082,7 @@ class GenerationAPIService {
         primaryClipId: result.primaryClipId,
         clipIds: result.clipIds,
         clips: result.clips,
+        analysisData: result.analysisData,
       };
     } catch (error: any) {
       const duration = Date.now() - startTime;

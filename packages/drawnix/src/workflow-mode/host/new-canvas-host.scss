@@ -31,14 +31,14 @@
 
     @media (max-width: 767px), (pointer: coarse) and (max-width: 1023px) and (max-height: 500px) {
         &--compact { height: var(--opentu-visible-height, 100dvh); }
-        &--compact &__header { min-height: 88px; gap: 6px; padding: 7px 10px; align-content: center; flex-wrap: wrap; }
-        &--compact &__header .new-canvas-host__brand { font-size: 15px; }
-        &--compact &__version { order: 2; }
-        &--compact &__header nav { order: 3; gap: 2px; width: 100%; }
-        &--compact &__header nav button { flex: 1; }
-        &--compact &__header nav button { min-height: 38px; padding: 7px 8px; }
-        &--compact &__header nav button span { font-size: 12px; }
-        &--compact &__return { position: absolute; top: 7px; right: 54px; padding: 6px 8px; }
+        &--compact &__header { position: relative; z-index: 90; min-height: calc(56px + env(safe-area-inset-top, 0px)); gap: 6px; padding: env(safe-area-inset-top, 0px) 8px 0; flex-wrap: nowrap; background: var(--workbench-menu-bg); border-color: var(--workbench-menu-border); }
+        &--compact &__header .new-canvas-host__brand { min-height: 44px; font-size: 13px; gap: 3px; }
+        &--compact &__version { gap: 0; padding: 0; background: transparent; }
+        &--compact &__version button { min-height: 44px; min-width: 74px; padding: 8px; font-size: 13px; }
+        &--compact &__version button[aria-pressed='true'] { background: transparent; box-shadow: inset 0 -2px currentColor; }
+        &--compact &__header nav { gap: 4px; width: 100%; }
+        &--compact &__header nav button { min-height: 44px; padding: 7px 8px; justify-content: flex-start; }
+        &--compact &__return { position: static; padding: 7px 8px; }
         &--compact .workflow-app-root { min-height: 0; }
     }
 }

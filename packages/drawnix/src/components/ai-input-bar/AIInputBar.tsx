@@ -1,3 +1,21 @@
+import { resolveSavedGenerationModel } from '../../utils/restore-generation-model';
+import { VIDU_MIX_MODEL } from '../../constants/vidu-video-models';
+import { isPublicVideoMediaUrl, mediaMimeFromUrl } from '../../services/tuzi-video-media';
+import { consumeGenerationDraft, getGenerationSlotPositions } from '../../services/generation-node-lifecycle';
+import {
+  normalizeTuziVideoParams,
+  allowsTuziVideoWithoutPrompt,
+  getTuziVideoComposerParams,
+} from '../../constants/tuzi-video-models';
+import { getAutoCompleteState } from '../../plugins/with-arrow-line-auto-complete-extend';
+import { useGenerationNodeDraft } from '../../hooks/useGenerationNodeDraft';
+import { GenerationNodeData, GenerationNodeReference, isGenerationNode, snapshotGenerationReferences, validateGenerationNode } from '../../services/generation-node';
+
+import type { TaskError } from '../../types/shared/core.types';
+import { toGenerationTaskError } from '../../utils/generation-error-details';
+import { isSunoNativeModel, getSunoNativeAction } from '../../services/suno-native';
+import { SEEDREAM_FLASH_MODEL_ID } from '../../constants/seedream-flash';
+import { getSunoNativeParams, buildSunoNativeInputParams, collectSunoNativeResources } from '../../services/suno-native-params';
 /**
  * AI Input Bar Component
  *
@@ -17,6 +35,7 @@
  */
 
 import { normalizeGPTImage25ResolutionParams } from '../../services/model-adapters/image-size-quality-resolver';
+import { resolveGPTImage26OutputMode } from '../../services/model-adapters/gpt-image-26-request';
 import React, {
   useState,
   useEffect,
@@ -24,6 +43,7 @@ import React, {
   useCallback,
   useRef,
   useMemo,
+  useId,
 } from 'react';
 import {
   AtSign,
@@ -46,11 +66,13 @@ import {
 import { useConfirmDialog } from '../dialog/ConfirmDialog';
 import { ImageUploadIcon, MediaLibraryIcon } from '../icons';
 import { useBoard } from '@plait-board/react-board';
-import { SelectedContentPreview } from '../shared/SelectedContentPreview';
+import { BoundImageContentPreview } from './BoundImageContentPreview';
+import { CanvasAssociationHighlight } from './CanvasAssociationHighlight';
 import { PromptOptimizeButton } from '../shared/PromptOptimizeButton';
 import { KnowledgeNoteContextSelector } from '../shared/KnowledgeNoteContextSelector';
 import {
   getSelectedElements,
+  idCreator,
   addSelectedElement,
   clearSelectedElement,
   ATTACHED_ELEMENT_CLASS_NAME,
@@ -66,12 +88,16 @@ import {
 import { useI18n } from '../../i18n';
 import { TaskStatus, type KnowledgeContextRef } from '../../types/task.types';
 import { taskQueueService } from '../../services/task-queue';
+import { useSharedTaskState } from '../../hooks/useTaskQueue';
+import { getSunoV2Action, isSunoV2Model, isUnavailableSunoModel } from '../../services/suno-v2';
+import { buildSunoV2InputParams, collectSunoV2Resources, getSunoV2Params, getVisibleSunoV2Params } from '../../services/suno-v2-params';
 import {
   AI_SELECTION_CONTENT_REFRESH_EVENT,
   extractTextFromElement,
   processSelectedContentForAI,
   scrollToPointIfNeeded,
 } from '../../utils/selection-utils';
+import { prepareImageMaskSubmission } from './image-mask-submission';
 import { useTextSelection } from '../../hooks/useTextSelection';
 import {
   useChatDrawerControl,
@@ -171,6 +197,7 @@ import {
 import { knowledgeBaseService } from '../../services/knowledge-base-service';
 import { externalSkillService } from '../../services/external-skill-service';
 import {
+  createSettingsInvocationPlanResolver,
   getTextBindingMaxImageCount,
   resolveInvocationPlanFromRoute,
   supportsTextBindingImageInput,
@@ -210,6 +237,9 @@ import { workflowCompletionService } from '../../services/workflow-completion-se
 import { ImageGenerationAnchorTransforms } from '../../plugins/with-image-generation-anchor';
 import { buildImageGenerationAnchorCreateOptions } from '../../utils/image-generation-anchor-submission';
 import { resolveImageGenerationBatchAnchorPositions } from '../../utils/image-generation-anchor-placement';
+import { resolveImageLineagePositions } from '../../utils/image-generation-lineage-placement';
+import { reservesGPTImage26ResultColumns } from '../../utils/gpt-image-26-result-layout';
+import { prepareImageGenerationReferences } from '../../services/canvas-operations/image-generation-references';
 import {
   buildImageGenerationAnchorPresentationPatch,
   type ImageGenerationAnchorPresentationState,
@@ -231,8 +261,10 @@ import { isCardElement } from '../../types/card.types';
 import { isAudioNodeElement } from '../../types/audio-node.types';
 import {
   loadAIInputPreferences,
+  loadCanvasGenerationCount,
   loadScopedAIInputModelParams,
   saveAIInputPreferences,
+  saveCanvasGenerationCount,
   saveScopedAIInputModelParams,
 } from '../../services/ai-generation-preferences-service';
 import { applyForcedSunoParams } from '../../utils/suno-model-aliases';
@@ -246,10 +278,12 @@ import {
 import {
   AI_INPUT_FOCUS_EVENT,
   registerAIInputPrefillConsumer,
+  AI_INPUT_REROLL_EVENT,
   type AIInputFocusEventDetail,
   type AIInputPrefillEventDetail,
 } from '../../services/ai-input-ui-events';
 import { normalizeKnowledgeContextRefs } from '../../services/generation-context-service';
+import { validateRestoredImageReferences } from '../../services/image-generation-recipe';
 import { isAssetLibraryUrl } from '../../utils/virtual-media-url';
 import {
   buildSemanticReplacementGenerationPrompt,
@@ -286,6 +320,7 @@ import {
   resolveTaskbarDraftAfterSubmission,
   shouldBindGenerationTarget,
   shouldReleaseBoundTargetPromptDismissal,
+  shouldUseBoundTargetAsReference,
   shouldUseBoundTargetForSubmission,
   supportsBoundTargetFollowControls,
   storeBoundTargetTaskbarDraft,
@@ -295,13 +330,22 @@ import {
   type BoundImageTargetMode,
 } from './target-bound-taskbar-state';
 import {
+  CANVAS_VIEW_SETTINGS_CHANGE_EVENT,
   persistCenterImageOnClickEnabled,
+  persistHorizontalImageBatchEnabled,
   readCenterImageOnClickEnabled,
+  readHorizontalImageBatchEnabled,
 } from './canvas-view-settings';
+import {
+  persistAutoInsertReferenceImagesEnabled,
+  persistKeepOriginalImageEnabled,
+  readAutoInsertReferenceImagesEnabled,
+  readKeepOriginalImageEnabled,
+  REFERENCE_IMAGE_SETTINGS_CHANGE_EVENT,
+} from '../../services/reference-image-settings';
 import {
   appendCanvasAssociationRef,
   areCanvasAssociationRefsEqual,
-  buildCanvasAssociationHighlightSegments,
   findCanvasAssociationTrigger,
   getNextCanvasAssociationLabel,
   hasCanvasAssociationUntrustedInputType,
@@ -425,16 +469,20 @@ function linkWorkflowCanvasAssociationsToTaskTarget(
   if (!context || !targetElementId.trim()) return 0;
 
   try {
-    const lines = createCanvasAssociationLines(board, {
+    const batchTargets = board.children.filter((element) =>
+      element.type === 'generation-anchor' && element.workflowId === workflow.id
+    ).map((element) => element.id);
+    const targetIds = batchTargets.includes(targetElementId) ? batchTargets : [targetElementId];
+    const lines = targetIds.flatMap((resultElementId) => createCanvasAssociationLines(board, {
       ...context,
-      resultElementId: targetElementId,
+      resultElementId,
       workflowId: workflow.id,
-    });
+    }));
     const expectedLineCount = new Set(
       context.sourceElementIds.filter(
         (sourceElementId) => sourceElementId !== targetElementId
       )
-    ).size;
+    ).size * targetIds.length;
     if (lines.length < expectedLineCount) {
       console.warn(
         `[AIInputBar] Canvas association task links incomplete for workflow ${workflow.id}: expected ${expectedLineCount}, created ${lines.length}`
@@ -588,6 +636,27 @@ function normalizeAIInputImageUrl(url: string): string {
   }
 }
 
+// Match canvas identity as well as pixels: distinct elements may share a URL.
+function isUploadedCanvasReference(
+  content: SelectedContent,
+  uploaded: SelectedContent[]
+): boolean {
+  const url = content.url;
+  return (
+    content.type === 'image' &&
+    !!content.sourceElementId &&
+    typeof url === 'string' &&
+    uploaded.some(
+      (item) =>
+        item.type === 'image' &&
+        item.sourceElementId === content.sourceElementId &&
+        typeof item.url === 'string' &&
+        normalizeAIInputImageUrl(item.url) === normalizeAIInputImageUrl(url) &&
+        item.maskImage === content.maskImage
+    )
+  );
+}
+
 function buildPromptLineageMeta(
   workflow: WorkflowDefinition,
   step: Pick<WorkflowDefinition['steps'][number], 'mcp' | 'args'>
@@ -713,6 +782,8 @@ if (!mcpInitialized) {
 type SelectedContentType = 'image' | 'video' | 'audio' | 'graphics' | 'text';
 
 interface SelectedContent {
+  referenceId?: string;
+  role?: GenerationNodeReference['role'];
   type: SelectedContentType;
   url?: string; // 图片/视频/图形的 URL
   maskImage?: string; // 单图局部编辑蒙版 URL
@@ -720,9 +791,11 @@ interface SelectedContent {
   name: string; // 显示名称
   width?: number; // 图片/视频宽度
   height?: number; // 图片/视频高度
+  sourceElementId?: string; // 本次引用的画布图片身份，不依赖后续选中状态
 }
 
 interface GenerationRequestOverride {
+  intent?: 'restore';
   prompt: string;
   content: SelectedContent[];
   generationType: GenerationType;
@@ -732,15 +805,17 @@ interface GenerationRequestOverride {
   selectedCount: number;
   appendToCurrentChatSession?: boolean;
   targetSessionId?: string | null;
+  knowledgeContextRefs?: KnowledgeContextRef[];
 }
 
 function filterExecutablePptModels(
   type: 'image' | 'video',
-  models: ModelConfig[]
+  models: ModelConfig[],
+  resolvePlan: ReturnType<typeof createSettingsInvocationPlanResolver>
 ): ModelConfig[] {
   return models.filter((model) => {
     const modelRef = getModelRefFromConfig(model);
-    const plan = resolveInvocationPlanFromRoute(type, modelRef || model.id);
+    const plan = resolvePlan(type, modelRef || model.id);
     return Boolean(
       plan?.provider.baseUrl.trim() && plan.provider.apiKey.trim()
     );
@@ -767,6 +842,7 @@ const AI_INPUT_LONG_TEXT_MAX_HEIGHT = 680;
 const AI_INPUT_LINE_HEIGHT = 1.5;
 const AI_INPUT_IMAGE_ASSET_TYPES = [AssetType.IMAGE] as const;
 const AI_INPUT_VIDEO_ASSET_TYPES = [AssetType.IMAGE, AssetType.VIDEO] as const;
+const MIX_REFERENCE_ASSET_TYPES = [AssetType.IMAGE, AssetType.AUDIO] as const;
 type AIInputResizeMode = 'collapsed' | 'expanded' | 'long-text';
 type AIInputSubmitTrigger = 'button' | 'keyboard';
 
@@ -1137,6 +1213,7 @@ function selectedContentFromBoundTarget(
   return {
     type: target.type as 'image' | 'video' | 'audio',
     url: target.url,
+    sourceElementId: target.elementId,
     name:
       language === 'zh'
         ? referenceOnly
@@ -1201,6 +1278,7 @@ const SelectionWatcher: React.FC<{
     elements: PlaitElement[]
   ) => boolean;
   onBoundImageTargetChange?: (target: BoundImageTarget | null) => void;
+  onCanvasPointer?: () => void;
   onBoundInputViewportChange?: () => void;
   /** 用于存储 board 引用的 ref，供父组件使用 */
   externalBoardRef?: React.MutableRefObject<any>;
@@ -1222,6 +1300,7 @@ const SelectionWatcher: React.FC<{
     canvasAssociationPickingToken,
     onCanvasAssociationSelection,
     onBoundImageTargetChange,
+    onCanvasPointer,
     onBoundInputViewportChange,
     externalBoardRef,
     onCanvasEmptyChange,
@@ -1318,6 +1397,8 @@ const SelectionWatcher: React.FC<{
 
     const onBoundImageTargetChangeRef = useRef(onBoundImageTargetChange);
     onBoundImageTargetChangeRef.current = onBoundImageTargetChange;
+    const onCanvasPointerRef = useRef(onCanvasPointer);
+    onCanvasPointerRef.current = onCanvasPointer;
 
     const onBoundInputViewportChangeRef = useRef(onBoundInputViewportChange);
     onBoundInputViewportChangeRef.current = onBoundInputViewportChange;
@@ -1325,10 +1406,59 @@ const SelectionWatcher: React.FC<{
     const onFrameSelectedRef = useRef(onFrameSelected);
     onFrameSelectedRef.current = onFrameSelected;
     const selectionRunIdRef = useRef(0);
+    const boundTargetRunIdRef = useRef(0);
+    const refreshSelectionRef = useRef<(() => void) | null>(null);
     const currentBoardIdRef = useRef(currentBoardId);
     currentBoardIdRef.current = currentBoardId;
 
     useEffect(() => {
+      // Share metadata/history lookups across viewport frames for one selection.
+      // Explicit selection/prompt refreshes always bypass this cache.
+      let targetCache: {
+        board: PlaitBoard;
+        children: PlaitElement[];
+        selected: PlaitElement[];
+        prompt: string | undefined;
+        promise: Promise<BoundImageTarget | null>;
+        expiresAt: number;
+      } | null = null;
+      let publishedTarget: BoundImageTarget | null | undefined;
+      const resolveTarget = (
+        currentBoard: PlaitBoard,
+        selected: PlaitElement[],
+        refresh = false
+      ) => {
+        const prompt = semanticEditPromptRef.current;
+        const previous = targetCache;
+        if (
+          !refresh && previous && previous.board === currentBoard &&
+          previous.children === currentBoard.children &&
+          previous.prompt === prompt && Date.now() < previous.expiresAt &&
+          previous.selected.length === selected.length &&
+          selected.every((element, index) => previous.selected[index] === element)
+        ) {
+          return previous.promise;
+        }
+        const cache = {
+          board: currentBoard,
+          children: currentBoard.children,
+          selected,
+          prompt,
+          promise: resolveBoundImageTarget(currentBoard, selected, prompt),
+          expiresAt: Infinity,
+        };
+        targetCache = cache;
+        void cache.promise.then(
+          (target) => {
+            // A missing task/prompt may arrive later without replacing children.
+            if (!target) cache.expiresAt = Date.now() + 500;
+          },
+          () => {
+            if (targetCache === cache) targetCache = null;
+          }
+        );
+        return cache.promise;
+      };
       const handleSelectionChange = async (
         canvasAssociationPickElements?: PlaitElement[]
       ) => {
@@ -1337,6 +1467,7 @@ const SelectionWatcher: React.FC<{
         const selectionBoardId = currentBoardIdRef.current;
         const runId = selectionRunIdRef.current + 1;
         selectionRunIdRef.current = runId;
+        const boundTargetRunId = ++boundTargetRunIdRef.current;
 
         const selectedElements =
           canvasAssociationPickElements ?? getSelectedElements(currentBoard);
@@ -1362,6 +1493,13 @@ const SelectionWatcher: React.FC<{
           }
           return;
         }
+        const pendingConnectionId = getAutoCompleteState(currentBoard).arrowLineElement?.id;
+        if (selectedElements.length && selectedElements.every(element => isGenerationNode(element) || element.generationInput || element.id === pendingConnectionId)) {
+          onSelectionChangeRef.current([]);
+          onBoundImageTargetChangeRef.current?.(null);
+          onFrameSelectedRef.current?.(null);
+          return;
+        }
         const suppressedSelectionIds =
           suppressedCanvasAssociationSelectionIdsRef.current;
         if (
@@ -1378,10 +1516,10 @@ const SelectionWatcher: React.FC<{
         if (selectedElements.length === 0) {
           suppressedCanvasAssociationSelectionIdsRef.current = new Set();
         }
-        const boundImageTarget = await resolveBoundImageTarget(
+        const boundImageTarget = await resolveTarget(
           currentBoard,
           selectedElements,
-          semanticEditPromptRef.current
+          true
         );
         if (
           runId !== selectionRunIdRef.current ||
@@ -1389,7 +1527,10 @@ const SelectionWatcher: React.FC<{
         ) {
           return;
         }
-        onBoundImageTargetChangeRef.current?.(boundImageTarget);
+        if (boundTargetRunId === boundTargetRunIdRef.current) {
+          publishedTarget = boundImageTarget;
+          onBoundImageTargetChangeRef.current?.(boundImageTarget);
+        }
 
         // 检测是否选中了单个 Frame，通知父组件
         if (
@@ -1446,6 +1587,7 @@ const SelectionWatcher: React.FC<{
 
             content.push({
               url: imgUrl,
+              sourceElementId: img.sourceElementId,
               maskImage: !isVideo ? processedContent.maskImage : undefined,
               name:
                 img.name ||
@@ -1497,11 +1639,16 @@ const SelectionWatcher: React.FC<{
         const isCanvasPointer = Boolean(
           pointerTarget &&
             boardContainer?.contains(pointerTarget) &&
-            !pointerTarget.closest(`.${ATTACHED_ELEMENT_CLASS_NAME}`)
+            !pointerTarget.closest(
+              `.${ATTACHED_ELEMENT_CLASS_NAME}, .Dialog-overlay, [role="dialog"], .ai-input-bar`
+            )
         );
 
         if (pickingAtPointer && !isCanvasPointer) {
           return;
+        }
+        if (isCanvasPointer && !pickingAtPointer) {
+          onCanvasPointerRef.current?.();
         }
         const pointer = {
           clientX: event.clientX,
@@ -1537,29 +1684,64 @@ const SelectionWatcher: React.FC<{
       const handleSelectionRefresh = () => {
         void handleSelectionChange();
       };
+      refreshSelectionRef.current = handleSelectionRefresh;
       let viewportRaf: number | null = null;
-      const handleViewportChange = () => {
+      let lastPointerSnapshot: unknown[] = [];
+      let forceViewportRefresh = false;
+      const handleViewportChange = (event: Event) => {
+        forceViewportRefresh ||= event.type !== 'pointermove';
         if (viewportRaf !== null) return;
         viewportRaf = requestAnimationFrame(() => {
           viewportRaf = null;
-          onBoundInputViewportChangeRef.current?.();
-          if (canvasAssociationPickingRef.current) return;
+          const forceRefresh = forceViewportRefresh;
+          forceViewportRefresh = false;
           const currentBoard = boardRef.current;
           if (!currentBoard) return;
-          const selectionBoardId = currentBoardIdRef.current;
-          const runId = selectionRunIdRef.current + 1;
-          selectionRunIdRef.current = runId;
-          void resolveBoundImageTarget(
+          const selected = getSelectedElements(currentBoard);
+          const viewport = currentBoard.viewport;
+          const container = PlaitBoard.getBoardContainer(currentBoard);
+          const snapshot = [
             currentBoard,
-            getSelectedElements(currentBoard),
-            semanticEditPromptRef.current
-          ).then((target) => {
+            currentBoard.children,
+            ...selected,
+            viewport?.zoom,
+            viewport?.origination?.[0],
+            viewport?.origination?.[1],
+            viewport?.offsetX,
+            viewport?.offsetY,
+            container.scrollLeft,
+            container.scrollTop,
+            semanticEditPromptRef.current,
+          ];
+          if (
+            !forceRefresh &&
+            snapshot.length === lastPointerSnapshot.length &&
+            snapshot.every((value, index) => value === lastPointerSnapshot[index]) &&
+            targetCache && Date.now() < targetCache.expiresAt
+          ) {
+            return;
+          }
+          lastPointerSnapshot = snapshot;
+          onBoundInputViewportChangeRef.current?.();
+          if (canvasAssociationPickingRef.current) return;
+          const selectionBoardId = currentBoardIdRef.current;
+          // Moving/zooming only refreshes the bound target's position. It must
+          // not cancel content still being extracted for the same selection.
+          const runId = selectionRunIdRef.current;
+          const boundTargetRunId = ++boundTargetRunIdRef.current;
+          void resolveTarget(currentBoard, selected).then((target) => {
             if (
               runId === selectionRunIdRef.current &&
+              boundTargetRunId === boundTargetRunIdRef.current &&
               selectionBoardId === currentBoardIdRef.current
             ) {
-              onBoundImageTargetChangeRef.current?.(target);
+              if (target !== publishedTarget) {
+                publishedTarget = target;
+                onBoundImageTargetChangeRef.current?.(target);
+              }
             }
+          }).catch((error) => {
+            console.warn('Failed to refresh bound target:', error);
           });
         });
       };
@@ -1578,6 +1760,9 @@ const SelectionWatcher: React.FC<{
       );
 
       return () => {
+        selectionRunIdRef.current += 1;
+        boundTargetRunIdRef.current += 1;
+        refreshSelectionRef.current = null;
         document.removeEventListener('pointerup', handlePointerUp);
         document.removeEventListener('keyup', handleViewportChange);
         document.removeEventListener('pointermove', handleViewportChange);
@@ -1607,21 +1792,9 @@ const SelectionWatcher: React.FC<{
       const currentBoard = boardRef.current;
       const selectedElements = getSelectedElements(currentBoard);
       if (selectedElements.length !== 1) return;
-      const selectionBoardId = currentBoardIdRef.current;
-      const runId = selectionRunIdRef.current + 1;
-      selectionRunIdRef.current = runId;
-      void resolveBoundImageTarget(
-        currentBoard,
-        selectedElements,
-        semanticEditPrompt
-      ).then((target) => {
-        if (
-          runId === selectionRunIdRef.current &&
-          selectionBoardId === currentBoardIdRef.current
-        ) {
-          onBoundImageTargetChangeRef.current?.(target);
-        }
-      });
+      // Prompt changes can change target binding. Refresh content as well so
+      // replacing an in-flight selection never leaves an unbound image empty.
+      refreshSelectionRef.current?.();
     }, [semanticEditPrompt]);
 
     return null; // 这个组件不渲染任何内容
@@ -1648,17 +1821,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     const configuredVideoModels = useConfiguredSelectableModels('video');
     const audioModels = useSelectableModels('audio');
     const textModels = useSelectableModels('text');
-    // Configured model lists stay referentially stable until discovery,
-    // credentials, or bindings change, so route planning stays off hot renders.
-    const executablePptImageModels = useMemo(
-      () => filterExecutablePptModels('image', configuredImageModels),
-      [configuredImageModels]
-    );
-    const executablePptVideoModels = useMemo(
-      () => filterExecutablePptModels('video', configuredVideoModels),
-      [configuredVideoModels]
-    );
-
     const chatDrawerControl = useChatDrawerControl();
     const workflowControl = useWorkflowControl();
     const { setActiveSelections: setActiveHealthSelections } =
@@ -1980,8 +2142,41 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     const [boundTargetFollowEnabled, setBoundTargetFollowEnabled] = useState(
       () => readBoundTargetFollowEnabled()
     );
+    const [inputIntent, setInputIntent] = useState<'restore' | undefined>();
+    const inputIntentRef = useRef<'restore' | undefined>();
+    const restoredModelSelectionRef = useRef<{ type: GenerationType; model: string; modelRef: ModelRef | null } | null>(null);
+    const inputPrefillSequenceRef = useRef(0);
     const [centerImageOnClickEnabled, setCenterImageOnClickEnabled] =
       useState(() => readCenterImageOnClickEnabled());
+    const [horizontalImageBatchEnabled, setHorizontalImageBatchEnabled] =
+      useState(() => readHorizontalImageBatchEnabled());
+    const horizontalImageBatchHintId = useId();
+    useEffect(() => {
+      const sync = () => {
+        setCenterImageOnClickEnabled(readCenterImageOnClickEnabled());
+        setHorizontalImageBatchEnabled(readHorizontalImageBatchEnabled());
+      };
+      window.addEventListener(CANVAS_VIEW_SETTINGS_CHANGE_EVENT, sync);
+      return () =>
+        window.removeEventListener(CANVAS_VIEW_SETTINGS_CHANGE_EVENT, sync);
+    }, []);
+    const [keepOriginalImageEnabled, setKeepOriginalImageEnabled] =
+      useState(() => readKeepOriginalImageEnabled());
+    const [autoInsertReferenceImagesEnabled, setAutoInsertReferenceImagesEnabled] =
+      useState(() => readAutoInsertReferenceImagesEnabled());
+    const keepOriginalImageHintId = useId();
+    const autoInsertReferenceImagesHintId = useId();
+    useEffect(() => {
+      const sync = () => {
+        setKeepOriginalImageEnabled(readKeepOriginalImageEnabled());
+        setAutoInsertReferenceImagesEnabled(
+          readAutoInsertReferenceImagesEnabled()
+        );
+      };
+      window.addEventListener(REFERENCE_IMAGE_SETTINGS_CHANGE_EVENT, sync);
+      return () =>
+        window.removeEventListener(REFERENCE_IMAGE_SETTINGS_CHANGE_EVENT, sync);
+    }, []);
     const [boundTargetError, setBoundTargetError] = useState<string | null>(
       null
     );
@@ -2052,7 +2247,29 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       SkillMediaType[]
     >([]);
     const usesStrictPptModels =
-      selectedSkillId === 'generate_ppt_explainer_video';
+      selectedSkillId === 'generate_ppt_explainer_video' &&
+      (generationType === 'agent' || pptExplainerDialogOpen);
+    // Build one routing snapshot only while the PPT skill or dialog is in use.
+    const executablePptModels = useMemo(() => {
+      if (!usesStrictPptModels) {
+        return { image: configuredImageModels, video: configuredVideoModels };
+      }
+      const resolvePlan = createSettingsInvocationPlanResolver();
+      return {
+        image: filterExecutablePptModels(
+          'image',
+          configuredImageModels,
+          resolvePlan
+        ),
+        video: filterExecutablePptModels(
+          'video',
+          configuredVideoModels,
+          resolvePlan
+        ),
+      };
+    }, [usesStrictPptModels, configuredImageModels, configuredVideoModels]);
+    const executablePptImageModels = executablePptModels.image;
+    const executablePptVideoModels = executablePptModels.video;
     const visibleImageModels = useMemo(() => {
       if (generationType !== 'image') {
         return imageModels;
@@ -2257,6 +2474,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       canvasAssociationTrigger
     );
     const suppressSelectionContentUrlsRef = useRef<Set<string>>(new Set());
+    const canvasToolbarPrefillElementIdRef = useRef<string | null>(null);
     const applyCanvasAssociationRefs = useCallback(
       (references: readonly CanvasAssociationRef[]) => {
         const snapshot = snapshotCanvasAssociationRefs(references);
@@ -2306,11 +2524,14 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     const readCurrentTaskbarDraft = useCallback((): BoundImageInputDraft => {
       return {
         prompt: promptRef.current,
+        inputIntent: inputIntentRef.current,
         uploadedContent: [...uploadedContentRef.current],
         knowledgeContextRefs: [...knowledgeContextRefsRef.current],
       };
     }, []);
     const applyTaskbarDraft = useCallback((draft: BoundImageInputDraft) => {
+      inputIntentRef.current = draft.inputIntent;
+      setInputIntent(draft.inputIntent);
       promptRef.current = draft.prompt;
       uploadedContentRef.current = draft.uploadedContent;
       knowledgeContextRefsRef.current = draft.knowledgeContextRefs;
@@ -2396,6 +2617,12 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         if (activeDraftElementIdRef.current === null) {
           unboundTaskbarDraftRef.current = readCurrentTaskbarDraft();
         }
+        if (unboundTaskbarDraftRef.current.inputIntent === 'restore') {
+          unboundTaskbarDraftRef.current = {
+            ...unboundTaskbarDraftRef.current,
+            uploadedContent: unboundTaskbarDraftRef.current.uploadedContent.map((item) => ({ ...item, sourceElementId: undefined })),
+          };
+        }
         activeTaskbarBoardIdRef.current = nextBoardId;
         boundTargetDraftsRef.current.clear();
         boundCanvasAssociationDraftsRef.current.clear();
@@ -2404,6 +2631,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         activeDraftBaselineRef.current = null;
         lastBoundImageTargetKeyRef.current = null;
         suppressedBoundImageElementIdRef.current = null;
+        canvasToolbarPrefillElementIdRef.current = null;
         dismissedPromptElementIdRef.current = null;
         dismissedPromptGenerationTaskIdRef.current = null;
         lastPrunedBoardChildrenRef.current = null;
@@ -2458,9 +2686,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       canvasAssociationRefsRef.current = canvasAssociationRefs;
     }, [canvasAssociationRefs]);
     // 当前选中的生成数量
-    const [selectedCount, setSelectedCount] = useState(
-      initialPreferences.selectedCount
-    );
+    const [selectedCount, setSelectedCount] = useState(loadCanvasGenerationCount);
 
     // 下拉菜单的打开状态（用于特殊符号触发）
     const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
@@ -2488,7 +2714,12 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
     // 合并画布选中内容和用户上传内容
     const allContent = useMemo(() => {
-      return [...uploadedContent, ...selectedContent];
+      return [
+        ...uploadedContent,
+        ...selectedContent.filter(
+          (item) => !isUploadedCanvasReference(item, uploadedContent)
+        ),
+      ];
     }, [uploadedContent, selectedContent]);
     const effectiveBoundTargetMode = resolveBoundTargetMode(
       boundImageTargetMode,
@@ -2497,12 +2728,14 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     );
     const boundTargetContent = useMemo(
       () =>
-        selectedContentFromBoundTarget(
-          boundImageTarget,
-          language,
-          effectiveBoundTargetMode === 'reference'
-        ),
-      [boundImageTarget, effectiveBoundTargetMode, language]
+        inputIntent === 'restore'
+          ? null
+          : selectedContentFromBoundTarget(
+              boundImageTarget,
+              language,
+              effectiveBoundTargetMode === 'reference'
+            ),
+      [boundImageTarget, effectiveBoundTargetMode, inputIntent, language]
     );
     const boundTargetGenerationContent = useMemo(
       () =>
@@ -2520,17 +2753,34 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       boundImageTargetMode === 'follow' ? boundImageTarget : null;
     const displayContent = useMemo(
       () =>
-        boundTargetContent
-          ? [...uploadedContent, boundTargetContent]
+        inputIntent === 'restore'
+          ? uploadedContent
+          : boundTargetContent
+          ? [
+              ...uploadedContent,
+              ...(isUploadedCanvasReference(boundTargetContent, uploadedContent)
+                ? []
+                : [boundTargetContent]),
+            ]
           : allContent,
-      [allContent, boundTargetContent, uploadedContent]
+      [allContent, boundTargetContent, inputIntent, uploadedContent]
     );
     const generationContent = useMemo(
       () =>
-        boundTargetGenerationContent
-          ? [boundTargetGenerationContent, ...uploadedContent]
+        inputIntent === 'restore'
+          ? uploadedContent
+          : boundTargetGenerationContent
+          ? [
+              ...(isUploadedCanvasReference(
+                boundTargetGenerationContent,
+                uploadedContent
+              )
+                ? []
+                : [boundTargetGenerationContent]),
+              ...uploadedContent,
+            ]
           : allContent,
-      [allContent, boundTargetGenerationContent, uploadedContent]
+      [allContent, boundTargetGenerationContent, inputIntent, uploadedContent]
     );
     const localImageMessages = useMemo(
       () => ({
@@ -2581,9 +2831,12 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         selectedModel,
         selectedModelRef
       );
-      const nextModelConfig =
-        currentModelConfig ||
-        resolvePreferredModelSelection(generationType, modelsForType);
+      const restored = restoredModelSelectionRef.current;
+      const preserveRestoredSelection = inputIntentRef.current === 'restore' && restored?.type === generationType &&
+        getSelectionKey(restored.model, restored.modelRef) === getSelectionKey(selectedModel, selectedModelRef);
+      const nextModelConfig = preserveRestoredSelection
+        ? findExactSelectableModel(modelsForType, selectedModel, selectedModelRef)
+        : currentModelConfig || resolvePreferredModelSelection(generationType, modelsForType);
 
       if (nextModelConfig) {
         const currentSelectionKey = getSelectionKey(
@@ -2763,9 +3016,21 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       };
     }, [generationType, selectedSkillId]);
 
+    const { tasks: parameterTasks } = useSharedTaskState();
+    const sunoParameterProfileId = generationType === 'audio' && (isSunoV2Model(selectedModel) || isSunoNativeModel(selectedModel))
+      ? resolveInvocationPlanFromRoute('audio', selectedModelRef || selectedModel)?.provider.profileId || '' : '';
+    const sunoParameterResources = useMemo(
+      () => collectSunoV2Resources(parameterTasks, sunoParameterProfileId),
+      [parameterTasks, sunoParameterProfileId]
+    );
+
     // 预计算当前模型的可用参数，避免子组件内部 stale 计算
     const compatibleParams = useMemo(() => {
       if (generationType === 'agent') return [];
+      if (generationType === 'audio' && isSunoNativeModel(selectedModel)) return getSunoNativeParams(selectedModel, selectedParams, collectSunoNativeResources(parameterTasks, sunoParameterProfileId));
+      if (generationType === 'audio' && isSunoV2Model(selectedModel)) {
+        return isUnavailableSunoModel(selectedModel) ? [] : getSunoV2Params(selectedModel, sunoParameterResources);
+      }
       if (generationType === 'video') {
         return getEffectiveVideoCompatibleParams(
           selectedModel,
@@ -2794,7 +3059,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       }
 
       return params;
-    }, [generationType, selectedModel, selectedModelRef, selectedParams]);
+    }, [generationType, selectedModel, selectedModelRef, selectedParams, sunoParameterResources, parameterTasks, sunoParameterProfileId]);
 
     // 点击外部关闭输入框的展开状态
     useEffect(() => {
@@ -3217,7 +3482,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                   );
 
                   if (allPostProcessingFinished) {
-                    WorkZoneTransforms.removeWorkZone(board, workZoneId);
+                    WorkZoneTransforms.removeWorkZone(board, workZoneId, { automatic: true });
                     currentWorkZoneIdRef.current = null;
                     // console.log('[AIInputBar] Removed WorkZone after completion:', workZoneId);
                   }
@@ -3256,6 +3521,138 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
     // 保存 board 引用供后处理完成后使用
     const SelectionWatcherBoardRef = useRef<any>(null);
+    const beforeGenerationNodeRef = useRef<{
+      draft: BoundImageInputDraft;
+      type: GenerationType;
+      model: string;
+      modelRef: ModelRef | null;
+      params: Record<string, string>;
+      count: number;
+      associations: CanvasAssociationRef[];
+    } | null>(null);
+    const generationReferenceIds = useRef(new WeakMap<object, string>());
+    const generationReferenceId = (item: SelectedContent): string => {
+      if (item.referenceId) return item.referenceId;
+      let id = generationReferenceIds.current.get(item);
+      if (!id) {
+        id = `upload:${idCreator()}`;
+        generationReferenceIds.current.set(item, id);
+      }
+      return id;
+    };
+    const generationDraftValue: GenerationNodeData = {
+      version: 1,
+      generationType: generationType === 'video' ? 'video' : 'image',
+      prompt,
+      model: selectedModel,
+      modelRef: selectedModelRef,
+      params: selectedParams,
+      count: selectedCount,
+      references: uploadedContent
+        .filter((item) => item.type === 'image' && item.url)
+        .map((item, index) => ({
+          ...item,
+          url: item.url!,
+          name: item.name,
+          referenceId: generationReferenceId(item),
+          role: item.role || 'reference',
+        })),
+    };
+    const generationNodeEditor = useGenerationNodeDraft(
+      SelectionWatcherBoardRef,
+      currentBoardId,
+      {
+        read: () => generationDraftValue,
+        unsupported: () =>
+          MessagePlugin.warning(
+            '此生成框版本不受支持或数据不完整，已保留原数据，请更新应用后重试'
+          ),
+        load: (data, starting) => {
+          ++inputPrefillSequenceRef.current;
+          if (starting)
+            beforeGenerationNodeRef.current = {
+              draft: readCurrentTaskbarDraft(),
+              type: generationType,
+              model: selectedModel,
+              modelRef: selectedModelRef,
+              params: selectedParams,
+              count: selectedCount,
+              associations: [...canvasAssociationRefsRef.current],
+            };
+          detachTaskbarDraft(true);
+          selectedFrameRef.current = null;
+          inputIntentRef.current = 'restore';
+          setInputIntent('restore');
+          promptRef.current = data.prompt;
+          setPrompt(data.prompt);
+          const content = data.references.map((ref) => ({
+            ...ref,
+            type: 'image' as const,
+          }));
+          uploadedContentRef.current = content;
+          setUploadedContent(content);
+          setSelectedContent([]);
+          selectedContentRef.current = [];
+          applyCanvasAssociationRefs([]);
+          setKnowledgeContextRefs([]);
+          knowledgeContextRefsRef.current = [];
+          setGenerationType(data.generationType);
+          const models =
+            data.generationType === 'video' ? videoModels : imageModels;
+          const model = data.model
+            ? findExactSelectableModel(models, data.model, data.modelRef)
+            : resolvePreferredModelSelection(data.generationType, models);
+          const modelId = data.model || model?.id || '';
+          const modelRef = data.model
+            ? data.modelRef || null
+            : getModelRefFromConfig(model);
+          restoredModelSelectionRef.current = {
+            type: data.generationType,
+            model: modelId,
+            modelRef,
+          };
+          setSelectedModel(modelId);
+          setSelectedModelRef(modelRef);
+          setSelectedParams(data.params);
+          selectedParamsRef.current = data.params;
+          selectedParamScopeRef.current = `${
+            data.generationType
+          }:${getSelectionKey(modelId, modelRef)}`;
+          setSelectedCount(data.count);
+        },
+        detach: (boardChanged) => {
+          const previous = beforeGenerationNodeRef.current;
+          beforeGenerationNodeRef.current = null;
+          if (previous && !boardChanged) {
+            unboundTaskbarDraftRef.current = previous.draft;
+            unboundCanvasAssociationDraftRef.current = previous.associations;
+            applyTaskbarDraft(previous.draft);
+            setGenerationType(previous.type);
+            setSelectedModel(previous.model);
+            setSelectedModelRef(previous.modelRef);
+            setSelectedParams(previous.params);
+            selectedParamsRef.current = previous.params;
+            setSelectedCount(previous.count);
+            selectedParamScopeRef.current = `${previous.type}:${getSelectionKey(
+              previous.model,
+              previous.modelRef
+            )}`;
+            applyCanvasAssociationRefs(previous.associations);
+            return;
+          }
+          unboundTaskbarDraftRef.current = { prompt: '', uploadedContent: [], knowledgeContextRefs: [] };
+          unboundCanvasAssociationDraftRef.current = [];
+          inputIntentRef.current = undefined;
+          setInputIntent(undefined);
+          promptRef.current = '';
+          setPrompt('');
+          uploadedContentRef.current = [];
+          setUploadedContent([]);
+        },
+      },
+      generationDraftValue
+    );
+
 
     // 使用工作流提交 Hook
     const { submitWorkflow: submitWorkflowToSW } = useWorkflowSubmission({
@@ -3499,6 +3896,14 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       };
     }, [cancelCanvasAssociationPicking, canvasAssociationTrigger]);
 
+    useEffect(() => {
+      if (!generationNodeEditor.activeId || uploadedContent.every(item => item.type === 'image')) return;
+      const images = uploadedContent.filter(item => item.type === 'image');
+      uploadedContentRef.current = images;
+      setUploadedContent(images);
+      MessagePlugin.warning('生成框当前支持图片参考，请使用图片素材');
+    }, [generationNodeEditor.activeId, uploadedContent]);
+
     // 使用自定义 hook 处理文本选择和复制，同时阻止事件冒泡
     useTextSelection(inputRef, {
       enableCopy: true,
@@ -3612,9 +4017,16 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       const handleAIInputPrefill = async (
         detail: AIInputPrefillEventDetail
       ) => {
-        if (!detail || !(await confirmOverwriteInputIfNeeded(detail.source))) {
+        const sequence = ++inputPrefillSequenceRef.current;
+        const boardId = activeTaskbarBoardIdRef.current;
+        const isCurrent = () => sequence === inputPrefillSequenceRef.current &&
+          boardId === activeTaskbarBoardIdRef.current;
+        if (!detail || !(await confirmOverwriteInputIfNeeded(detail.source)) || !isCurrent()) {
           return;
         }
+        if (detail.boardId && detail.boardId !== activeTaskbarBoardIdRef.current) return;
+        if (generationNodeEditor.activeId) generationNodeEditor.end();
+        const restoredInput = detail.intent === 'restore';
 
         const nextGenerationType = detail.generationType;
         const modelsForType =
@@ -3625,30 +4037,66 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             : nextGenerationType === 'text' || nextGenerationType === 'agent'
             ? textModels
             : imageModels;
+        const exactModel = detail.requireExactModelRef
+          ? findExactSelectableModel(modelsForType, detail.model, detail.modelRef)
+          : undefined;
+        if (detail.requireExactModelRef && !exactModel) {
+          MessagePlugin.warning('历史模型或供应商当前不可用，请先恢复配置后继续编辑');
+          return;
+        }
         const nextModel =
-          findMatchingSelectableModel(
-            modelsForType,
-            detail.model,
-            detail.modelRef || null
-          ) ||
-          findMatchingSelectableModel(modelsForType, detail.model, null) ||
-          resolvePreferredModelSelection(nextGenerationType, modelsForType);
+          (detail.requireExactModelRef ? exactModel : undefined) ||
+          (restoredInput && (nextGenerationType === 'image' || nextGenerationType === 'video')
+            ? await resolveSavedGenerationModel(nextGenerationType, modelsForType, detail.model, detail.modelRef)
+            : (restoredInput && detail.modelRef ? findExactSelectableModel : findMatchingSelectableModel)(modelsForType, detail.model, detail.modelRef || null)) ||
+          (!restoredInput &&
+            (findMatchingSelectableModel(modelsForType, detail.model, null) ||
+              resolvePreferredModelSelection(nextGenerationType, modelsForType))) ||
+          undefined;
+        if (!isCurrent()) return;
+        if (restoredInput && !nextModel) {
+          MessagePlugin.warning(language === 'zh' ? '原模型或渠道不可用，请先恢复模型配置' : 'Restore the original model/provider before continuing');
+          return;
+        }
         const nextModelRef = getModelRefFromConfig(nextModel);
         const nextModelId = nextModel?.id || detail.model || selectedModel;
+        restoredModelSelectionRef.current = restoredInput ? { type: nextGenerationType, model: nextModelId, modelRef: nextModelRef } : null;
         const nextScopeKey = getSelectionKey(nextModelId, nextModelRef);
         const nextParams =
           nextGenerationType === 'agent'
             ? {}
             : {
-                ...loadScopedAIInputModelParams(
-                  nextGenerationType,
-                  nextModelId,
-                  nextScopeKey
-                ),
+                ...(!restoredInput
+                  ? loadScopedAIInputModelParams(
+                      nextGenerationType,
+                      nextModelId,
+                      nextScopeKey
+                    )
+                  : {}),
                 ...(detail.params || {}),
               };
 
-        if (detail.source === 'canvas-toolbar') {
+        if (restoredInput || detail.intent === 'edit') {
+          detachTaskbarDraft(true);
+          selectedFrameRef.current = null;
+        }
+        inputIntentRef.current = restoredInput ? 'restore' : undefined;
+        setInputIntent(inputIntentRef.current);
+        if (detail.intent === 'edit') {
+          const editBoard = SelectionWatcherBoardRef.current as PlaitBoard | null;
+          const sourceId = detail.images?.[0]?.sourceElementId;
+          const source = editBoard?.children.find((element) => element.id === sourceId);
+          const target = editBoard && source ? await resolveBoundImageTarget(editBoard, [source]) : null;
+          if (!isCurrent()) return;
+          boundImageTargetRef.current = target;
+          setBoundImageTarget(target);
+          setBoundImageTargetMode('follow');
+          canvasToolbarPrefillElementIdRef.current = sourceId || null;
+          selectedContentRef.current = [];
+          setSelectedContent([]);
+        }
+
+        if (detail.source === 'canvas-toolbar' && !restoredInput) {
           const suppressedUrls = selectedContentRef.current
             .filter(
               (content): content is SelectedContent & { url: string } =>
@@ -3682,10 +4130,25 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           width: image.width,
           height: image.height,
           maskImage: image.maskImage,
+          sourceElementId: image.sourceElementId,
         }));
         const nextKnowledgeContextRefs = normalizeKnowledgeContextRefs(
           detail.knowledgeContextRefs
         );
+        if (
+          !restoredInput &&
+          detail.source === 'canvas-toolbar' &&
+          boundImageTargetRef.current?.type === 'image' &&
+          nextUploadedContent.some(
+            (item) => item.sourceElementId === boundImageTargetRef.current?.elementId
+          )
+        ) {
+          // Tool instructions belong to the new generation, not the source
+          // image's draft. Preserve that draft before replacing the input.
+          detachTaskbarDraft(true);
+          canvasToolbarPrefillElementIdRef.current =
+            boundImageTargetRef.current.elementId;
+        }
         applyCanvasAssociationPromptOverwrite(nextPrompt);
         uploadedContentRef.current = nextUploadedContent;
         knowledgeContextRefsRef.current = nextKnowledgeContextRefs;
@@ -3700,9 +4163,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           nextGenerationType === 'agent'
             ? 'agent'
             : `${nextGenerationType}:${nextScopeKey}`;
-        if (typeof detail.count === 'number' && detail.count > 0) {
-          setSelectedCount(detail.count);
-        }
+        setSelectedCount(typeof detail.count === 'number' && detail.count > 0 ? detail.count : 1);
         MessagePlugin.success(
           detail.source === 'new-experience'
             ? language === 'zh'
@@ -3722,6 +4183,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       audioModels,
       applyCanvasAssociationPromptOverwrite,
       confirmOverwriteInputIfNeeded,
+      detachTaskbarDraft,
       focusInput,
       imageModels,
       language,
@@ -3769,33 +4231,29 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       [applyCanvasAssociationPromptOverwrite, confirmOverwriteInputIfNeeded]
     );
 
-    // 处理历史提示词选择：将提示词回填到输入框并切换生成类型
+    // 我的提示词只追加正文，保留已准备好的参考内容和生成配置。
     const handleSelectHistoryPrompt = useCallback(
-      (info: { content: string; modelType?: PromptType }) => {
-        void confirmOverwriteInputIfNeeded().then((confirmed) => {
-          if (!confirmed) return;
-          applyCanvasAssociationPromptOverwrite(info.content);
-          setIsInspirationSendGuideActive(false);
-
-          // 根据 modelType 自动切换生成类型
-          if (info.modelType) {
-            if (info.modelType === 'image') {
-              setGenerationType('image');
-            } else if (info.modelType === 'video') {
-              setGenerationType('video');
-            } else if (info.modelType === 'audio') {
-              setGenerationType('audio');
-            } else if (info.modelType === 'text') {
-              setGenerationType('text');
-            } else if (info.modelType === 'agent') {
-              setGenerationType('agent');
-            }
-          }
-
-          inputRef.current?.focus();
-        });
+      (info: { content: string }) => {
+        const content = info.content.trim();
+        if (!content) return;
+        const currentPrompt = promptRef.current;
+        const separator = currentPrompt && !/\s$/.test(currentPrompt) ? '\n' : '';
+        const nextPrompt = `${currentPrompt}${separator}${content}`;
+        dismissPromptSuggestion();
+        pendingCanvasAssociationEditRef.current = null;
+        updateCanvasAssociationTrigger(null);
+        promptRef.current = nextPrompt;
+        setPrompt(nextPrompt);
+        saveActiveTaskbarDraft();
+        setIsInspirationSendGuideActive(false);
+        focusInput();
       },
-      [applyCanvasAssociationPromptOverwrite, confirmOverwriteInputIfNeeded]
+      [
+        dismissPromptSuggestion,
+        focusInput,
+        saveActiveTaskbarDraft,
+        updateCanvasAssociationTrigger,
+      ]
     );
 
     // 处理添加 Skill：打开知识库并定位到 Skill 目录，自动新建笔记
@@ -4008,6 +4466,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       async (files: File[] | FileList) => {
         const fileList = Array.from(files);
         if (fileList.length === 0) return;
+        const keepOriginal = readKeepOriginalImageEnabled();
 
         const newContent: SelectedContent[] = [];
 
@@ -4067,7 +4526,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
             let processedBlob: Blob = file;
 
-            if (file.size > 10 * 1024 * 1024) {
+            if (!keepOriginal && selectedModel !== SEEDREAM_FLASH_MODEL_ID && file.size > 10 * 1024 * 1024) {
               const { compressImageBlob, getCompressionStrategy } =
                 await import('@aitu/utils');
               const strategy = getCompressionStrategy(
@@ -4186,6 +4645,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
     // 处理选择变化的回调（由 SelectionWatcher 调用）
     const handleSelectionChange = useCallback((content: SelectedContent[]) => {
+      if (inputIntentRef.current === 'restore') return;
       const suppressedUrls = suppressSelectionContentUrlsRef.current;
       if (suppressedUrls.size === 0) {
         setSelectedContent(content);
@@ -4239,9 +4699,33 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       [selectedModel]
     );
 
+    const handleCanvasPointer = useCallback(() => {
+      if (!canvasToolbarPrefillElementIdRef.current) return;
+      canvasToolbarPrefillElementIdRef.current = null;
+      lastBoundImageTargetKeyRef.current = null;
+      dismissedPromptElementIdRef.current = null;
+      dismissedPromptGenerationTaskIdRef.current = null;
+    }, []);
+
     const handleBoundImageTargetChange = useCallback(
       (target: BoundImageTarget | null) => {
         resetBoundTaskbarDraftsForBoard(currentBoardId ?? null);
+        if (inputIntentRef.current === 'restore') return;
+        if (canvasToolbarPrefillElementIdRef.current) {
+          if (
+            target?.elementId === canvasToolbarPrefillElementIdRef.current
+          ) {
+            // Viewport/async refreshes must not discard freshly filled input.
+            boundImageTargetRef.current = target;
+            setBoundImageTarget(target);
+            setBoundInputLayoutTick((tick) => tick + 1);
+            return;
+          }
+          canvasToolbarPrefillElementIdRef.current = null;
+          lastBoundImageTargetKeyRef.current = null;
+          dismissedPromptElementIdRef.current = null;
+          dismissedPromptGenerationTaskIdRef.current = null;
+        }
         const targetSupportsFollowControls = Boolean(
           target && supportsBoundTargetFollowControls(target.type)
         );
@@ -4253,8 +4737,12 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           suppression.nextSuppressedElementId;
         if (
           target &&
-          targetSupportsFollowControls &&
-          (suppression.suppressTarget || target.referenceOnly)
+          shouldUseBoundTargetAsReference(
+            generationType,
+            target.type,
+            suppression.suppressTarget,
+            target.referenceOnly
+          )
         ) {
           const referenceTarget =
             suppression.suppressTarget &&
@@ -4319,7 +4807,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
         lastBoundImageTargetKeyRef.current = targetKey;
         setBoundTargetError(null);
-        setGenerationType(target.type);
         if (activeDraftElementIdRef.current !== target.elementId) {
           saveActiveTaskbarDraft();
           dismissedPromptElementIdRef.current = null;
@@ -4367,6 +4854,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         currentBoardId,
         resetBoundTaskbarDraftsForBoard,
         saveActiveTaskbarDraft,
+        generationType,
         updatePromptSuggestion,
       ]
     );
@@ -4485,7 +4973,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     );
 
     const chatDrawerContent =
-      effectiveBoundTargetMode === 'reference' ? generationContent : allContent;
+      inputIntent === 'restore' || effectiveBoundTargetMode === 'reference'
+        ? generationContent
+        : allContent;
 
     // 仅作参考模式与生成请求使用同一份内容，确保目标图不会在抽屉中丢失。
     useEffect(() => {
@@ -4502,16 +4992,11 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       );
     }, [chatDrawerContent]);
 
-    // 处理粘贴图片，仅在 AIInputBar 处于激活状态时接管
+    // 输入栏支持粘贴图片，Mix 提示词框也接受独立的公网 MP3 链接。
     useEffect(() => {
       const handlePaste = (e: ClipboardEvent) => {
         const items = e.clipboardData?.items;
         if (!items || items.length === 0) return;
-
-        const hasImage = Array.from(items).some((item) =>
-          item.type.startsWith('image/')
-        );
-        if (!hasImage) return;
 
         const activeElement = document.activeElement;
         const container = containerRef.current;
@@ -4523,6 +5008,33 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 activeElement?.tagName === 'BODY')));
 
         if (!isInputBarActive) return;
+
+        if (
+          activeElement === inputRef.current &&
+          generationType === 'video' &&
+          selectedModel === VIDU_MIX_MODEL
+        ) {
+          const link = e.clipboardData?.getData('text/plain').trim() || '';
+          if (
+            mediaMimeFromUrl(link) === 'audio/mpeg' &&
+            !/\s/.test(link) &&
+            isPublicVideoMediaUrl(link)
+          ) {
+            e.preventDefault();
+            const current = uploadedContentRef.current;
+            if (!current.some((item) => item.type === 'audio' && item.url === link)) {
+              const audio: SelectedContent = {
+                type: 'audio',
+                url: link,
+                name: new URL(link).pathname.split('/').pop() || '参考音频',
+              };
+              const next = [...current, audio];
+              uploadedContentRef.current = next;
+              setUploadedContent(next);
+            }
+            return;
+          }
+        }
 
         const imageFiles: File[] = [];
         for (const item of Array.from(items)) {
@@ -4544,7 +5056,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       return () => {
         document.removeEventListener('paste', handlePaste);
       };
-    }, [importLocalImages, isFocused]);
+    }, [importLocalImages, isFocused, generationType, selectedModel]);
 
     // 清除输入框中的触发符号
     const clearTriggerSymbol = useCallback(() => {
@@ -4812,7 +5324,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               getSelectionKey(selectedModel, selectedModelRef),
               selectedParamsRef.current
             );
-      const baseParams = { ...loadedParams };
+      const baseParams = normalizeTuziVideoParams(selectedModel, { ...loadedParams });
       if (isSeedance2ModelId(selectedModel) && baseParams.size?.includes('@')) {
         const [resolution, legacyRatio] = baseParams.size.split('@');
         baseParams.size = resolution;
@@ -4820,9 +5332,17 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           baseParams.ratio = legacyRatio;
         }
       }
-      const nextParams: Record<string, string> = {};
+      let restoredParams = compatibleParams;
+      if (isSunoNativeModel(selectedModel)) {
+        try { restoredParams = getSunoNativeParams(selectedModel, baseParams, collectSunoNativeResources(parameterTasks, sunoParameterProfileId)); }
+        catch { /* Restore the default action if a saved action was removed. */ }
+      }
+      // A recovered draft may contain valid adapter parameters without a UI control.
+      // Keep them until the user explicitly switches model scope.
+      const nextParams: Record<string, string> = inputIntentRef.current === 'restore' && selectedParamScopeRef.current === currentScopeKey
+        ? { ...baseParams } : {};
 
-      const sizeParam = compatibleParams.find((p) => p.id === 'size');
+      const sizeParam = restoredParams.find((p) => p.id === 'size');
       const prevSize = baseParams.size;
       const prevSizeIsValid =
         !prevSize ||
@@ -4835,12 +5355,15 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             : sizeParam.defaultValue || getDefaultSizeForModel(selectedModel);
       }
 
-      compatibleParams.forEach((p) => {
+      restoredParams.forEach((p) => {
         if (p.id === 'size') return;
-        const prevVal = baseParams[p.id];
+        const prevVal = p.id === 'gpt_image_26_output'
+          ? resolveGPTImage26OutputMode(selectedModel, baseParams[p.id] || '')
+          : baseParams[p.id];
         const prevValIsValid =
           !prevVal ||
           p.valueType !== 'enum' ||
+          p.control === 'multiselect' ||
           !p.options ||
           p.options.some((option) => option.value === prevVal);
         if (prevVal && prevValIsValid) {
@@ -4893,7 +5416,8 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
         // 更新参数对象
         setSelectedParams((prev) => {
-          const next = { ...prev };
+          const next = isSunoNativeModel(selectedModel) && paramId === 'sunoNativeAction'
+            ? { callBackUrl: prev.callBackUrl || '' } as Record<string, string> : { ...prev };
           if (value === undefined || value === '') {
             delete next[paramId];
           } else {
@@ -4918,12 +5442,15 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         clearTriggerSymbol();
 
         setSelectedCount(count);
+        if (!generationNodeEditor.activeRef.current) {
+          saveCanvasGenerationCount(count);
+        }
 
         // 关闭下拉菜单并保持焦点
         setCountDropdownOpen(false);
         setTimeout(() => inputRef.current?.focus(), 0);
       },
-      [clearTriggerSymbol]
+      [clearTriggerSymbol, generationNodeEditor.activeRef]
     );
 
     const handleCreatePptExplainerTask = useCallback(
@@ -4946,12 +5473,16 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         const trigger =
           typeof triggerOrOverride === 'string' ? triggerOrOverride : 'button';
         const effectivePrompt = override?.prompt ?? prompt;
+        const restoreOriginalInputs =
+          override?.intent === 'restore' ||
+          (!override && inputIntentRef.current === 'restore');
         const submittedBoard =
           (SelectionWatcherBoardRef.current as
             | (PlaitBoard & { host?: HTMLElement })
             | null) ?? null;
         const canUseActiveBoundTarget =
           !override &&
+          !restoreOriginalInputs &&
           shouldUseBoundTargetForSubmission(
             generationType,
             effectiveBoundTargetMode
@@ -5009,23 +5540,40 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               }
             : activeBoundTargetContent;
         const baseEffectiveContent = override
-          ? pinBoundTargetReferenceContent(
-              override.content,
-              boundTargetContent,
-              effectiveBoundTargetMode
-            )
+          ? override.intent === 'restore'
+            ? override.content
+            : pinBoundTargetReferenceContent(
+                override.content,
+                boundTargetContent,
+                effectiveBoundTargetMode
+              )
           : activeBoundTargetGenerationContent
           ? [activeBoundTargetGenerationContent, ...uploadedContent]
           : generationContent;
+        const submittedGenerationNode = !override && generationNodeEditor.activeRef.current
+          ? structuredClone({ id: generationNodeEditor.activeRef.current.id, data: generationDraftValue }) : null;
         let effectiveContent = baseEffectiveContent;
+        if (submittedGenerationNode && submittedBoard) {
+          if (generationType !== 'image' && generationType !== 'video') { MessagePlugin.error('生成框仅支持图片和视频，请切换生成类型'); return; }
+          const videoConfig = submittedGenerationNode.data.generationType === 'video'
+            ? getEffectiveVideoModelConfigForSelection(selectedModel, selectedModelRef || selectedModel, selectedParams).imageUpload : undefined;
+          const errors = validateGenerationNode(submittedGenerationNode.data, submittedBoard.children, videoConfig);
+          if (errors.length) { MessagePlugin.error(errors.join('；')); return; }
+          submittedGenerationNode.data.references = snapshotGenerationReferences(submittedGenerationNode.data, submittedBoard.children);
+          effectiveContent = submittedGenerationNode.data.references.map(ref => ({ ...ref, type: 'image' as const }));
+        }
         const effectiveGenerationType = activeBoundImageTarget
           ? activeBoundImageTarget.type
           : override?.generationType ?? generationType;
         const effectiveSelectedModel = override?.selectedModel ?? selectedModel;
-        const effectiveSelectedModelRef =
-          override?.selectedModelRef ?? selectedModelRef;
+        const effectiveSelectedModelRef = override
+          ? override.selectedModelRef ?? null
+          : selectedModelRef;
+        const rawSelectedParams = override?.selectedParams ?? selectedParams;
         const effectiveSelectedParams =
-          override?.selectedParams ?? selectedParams;
+          effectiveGenerationType === 'video'
+            ? getTuziVideoComposerParams(effectiveSelectedModel, rawSelectedParams)
+            : rawSelectedParams;
         const effectiveSelectedCount =
           activeBoundImageTarget?.type === 'text' ||
           activeBoundImageTarget?.type === 'audio'
@@ -5034,7 +5582,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         const appendToCurrentChatSession =
           override?.appendToCurrentChatSession ?? false;
         const targetChatSessionId = override?.targetSessionId ?? null;
-        const shouldClearLocalInput = !override && !activeBoundImageTarget;
+        const shouldClearLocalInput = !override && !activeBoundImageTarget && !generationNodeEditor.activeRef.current;
         const submittedTaskbarDraft = override
           ? null
           : readCurrentTaskbarDraft();
@@ -5050,6 +5598,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             ]);
         let resolvedCanvasAssociations = submittedCanvasAssociations;
         const finalizeSubmittedBoundDraft = (clearSubmittedInput: boolean) => {
+          if (submittedGenerationNode) return true;
           if (!submittedDraftElementId || !submittedTaskbarDraft) return false;
           if (activeTaskbarBoardIdRef.current !== submittedDraftBoardId) {
             return true;
@@ -5173,7 +5722,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           setSelectedContent([]);
         };
         const effectiveKnowledgeContextRefs = override
-          ? []
+          ? override.knowledgeContextRefs || []
           : knowledgeContextRefs;
         const trimmedPrompt = effectivePrompt.trim();
 
@@ -5188,13 +5737,28 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
         if (
           !trimmedPrompt &&
+          !(effectiveGenerationType === 'video' && allowsTuziVideoWithoutPrompt(effectiveSelectedModel, effectiveSelectedParams)) &&
+          !(effectiveGenerationType === 'audio' && (isSunoV2Model(effectiveSelectedModel) || isSunoNativeModel(effectiveSelectedModel))) &&
           baseEffectiveContent.length === 0 &&
           submittedCanvasAssociations.length === 0
         ) {
           return;
         }
+        if (restoreOriginalInputs && (effectiveGenerationType === 'image' || effectiveGenerationType === 'video') &&
+            !(await resolveSavedGenerationModel(effectiveGenerationType,
+              effectiveGenerationType === 'video' ? videoModels : imageModels, effectiveSelectedModel, effectiveSelectedModelRef
+            ))) {
+          MessagePlugin.warning(language === 'zh'
+            ? '原模型或渠道不可用，请先恢复模型配置'
+            : 'Restore the original model/provider before continuing');
+          return;
+        }
         if (submitLockRef.current || isSubmitting) {
           return; // 仅防止快速重复点击
+        }
+        if (effectiveGenerationType === 'audio' && isUnavailableSunoModel(effectiveSelectedModel)) {
+          MessagePlugin.error('该 Suno 动作当前未接入，请选择已开放的 Suno v2 模型');
+          return;
         }
         submitLockRef.current = true;
         setIsInspirationSendGuideActive(false);
@@ -5244,7 +5808,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         };
         const abortIfSubmittedBoardChanged = (stage: string): boolean => {
           if (
-            override ||
+            (override && !restoreOriginalInputs) ||
             isSubmittedBoardCurrent(
               submittedBoard,
               submittedDraftBoardId,
@@ -5389,6 +5953,10 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           }
 
           // 引用预检通过后再请求凭据，避免无效引用触发无意义的 API Key 弹窗。
+          if (effectiveGenerationType === 'image' && restoreOriginalInputs) {
+            await validateRestoredImageReferences(effectiveContent.filter((item) => item.type === 'image'));
+            if (abortIfSubmittedBoardChanged('restored_references_ready')) return;
+          }
           if (effectiveContent.some((item) => item.type === 'video')) {
             const errors = validateCanvasAssociationCapability({
               generationType: effectiveGenerationType,
@@ -5410,6 +5978,19 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               return;
             }
           }
+          // A selected image is still the mask source when taskbar follow is disabled.
+          // Resolve before the credential handoff so the deferred request keeps the mask.
+          const maskSubmission = await prepareImageMaskSubmission(
+            submittedBoard,
+            restoreOriginalInputs
+              ? null : activeBoundImageTarget || boundImageTarget,
+            effectiveGenerationType,
+            effectiveContent
+          );
+          if (abortIfSubmittedBoardChanged('mask_ready')) return;
+          effectiveContent = maskSubmission.content;
+          const boundImageMaskEdit = maskSubmission.maskEdit;
+
           const currentRouteType =
             effectiveGenerationType === 'video'
               ? 'video'
@@ -5473,7 +6054,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               }
             }
             if (routePreparation.requiresSetup) {
-              MessagePlugin.error('请先完成 Tuzi 账户关联和分组配置，再重试');
+              MessagePlugin.error('请先完成 OpenFox 账户关联和分组配置，再重试');
               submitLockRef.current = false;
               setIsSubmitting(false);
               return;
@@ -5554,11 +6135,29 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 : undefined,
           });
           const promptForHistory = effectivePrompt;
+          if (effectiveGenerationType === 'audio' && isSunoNativeModel(effectiveSelectedModel)) {
+            const plan = resolveInvocationPlanFromRoute('audio', effectiveSelectedModelRef || effectiveSelectedModel);
+            if (!plan || plan.binding.protocol !== 'tuzi.suno.native') throw new Error('当前渠道未配置 Suno 原生接口');
+            parsedParams.extraParams = buildSunoNativeInputParams(effectiveSelectedModel, effectiveSelectedParams, parsedParams.prompt,
+              plan.provider.profileId, collectSunoNativeResources(taskQueueService.getAllTasks()));
+            parsedParams.prompt = effectivePrompt || getSunoNativeAction(effectiveSelectedModel, parsedParams.extraParams).label;
+          }
+          if (effectiveGenerationType === 'audio' && isSunoV2Model(effectiveSelectedModel)) {
+            const plan = resolveInvocationPlanFromRoute('audio', effectiveSelectedModelRef || effectiveSelectedModel);
+            if (!plan || plan.binding.protocol !== 'tuzi.suno.v2') throw new Error('当前渠道未配置 Suno v2 动作');
+            parsedParams.extraParams = buildSunoV2InputParams(
+              effectiveSelectedModel, effectiveSelectedParams, parsedParams.prompt,
+              plan.provider.profileId,
+              collectSunoV2Resources(taskQueueService.getAllTasks(), plan.provider.profileId)
+            );
+            parsedParams.prompt = effectivePrompt || getSunoV2Action(effectiveSelectedModel)?.label || effectiveSelectedModel;
+          }
           let imageBoundTargetGenerationParams =
-            activeBoundImageTarget?.type === 'image'
+            activeBoundImageTarget?.type === 'image' && activeBoundImageTarget.semanticReplacement
               ? buildBoundTargetGenerationParams(
                   activeBoundImageTarget,
-                  effectiveSelectedCount
+                  effectiveSelectedCount,
+                  boundImageMaskEdit
                 )
               : null;
           const semanticReplacement =
@@ -5629,6 +6228,27 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
           // 收集所有参考媒体（图片 + 图形 + 视频）
           const referenceImages = [...selection.images, ...selection.graphics];
+          let imageSourceIds: string[] = [];
+          if (parsedParams.generationType === 'image' && !replacementBoundImageTarget) {
+            if (!submittedBoard || !submittedDraftBoardId) throw new Error('画布尚未就绪，请稍后发送');
+            const referenceSources = await prepareImageGenerationReferences({
+              board: submittedBoard,
+              boardId: submittedDraftBoardId,
+              images: [...imageItems, ...graphicsItems].map((item) => ({
+                url: item.url || '',
+                name: item.name,
+                sourceElementId: item.sourceElementId,
+              })),
+              associations: resolvedCanvasAssociations,
+              insertMissingReferences: readAutoInsertReferenceImagesEnabled(),
+              emptyPosition: [submittedBoard.viewport?.origination?.[0] || 0, submittedBoard.viewport?.origination?.[1] || 0],
+              boardGuard: () => isSubmittedBoardCurrent(submittedBoard, submittedDraftBoardId, SelectionWatcherBoardRef.current, activeTaskbarBoardIdRef.current),
+            });
+            if (abortIfSubmittedBoardChanged('reference_sources_ready')) return;
+            resolvedCanvasAssociations = referenceSources.references;
+            imageSourceIds = referenceSources.imageSourceIds;
+            parsedParams.canvasAssociations = resolvedCanvasAssociations;
+          }
 
           if (
             parsedParams.generationType === 'video' &&
@@ -5792,6 +6412,11 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           } else {
             workflow = convertToWorkflow(parsedParams, referenceImages);
           }
+          if (submittedGenerationNode) {
+            for (const step of workflow.steps) {
+              if (step.mcp === 'generate_image' || step.mcp === 'generate_video') step.args.generationNodeId = submittedGenerationNode.id;
+            }
+          }
           if (abortIfSubmittedBoardChanged('workflow_conversion')) return;
 
           const board = submittedBoard;
@@ -5911,7 +6536,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
             // 如果选中了 Frame，将 Frame 信息传递给 WorkZone
             // 生成完成后媒体将插入到 Frame 内部并缩放到 Frame 尺寸
-            const frameInfo = selectedFrameRef.current;
+            const frameInfo = restoreOriginalInputs || submittedGenerationNode ? null : selectedFrameRef.current;
             let targetFrameId: string | undefined;
             let targetFrameDimensions:
               | { width: number; height: number }
@@ -5941,6 +6566,17 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               }
             }
 
+            const submittedDraftElement = submittedGenerationNode
+              ? board.children.find((element) => element.id === submittedGenerationNode.id)
+              : undefined;
+            if (submittedGenerationNode && !isGenerationNode(submittedDraftElement)) {
+              throw new Error('生成框已提交或删除，请重新选择');
+            }
+            if (submittedDraftElement) {
+              const rect = RectangleClient.getRectangleByPoints(submittedDraftElement.points!);
+              expectedInsertLeftX = workzoneX = rect.x;
+              expectedInsertY = workzoneY = rect.y;
+            }
             const isImageGeneration = parsedParams.generationType === 'image';
 
             if (isImageGeneration) {
@@ -5957,40 +6593,35 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 ReturnType<typeof ImageGenerationAnchorTransforms.insertAnchor>
               > = [];
               const workflowBatchId = `wf_batch_${workflow.id}`;
-              const plannedAnchorPositions = !anchorTargetFrameId
-                ? resolveImageGenerationBatchAnchorPositions(
-                    board,
-                    [expectedInsertLeftX, expectedInsertY],
-                    buildImageGenerationAnchorCreateOptions({
-                      workflowId: workflow.id,
-                      expectedInsertPosition: [
-                        expectedInsertLeftX,
-                        expectedInsertY,
-                      ],
-                      requestedSize: parsedParams.size,
-                      requestedCount: 1,
-                      zoom,
-                      prompt: parsedParams.prompt,
-                      targetElementId: replacementBoundImageTarget?.elementId,
-                      sourceTaskId:
-                        replacementBoundImageTarget?.generationTaskId,
-                      title: workflowMessageData.name || '图片生成',
-                      ...buildImageGenerationAnchorPresentationPatch(
-                        'submitted'
-                      ),
-                    }).size ?? {
-                      width: 320,
-                      height: 180,
-                    },
+              const anchorSize = buildImageGenerationAnchorCreateOptions({
+                workflowId: workflow.id,
+                expectedInsertPosition: [expectedInsertLeftX, expectedInsertY],
+                requestedSize: parsedParams.size,
+                requestedCount: 1,
+                zoom,
+              }).size ?? { width: 400, height: 400 };
+              // Results fit a 400px width / 600px height envelope. Reserve it
+              // while auto aspect ratio is unknown, without stretching the card.
+              const resultColumns = reservesGPTImage26ResultColumns(parsedParams.modelId, parsedParams.extraParams?.gpt_image_26_output);
+              const reservedInsertSize = { width: Math.max(400, anchorSize.width), height: Math.max(600, anchorSize.height) * (resultColumns ? 2 : 1) + (resultColumns ? 50 : 0) };
+              const plannedAnchorPositions = isGenerationNode(submittedDraftElement)
+                ? getGenerationSlotPositions(board, submittedDraftElement, reservedInsertSize, requestedCount)
+                : anchorTargetFrameId
+                ? null
+                : !targetFrameId && !replacementBoundImageTarget
+                ? resolveImageLineagePositions(
+                    board, imageSourceIds, reservedInsertSize, requestedCount,
+                    [viewportCenterX - 200, viewportCenterY],
+                    resultColumns || readHorizontalImageBatchEnabled() ? 'row' : 'column'
+                  )
+                : resolveImageGenerationBatchAnchorPositions(
+                    board, [expectedInsertLeftX, expectedInsertY], anchorSize,
                     requestedCount,
                     {
-                      frameRect: shouldCreateIndependentBatchAnchors
-                        ? targetFrameRect
-                        : undefined,
+                      frameRect: shouldCreateIndependentBatchAnchors ? targetFrameRect : undefined,
                       extraOccupiedRects: getRetainedTaskCardRectangles(board),
                     }
-                  )
-                : null;
+                  );
 
               for (let index = 0; index < requestedCount; index += 1) {
                 let anchorCreateOptions =
@@ -6009,6 +6640,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                       ? targetFrameDimensions
                       : undefined,
                     requestedSize: parsedParams.size,
+                    reservedInsertSize: !targetFrameId && !replacementBoundImageTarget ? reservedInsertSize : undefined,
                     requestedCount: shouldCreateIndependentBatchAnchors
                       ? 1
                       : requestedCount,
@@ -6074,7 +6706,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 }, 100);
               }
             } else {
-              const retainedTaskPlacement = placeBelowRetainedTaskCards(
+              const retainedTaskPlacement = submittedDraftElement ? [workzoneX, workzoneY] as [number, number] : placeBelowRetainedTaskCards(
                 board,
                 [workzoneX, workzoneY],
                 { width: WORKZONE_WIDTH, height: WORKZONE_HEIGHT },
@@ -6111,6 +6743,11 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             }
           }
 
+          if (board && submittedGenerationNode && publishedTaskTargetElementId) {
+            consumeGenerationDraft(board, submittedGenerationNode.id, submittedGenerationNode.data,
+              currentImageAnchorIdsRef.current.length
+                ? currentImageAnchorIdsRef.current : [publishedTaskTargetElementId], submittedDraftBoardId || '');
+          }
           if (board && publishedTaskTargetElementId) {
             // 任务节点已可见；异步提交返回后的建线仍作为幂等重试。
             linkWorkflowCanvasAssociationsToTaskTarget(
@@ -6389,7 +7026,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               stepId: string,
               status: string,
               result?: unknown,
-              error?: string
+              error?: string,
+              duration?: number,
+              errorDetails?: TaskError
             ) => {
               workflowControl.updateStep(
                 stepId,
@@ -6400,7 +7039,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                   | 'failed'
                   | 'skipped',
                 result,
-                error
+                error,
+                duration,
+                errorDetails
               );
 
               // 追加工具结果日志
@@ -6503,7 +7144,8 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                   'failed',
                   undefined,
                   result.error || '执行失败',
-                  Date.now() - stepStartTime
+                  Date.now() - stepStartTime,
+                  result.errorDetails
                 );
                 return false; // 返回失败
               } else if (result.taskId) {
@@ -6580,7 +7222,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 step.id,
                 'failed',
                 undefined,
-                String(stepError)
+                String(stepError),
+                undefined,
+                toGenerationTaskError(stepError, 'EXECUTION_ERROR')
               );
               return false; // 返回失败
             } finally {
@@ -6657,7 +7301,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           );
           const hasCreatedTasks = createdTaskIds.length > 0;
 
-          if (allStepsFinished && !hasCreatedTasks) {
+          if (allStepsFinished && !hasCreatedTasks && !workflowFailed) {
             // 所有步骤都已完成且没有创建任务，立即删除 WorkZone
             const workZoneId = currentWorkZoneIdRef.current;
             const imageAnchorIds = currentImageAnchorIdsRef.current;
@@ -6687,7 +7331,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 // 常规 image anchor 的删除由 useImageGenerationAnchorSync 统一处理。
                 setTimeout(() => {
                   if (workZoneId) {
-                    WorkZoneTransforms.removeWorkZone(board, workZoneId);
+                    WorkZoneTransforms.removeWorkZone(board, workZoneId, { automatic: true });
                     currentWorkZoneIdRef.current = null;
                   }
                   if (imageAnchorIds.length > 0) {
@@ -6726,6 +7370,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           });
         } catch (error) {
           console.error('Failed to create generation task:', error);
+          if (effectiveGenerationType === 'audio' || restoreOriginalInputs) {
+            MessagePlugin.error(error instanceof Error ? error.message : '创建生成任务失败');
+          }
           trackSubmitStatus('failed', {
             submitMode: 'setup',
             submit_mode: 'setup',
@@ -6737,6 +7384,11 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 error instanceof Error ? error.message : '创建图片任务失败',
             });
           }
+          if (submittedGenerationNode && submittedBoard && currentWorkZoneIdRef.current) {
+            WorkZoneTransforms.updateWorkflow(submittedBoard, currentWorkZoneIdRef.current, {
+              status: 'failed',
+            });
+          }
           workflowControl.abortWorkflow();
           submitLockRef.current = false;
           setIsSubmitting(false);
@@ -6744,11 +7396,14 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       },
       [
         prompt,
+        generationDraftValue,
+        videoModels,
         boundImageTarget,
         boundImageTargetMode,
         boundTargetContent,
         effectiveBoundTargetMode,
         generationContent,
+        imageModels,
         isSubmitting,
         selectedModel,
         selectedModelRef,
@@ -6774,8 +7429,30 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     );
 
     useEffect(() => {
+      const reroll = (event: Event) => {
+        const detail = (event as CustomEvent<AIInputPrefillEventDetail>).detail;
+        if (!detail || detail.generationType !== 'image' ||
+            (detail.boardId && detail.boardId !== activeTaskbarBoardIdRef.current)) return;
+        void handleGenerate({
+          intent: 'restore',
+          prompt: detail.prompt,
+          content: (detail.images || []).map((image) => ({ ...image, type: 'image' as const })),
+          generationType: 'image',
+          selectedModel: detail.modelRef?.modelId || detail.model || '',
+          selectedModelRef: detail.modelRef,
+          selectedParams: detail.params || {},
+          selectedCount: 1,
+          knowledgeContextRefs: detail.knowledgeContextRefs,
+        });
+      };
+      window.addEventListener(AI_INPUT_REROLL_EVENT, reroll);
+      return () => window.removeEventListener(AI_INPUT_REROLL_EVENT, reroll);
+    }, [handleGenerate]);
+
+    useEffect(() => {
       const submitFromDrawer = async (params: DrawerGenerationSubmitParams) => {
         await handleGenerate({
+          intent: inputIntentRef.current,
           prompt: params.prompt,
           content: params.selectedContent.map((item) => ({
             type: item.type,
@@ -6965,7 +7642,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             stepId: string,
             status: string,
             result?: unknown,
-            error?: string
+            error?: string,
+            duration?: number,
+            errorDetails?: TaskError
           ) => {
             workflowControl.updateStep(
               stepId,
@@ -6976,7 +7655,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 | 'failed'
                 | 'skipped',
               result,
-              error
+              error,
+              duration,
+              errorDetails
             );
             appendAgentLogRef.current({
               type: 'tool_result',
@@ -7069,7 +7750,8 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 'failed',
                 undefined,
                 result.error || '执行失败',
-                Date.now() - stepStartTime
+                Date.now() - stepStartTime,
+                result.errorDetails
               );
               return false;
             } else if (result.taskId) {
@@ -7141,7 +7823,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               step.id,
               'failed',
               undefined,
-              String(stepError)
+              String(stepError),
+              undefined,
+              toGenerationTaskError(stepError, 'EXECUTION_ERROR')
             );
             return false;
           } finally {
@@ -7204,7 +7888,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           (s) => (s.result as { taskId?: string })?.taskId
         );
 
-        if (allStepsFinished && !hasCreatedTasks) {
+        if (allStepsFinished && !hasCreatedTasks && !workflowFailed) {
           // 所有步骤都已完成且没有创建任务，立即删除 WorkZone
           const retryWorkZoneId = currentWorkZoneIdRef.current;
           const retryBoard = SelectionWatcherBoardRef.current;
@@ -7229,7 +7913,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             if (allPostProcessingFinished) {
               // 延迟删除，让用户看到完成状态
               setTimeout(() => {
-                WorkZoneTransforms.removeWorkZone(retryBoard, retryWorkZoneId);
+                WorkZoneTransforms.removeWorkZone(retryBoard, retryWorkZoneId, { automatic: true });
                 currentWorkZoneIdRef.current = null;
               }, 1500);
             }
@@ -7717,8 +8401,10 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     const isPptExplainerSkillSelected =
       generationType === 'agent' && usesStrictPptModels;
     const canGenerate =
+      !(generationType === 'audio' && isUnavailableSunoModel(selectedModel)) &&
       !canvasAssociationTrigger &&
       (isPptExplainerSkillSelected ||
+        (generationType === 'audio' && (isSunoV2Model(selectedModel) || isSunoNativeModel(selectedModel))) ||
         prompt.trim().length > 0 ||
         generationContent.length > 0 ||
         canvasAssociationRefs.length > 0);
@@ -7814,6 +8500,30 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       // Viewport events from SelectionWatcher invalidate these measurements.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [boundInputLayoutTick]);
+    const generationEditorPosition = useMemo(() => {
+      const rect = generationNodeEditor.rect;
+      const board = SelectionWatcherBoardRef.current;
+      if (!rect || !board) return null;
+      const host = (board.host || PlaitBoard.getBoardContainer(board)).getBoundingClientRect();
+      const zoom = board.viewport.zoom;
+      const origin = getViewportOrigination(board) || [0, 0];
+      const x = host.left + (rect.x - origin[0]) * zoom;
+      const y = host.top + (rect.y - origin[1]) * zoom;
+      const right = x + rect.width * zoom;
+      const bottom = y + rect.height * zoom;
+      const width = Math.min(440, inputViewport.width - 24);
+      const height = containerRef.current?.getBoundingClientRect().height || 300;
+      const margin = 12;
+      const maxRight = Math.min(host.right, inputViewport.left + inputViewport.width) - margin;
+      const maxBottom = Math.min(host.bottom, inputViewport.top + inputViewport.height) - margin;
+      // Prefer beside the card. On narrow viewports use the space below it.
+      const beside = right + 16 + width <= maxRight;
+      const left = Math.max(inputViewport.left + margin, Math.min(beside ? right + 16 : x, maxRight - width));
+      const preferredTop = beside ? y : bottom + 12;
+      const top = Math.max(inputViewport.top + margin, Math.min(preferredTop, maxBottom - height));
+      return { left, top, width };
+    }, [generationNodeEditor.rect, boundInputLayoutTick, inputViewport]);
+
     const boundInputPosition = useMemo(() => {
       if (!positionedBoundImageTarget) return null;
 
@@ -7864,7 +8574,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         estimatedHeight,
         inputViewport.height,
         viewportMargin,
-        8,
+        positionedBoundImageTarget.type === 'image' ? 44 : 8,
         inputViewport.top
       );
 
@@ -7963,7 +8673,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       ],
       [boundTargetFollowCopy]
     );
-    const boundTargetFollowActions = followControlsTarget ? (
+    const boundTargetFollowActions = (
       <Popup
         trigger="click"
         placement="top-right"
@@ -8008,7 +8718,85 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 }
               />
             </div>
-            {boundTargetFollowEnabled ? (
+            <div className="ai-input-bar__settings-row">
+              <span>
+                {language === 'zh' ? '多图横向排列' : 'Arrange batch in a row'}
+              </span>
+              <Switch
+                size="small"
+                value={horizontalImageBatchEnabled}
+                aria-label={
+                  language === 'zh' ? '多图横向排列' : 'Arrange batch in a row'
+                }
+                aria-describedby={horizontalImageBatchHintId}
+                onChange={(checked) =>
+                  setHorizontalImageBatchEnabled(
+                    persistHorizontalImageBatchEnabled(checked as boolean)
+                  )
+                }
+              />
+            </div>
+            <p
+              id={horizontalImageBatchHintId}
+              className="ai-input-bar__settings-hint"
+            >
+              {language === 'zh'
+                ? '普通生图一次多张时生效：开启横排，关闭竖排。只影响新任务。'
+                : 'For new multi-image requests: on for a row, off for a column.'}
+            </p>
+            <div className="ai-input-bar__settings-row">
+              <span>{language === 'zh' ? '保留原图' : 'Keep original image'}</span>
+              <Switch
+                size="small"
+                value={keepOriginalImageEnabled}
+                aria-label={language === 'zh' ? '保留原图' : 'Keep original image'}
+                aria-describedby={keepOriginalImageHintId}
+                onChange={(checked) =>
+                  setKeepOriginalImageEnabled(
+                    persistKeepOriginalImageEnabled(checked as boolean)
+                  )
+                }
+              />
+            </div>
+            <p
+              id={keepOriginalImageHintId}
+              className="ai-input-bar__settings-hint"
+            >
+              {language === 'zh'
+                ? '开启后图片体积更大，上传和生成可能明显变慢。'
+                : 'Original images are larger and may make uploads and generation much slower.'}
+            </p>
+            <div className="ai-input-bar__settings-row">
+              <span>
+                {language === 'zh'
+                  ? '参考图自动加入画布'
+                  : 'Add reference images to canvas'}
+              </span>
+              <Switch
+                size="small"
+                value={autoInsertReferenceImagesEnabled}
+                aria-label={
+                  language === 'zh'
+                    ? '参考图自动加入画布'
+                    : 'Add reference images to canvas'
+                }
+                aria-describedby={autoInsertReferenceImagesHintId}
+                onChange={(checked) =>
+                  setAutoInsertReferenceImagesEnabled(
+                    persistAutoInsertReferenceImagesEnabled(checked as boolean)
+                  )
+                }
+              />
+            </div>
+            <p
+              id={autoInsertReferenceImagesHintId}
+              className="ai-input-bar__settings-hint"
+            >
+              {language === 'zh'
+                ? '发送生图时生效。关闭后，未在画布上的图片仅作生成参考，不加入画布。'
+                : 'Applies when sending image requests. When off, images outside the canvas are used only as references.'}
+            </p>
+            {followControlsTarget && boundTargetFollowEnabled ? (
               <div className="ai-input-bar__settings-actions">
                 <button
                   type="button"
@@ -8064,9 +8852,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           <Settings2 size={18} aria-hidden="true" />
         </button>
       </Popup>
-    ) : null;
+    );
 
-    const boundInputStyle = {
+    const boundInputStyle: React.CSSProperties & Record<`--${string}`, string> = {
       '--ai-input-viewport-width': `${inputViewport.width}px`,
       '--ai-input-viewport-height': `${inputViewport.height}px`,
       '--ai-input-viewport-center': `${inputViewport.left + inputViewport.width / 2}px`,
@@ -8074,18 +8862,22 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         0,
         window.innerHeight - inputViewport.top - inputViewport.height
       )}px`,
-      ...(boundInputPosition
+      ...(generationEditorPosition
+        ? { left: `${generationEditorPosition.left}px`, top: `${generationEditorPosition.top}px`, bottom: 'auto', width: `${generationEditorPosition.width}px`, transform: 'none' }
+        : boundInputPosition
         ? {
             left: `${boundInputPosition.left}px`,
             top: `${boundInputPosition.top}px`,
             bottom: 'auto',
           }
         : {}),
-    } as React.CSSProperties;
+    };
 
     const selectedContentPreview =
       displayContent.length > 0 ? (
-        <SelectedContentPreview
+        <BoundImageContentPreview
+          board={SelectionWatcherBoardRef.current}
+          target={inputIntent === 'restore' ? null : boundImageTarget}
           items={displayContent}
           language={language}
           enableHoverPreview={true}
@@ -8093,11 +8885,45 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           removableStartIndex={uploadedContent.length}
         />
       ) : null;
-    const inputContentPreview = selectedContentPreview;
-    const canvasAssociationHighlightSegments = useMemo(
-      () =>
-        buildCanvasAssociationHighlightSegments(prompt, canvasAssociationRefs),
-      [canvasAssociationRefs, prompt]
+    const inputContentPreview = (
+      <>
+        {inputIntent === 'restore' && (
+          <div className="ai-input-bar__bound-status ai-input-bar__restore-status" role="status">
+            <span>
+              {language === 'zh'
+                ? generationNodeEditor.activeId ? `${generationType === 'video' ? '视频' : '图片'}生成 · 自动保存` : '使用原生成输入，画布选中项不会自动加入参考'
+                : 'Using original inputs; canvas selection will not add references'}
+            </span>
+            <button
+              type="button"
+              aria-label={generationNodeEditor.activeId ? '收起生成卡片编辑器' : undefined}
+              title={generationNodeEditor.activeId ? '点击画布空白处也可收起' : undefined}
+              onClick={() => {
+                if (generationNodeEditor.activeId) { generationNodeEditor.end(); return; }
+                inputIntentRef.current = undefined;
+                setInputIntent(undefined);
+                lastBoundImageTargetKeyRef.current = null;
+                handleBoundImageTargetChange(null);
+              }}
+            >
+              {generationNodeEditor.activeId ? <X size={15} /> : language === 'zh' ? '结束调整' : 'Finish editing'}
+            </button>
+          </div>
+        )}
+        {generationNodeEditor.activeId && generationNodeEditor.missingReferences && <div className="ai-input-bar__bound-status ai-input-bar__bound-status--failed" role="alert">{generationNodeEditor.missingReferences} 的来源已删除，请移除或重新连接后生成</div>}
+        {selectedContentPreview}
+        {generationNodeEditor.activeId && generationType === 'video' && (
+          <div className="ai-input-bar__generation-roles">
+            {generationDraftValue.references.map((ref, index) => (
+              <label key={ref.referenceId}>参考图 {index + 1}
+                <select aria-label={`参考图 ${index + 1} 角色`} value={ref.role} onChange={event => generationNodeEditor.setRole(ref.referenceId, event.target.value as GenerationNodeReference['role'])}>
+                  <option value="reference">普通参考</option><option value="first-frame">首帧</option><option value="last-frame">尾帧</option>
+                </select>
+              </label>
+            ))}
+          </div>
+        )}
+      </>
     );
     const composerPreview = boundTargetError ? (
       <>
@@ -8150,7 +8976,8 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             className,
             {
               'ai-input-bar--with-inspiration': showInspirationBoard,
-              'ai-input-bar--bound-image': Boolean(boundInputPosition),
+              'ai-input-bar--bound-image': Boolean(boundInputPosition) && !generationNodeEditor.activeId,
+              'ai-input-bar--generation-editor': Boolean(generationNodeEditor.activeId),
               'ai-input-bar--canvas-association-picking': Boolean(
                 canvasAssociationTrigger
               ),
@@ -8169,6 +8996,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             canvasAssociationPickingToken={canvasAssociationTrigger}
             onCanvasAssociationSelection={handleCanvasAssociationSelection}
             onBoundImageTargetChange={handleBoundImageTargetChange}
+            onCanvasPointer={handleCanvasPointer}
             onBoundInputViewportChange={handleBoundInputViewportChange}
             externalBoardRef={SelectionWatcherBoardRef}
             onCanvasEmptyChange={setIsCanvasEmpty}
@@ -8460,12 +9288,16 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                   )}
 
                 {/* Parameters dropdown selector - Hidden for Agent mode */}
+                {generationType === 'audio' && isUnavailableSunoModel(selectedModel) && (
+                  <span role="status">该 Suno 动作暂不可用</span>
+                )}
                 {generationType !== 'agent' && compatibleParams.length > 0 && (
                   <ParametersDropdown
                     key={selectedModel} // 强制在模型切换时重新挂载以刷新可配置参数
                     selectedParams={selectedParams}
                     onParamChange={handleParamSelect}
-                    compatibleParams={compatibleParams}
+                    compatibleParams={generationType === 'audio' && isSunoV2Model(selectedModel)
+                      ? getVisibleSunoV2Params(selectedModel, compatibleParams, selectedParams) : compatibleParams}
                     modelId={selectedModel}
                     language={language}
                     isOpen={paramsDropdownOpen}
@@ -8539,26 +9371,16 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                     </HoverTip>
                   ) : null}
                   {canvasAssociationRefs.length > 0 ? (
-                    <div
+                    <CanvasAssociationHighlight
                       ref={promptHighlightLayerRef}
-                      className="ai-input-bar__highlight-layer"
-                      aria-hidden="true"
-                    >
-                      {canvasAssociationHighlightSegments.map(
-                        (segment, index) => (
-                          <span
-                            key={`${segment.referenceId || 'text'}-${index}`}
-                            className={
-                              segment.referenceId
-                                ? 'ai-input-bar__highlight-tag ai-input-bar__highlight-tag--association'
-                                : 'ai-input-bar__highlight-text'
-                            }
-                          >
-                            {segment.text}
-                          </span>
-                        )
-                      )}
-                    </div>
+                      prompt={prompt}
+                      references={canvasAssociationRefs}
+                      boardId={currentBoardId}
+                      elements={SelectionWatcherBoardRef.current?.children || []}
+                      inputRef={inputRef}
+                      disabled={isSubmitting}
+                      expanded={shouldKeepExpanded}
+                    />
                   ) : null}
                   <textarea
                     ref={inputRef}
@@ -8674,9 +9496,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               onClose={() => setShowMediaLibrary(false)}
               mode={SelectionMode.SELECT}
               allowedTypes={
-                generationType === 'video'
-                  ? AI_INPUT_VIDEO_ASSET_TYPES
-                  : AI_INPUT_IMAGE_ASSET_TYPES
+                generationType !== 'video' ? AI_INPUT_IMAGE_ASSET_TYPES :
+                selectedModel === VIDU_MIX_MODEL ? MIX_REFERENCE_ASSET_TYPES :
+                AI_INPUT_VIDEO_ASSET_TYPES
               }
               onSelect={handleMediaLibrarySelect}
               onSelectMultiple={handleMediaLibrarySelectMultiple}

@@ -23,10 +23,12 @@ export type CanvasNodeGenerationMode = CanvasGenerationMode;
 type CanvasNodePromptPanelProps = {
     node: CanvasNodeData;
     isRunning: boolean;
+    isPreparing?: boolean;
     onPromptChange: (nodeId: string, prompt: string) => void;
     onConfigChange: (nodeId: string, patch: Partial<CanvasNodeData["metadata"]>) => void;
     onGenerate: (nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => void;
     onStop: (nodeId: string) => void;
+    onRecoverImage?: (nodeId: string) => Promise<void>;
     mentionReferences?: CanvasResourceReference[];
     nodes: CanvasNodeData[];
     connectedNodes?: CanvasNodeData[];
@@ -36,7 +38,8 @@ type CanvasNodePromptPanelProps = {
     modeOverride?: CanvasNodeGenerationMode; // Plugin nodes set their generation type through useBuiltinPanel.mode.
 };
 
-export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, onConfigChange, onGenerate, onStop, mentionReferences = [], connectedNodes = [], onDisconnectReference, onStartReferenceSelection, onImageSettingsOpenChange, modeOverride }: CanvasNodePromptPanelProps) {
+export function CanvasNodePromptPanel({ node, nodes, isRunning, isPreparing, onPromptChange, onConfigChange, onGenerate, onStop, onRecoverImage, mentionReferences = [], connectedNodes = [], onDisconnectReference, onStartReferenceSelection, onImageSettingsOpenChange, modeOverride }: CanvasNodePromptPanelProps) {
+    const [recoveringImage, setRecoveringImage] = useState(false);
     const compactScreen = useCompactScreen();
     const { t } = useTranslation();
     const globalConfig = useEffectiveConfig();
@@ -127,6 +130,12 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                         </>
                     )}
                 </div>
+                {onRecoverImage && Object.values(node.metadata?.workflowTasks || {}).some(task => task.kind === 'image') && (
+                    <Button type="text" loading={recoveringImage} disabled={recoveringImage || isRunning}
+                        onClick={async () => { setRecoveringImage(true); try { await onRecoverImage(node.id); } finally { setRecoveringImage(false); } }}>
+                        找回原图
+                    </Button>
+                )}
                 <Button
                     type="primary"
                     className="!h-10 !min-w-16 shrink-0 !rounded-full !px-3"
@@ -140,14 +149,19 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, onPromptChange, 
                             <>
                                 <LoaderCircle className="size-4 animate-spin" />
                                 <Square className="size-3.5 fill-current" />
-                                <span className="text-xs font-medium">{t("canvas.promptPanel.stop")}</span>
+                                <span className="text-xs font-medium">{isPreparing ? '准备参考图 · 停止' : t("canvas.promptPanel.stop")}</span>
                             </>
                         ) : (
-                            <ArrowUp className="size-4" />
+                            <><ArrowUp className="size-4" />{compactScreen && <span>开始生成</span>}</>
                         )}
                     </span>
                 </Button>
             </div>
+            {Object.values(node.metadata?.workflowTasks || {}).some(task => task.kind === 'image') && /^https:\/\//.test(node.metadata?.content || '') && (
+                <a href={node.metadata?.content} target="_blank" rel="noopener noreferrer" className="text-xs" style={{ color: theme.node.text }}>
+                    图片未显示？打开供应商原图
+                </a>
+            )}
             <Modal title={t("canvas.promptPanel.editorTitle")} open={expanded} centered width={760} footer={null} onCancel={() => setExpanded(false)} destroyOnHidden>
                 <div data-canvas-no-zoom className="pt-2" onWheelCapture={(event) => event.stopPropagation()}>
                     <CanvasNodeReferenceBar nodeId={node.id} nodes={nodes} connectedNodes={connectedNodes} onDisconnect={onDisconnectReference} onStartSelection={(nodeId) => { setExpanded(false); onStartReferenceSelection?.(nodeId); }} />

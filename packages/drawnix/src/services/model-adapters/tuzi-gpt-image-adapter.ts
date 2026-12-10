@@ -1,9 +1,13 @@
+import { readImageApiError, createImageApiError } from '../../utils/image-error-details';
 import {
   normalizeImageResolutionTier,
+  resolveGPTImagePromptAspectRatio,
   resolveOfficialGPTImageQuality,
   resolveOfficialGPTImageSize,
 } from './image-size-quality-resolver';
 import {
+  imageInputToBlob,
+  formatGPTImageError,
   parseGPTImageResponse,
   resolveGeneratedImageDimensions,
 } from './gpt-image-adapter';
@@ -19,9 +23,18 @@ import {
   readProviderResponseText,
 } from '../provider-routing';
 import { registerModelAdapter } from './registry';
-import type { ImageGenerationRequest, ImageModelAdapter } from './types';
 import {
+  getGPTImage26OutputFields,
+  isGPTImage26GifEditRequest,
+  normalizeGPTImage26Request,
+  validateGPTImage26Output,
+} from './gpt-image-26-request';
+import type { ImageGenerationRequest, ImageModelAdapter } from './types';
+import { buildImageRequestPrompt } from './image-request-prompt';
+import {
+  GPT_IMAGE_25_EXTENDED_MODEL_IDS,
   GPT_IMAGE_2_MODEL_IDS,
+  isGPTImage26ModelId,
   isGPTImage2ModelId,
 } from '../../constants/model-config';
 
@@ -105,8 +118,9 @@ export function buildTuziGPTImageRequestOptions(
   quality?: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   count?: number;
   imageSize?: string;
+  resolution?: string;
   background?: ImageGenerationRequest['background'];
-  output_format?: 'png' | 'jpeg' | 'webp';
+  output_format?: 'png' | 'jpeg' | 'webp' | 'gif';
   output_compression?: number;
   moderation?: 'auto' | 'low';
   user?: string;
@@ -118,11 +132,15 @@ export function buildTuziGPTImageRequestOptions(
     request.modelRef?.modelId?.trim() ||
     request.model?.trim() ||
     TUZI_GPT_IMAGE_MODEL_ID;
+  request = normalizeGPTImage26Request(request, model);
   const requestedSize = getStringParam(request.params, 'size') || request.size;
   const useAutomaticRatio =
     GPT_IMAGE_2_MODEL_IDS.includes(model.toLowerCase()) &&
     requestedSize?.trim().toLowerCase() === 'auto';
   const resolution = normalizeImageResolutionTier(request.params?.resolution);
+  const usePromptRatio =
+    useAutomaticRatio &&
+    GPT_IMAGE_25_EXTENDED_MODEL_IDS.includes(model.toLowerCase());
   const background =
     request.background || getStringParam(request.params, 'background');
   const outputFormat = getStringFieldOrParam(
@@ -130,6 +148,7 @@ export function buildTuziGPTImageRequestOptions(
     request.params,
     'output_format'
   );
+  const gifEdit = isGPTImage26GifEditRequest(request, model);
   const outputCompression = getNumberFieldOrParam(
     request.outputCompression,
     request.params,
@@ -143,8 +162,17 @@ export function buildTuziGPTImageRequestOptions(
   }
 
   return {
-    size: useAutomaticRatio ? 'auto' : getResolvedOfficialSize(request, model),
+    size: usePromptRatio
+      ? resolveOfficialGPTImageSize(
+          model,
+          resolveGPTImagePromptAspectRatio(request.prompt),
+          request.params
+        )
+      : useAutomaticRatio ? 'auto' : getResolvedOfficialSize(request, model),
     imageSize: useAutomaticRatio ? resolution?.toUpperCase() : undefined,
+    resolution: GPT_IMAGE_25_EXTENDED_MODEL_IDS.includes(model.toLowerCase())
+      ? resolution?.toUpperCase()
+      : undefined,
     image:
       request.referenceImages && request.referenceImages.length > 0
         ? request.referenceImages
@@ -159,8 +187,9 @@ export function buildTuziGPTImageRequestOptions(
         ? background
         : undefined,
     output_format:
-      outputFormat && TUZI_IMAGE_OUTPUT_FORMATS.has(outputFormat)
-        ? (outputFormat as 'png' | 'jpeg' | 'webp')
+      outputFormat && (TUZI_IMAGE_OUTPUT_FORMATS.has(outputFormat) ||
+        (gifEdit && outputFormat === 'gif'))
+        ? (outputFormat as 'png' | 'jpeg' | 'webp' | 'gif')
         : undefined,
     output_compression:
       outputCompression !== undefined &&
@@ -184,10 +213,14 @@ export function buildTuziGPTImageRequestBody(
   request: ImageGenerationRequest,
   bindingModelId?: string | null
 ): Record<string, unknown> {
+  request = normalizeGPTImage26Request(
+    request,
+    bindingModelId?.trim() || request.modelRef?.modelId?.trim() || request.model
+  );
   const options = buildTuziGPTImageRequestOptions(request, bindingModelId);
   const body: Record<string, unknown> = {
     model: options.model,
-    prompt: request.prompt,
+    prompt: buildImageRequestPrompt(request),
   };
   if (options.response_format) {
     body.response_format = options.response_format;
@@ -195,6 +228,10 @@ export function buildTuziGPTImageRequestBody(
 
   if (options.size) {
     body.size = options.size;
+  }
+  // Tuzi routes Image 2.5 tiers from resolution independently of auto size.
+  if (options.resolution) {
+    body.resolution = options.resolution;
   }
   // Auto controls aspect ratio only; retain the selected tier for Tuzi billing.
   if (options.imageSize) {
@@ -224,68 +261,98 @@ export function buildTuziGPTImageRequestBody(
   if (options.user) {
     body.user = options.user;
   }
+  if (isGPTImage26ModelId(options.model) && request.referenceImages?.length && request.inputFidelity) {
+    body.input_fidelity = request.inputFidelity;
+  }
 
-  return body;
+  return Object.assign(body, getGPTImage26OutputFields(request));
 }
 
-async function readErrorMessage(response: Response): Promise<string> {
-  const rawText = await readProviderResponseText(response).catch(() => '');
-  const data = rawText
-    ? (() => {
-        try {
-          return JSON.parse(rawText);
-        } catch {
-          return null;
-        }
-      })()
-    : null;
-  if (typeof data?.error === 'string') {
-    return data.error;
-  }
-  if (typeof data?.error?.message === 'string') {
-    return data.error.message;
-  }
-  if (typeof data?.message === 'string') {
-    return data.message;
-  }
-
-  const plainText = rawText.trim();
-  if (plainText && !/^<!doctype|^<html/i.test(plainText)) {
-    return plainText.slice(0, 300);
-  }
-
-  let endpoint = '';
-  try {
-    const url = new URL(response.url);
-    endpoint = `${url.hostname}${url.pathname}`;
-  } catch {
-    endpoint = (response.url || '').split(/[?#]/, 1)[0];
-  }
-
-  return `Tuzi GPT Image request failed: ${response.status}${
-    endpoint ? ` (${endpoint})` : ''
-  }`;
+function getTuziMaskImage(request: ImageGenerationRequest): string | undefined {
+  return (
+    getStringFieldOrParam(request.maskImage, request.params, 'maskImage') ||
+    getStringParam(request.params, 'mask_image')
+  );
 }
 
-function resolveTuziGPTImagePath(context: {
-  binding?: { submitPath?: string } | null;
-}): string {
-  const submitPath = context.binding?.submitPath?.trim();
-  if (submitPath && /\/images\/generations\/?$/i.test(submitPath)) {
-    return '/images/generations';
+export async function buildTuziGPTImageEditFormData(
+  request: ImageGenerationRequest,
+  bindingModelId?: string | null,
+  fetcher?: typeof fetch,
+  signal?: AbortSignal
+): Promise<FormData> {
+  request = normalizeGPTImage26Request(
+    request,
+    bindingModelId?.trim() || request.modelRef?.modelId?.trim() || request.model
+  );
+  const referenceImages = request.referenceImages || [];
+  const maskImage = getTuziMaskImage(request);
+  if (referenceImages.length === 0) {
+    throw new Error('Tuzi GPT Image 编辑请求缺少参考图片');
+  }
+  if (!maskImage && !isGPTImage26GifEditRequest(request, bindingModelId || request.model)) {
+    throw new Error('Tuzi GPT Image 编辑请求缺少蒙版');
   }
 
-  // Tuzi's simplified GPT Image JSON schema uses the generations endpoint
-  // for both text-to-image and reference-image requests. Old persisted
-  // bindings can still point at the official multipart edits endpoint.
-  return '/images/generations';
+  // Retain Tuzi size/quality semantics while replacing JSON references with files.
+  const { image: _image, ...fields } = buildTuziGPTImageRequestBody(
+    request,
+    bindingModelId
+  );
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    formData.append(
+      key,
+      typeof value === 'object' ? JSON.stringify(value) : String(value)
+    );
+  }
+
+  const inputFidelity = getStringFieldOrParam(
+    request.inputFidelity,
+    request.params,
+    'input_fidelity'
+  );
+  if (inputFidelity === 'high' || inputFidelity === 'low') {
+    formData.set('input_fidelity', inputFidelity);
+  }
+
+  for (const [index, referenceImage] of referenceImages.entries()) {
+    const { blob, filename } = await imageInputToBlob(
+      referenceImage,
+      `image-${index + 1}`,
+      fetcher,
+      signal
+    );
+    formData.append('image[]', blob, filename);
+  }
+  if (maskImage) {
+    const { blob, filename } = await imageInputToBlob(
+      maskImage,
+      'mask',
+      fetcher,
+      signal
+    );
+    formData.append('mask', blob, filename);
+  }
+  signal?.throwIfAborted();
+  return formData;
+}
+
+
+export function getTuziGPTImageRequestPath(
+  request: ImageGenerationRequest,
+  modelId = request.model
+): string {
+  return getTuziMaskImage(request) || isGPTImage26GifEditRequest(request, modelId)
+    ? '/images/edits'
+    : '/images/generations';
 }
 
 export const tuziGPTImageAdapter: ImageModelAdapter = {
   id: 'tuzi-gpt-image-adapter',
-  label: 'Tuzi GPT Image',
+  label: 'OpenFox GPT Image',
   kind: 'image',
-  docsUrl: 'https://api.tu-zi.com',
+  docsUrl: 'https://api.aiw520.com',
   matchRequestSchemas: [
     'tuzi.image.gpt-generation-json',
     TUZI_GPT_IMAGE_EDIT_REQUEST_SCHEMA,
@@ -294,16 +361,27 @@ export const tuziGPTImageAdapter: ImageModelAdapter = {
   async generateImage(context, request) {
     const requestModel =
       context.binding?.modelId || request.modelRef?.modelId || request.model;
-    const sendRequest = (modelId?: string | null) =>
-      sendAdapterRequest(context, {
-        path: resolveTuziGPTImagePath(context),
+    const path = getTuziGPTImageRequestPath(request, requestModel);
+    const isEditRequest = path === '/images/edits';
+    const sendRequest = async (modelId?: string | null) => {
+      const body = isEditRequest
+        ? await buildTuziGPTImageEditFormData(
+            request,
+            modelId,
+            context.fetcher,
+            context.signal
+          )
+        : JSON.stringify(buildTuziGPTImageRequestBody(request, modelId));
+      return sendAdapterRequest(context, {
+        path,
         baseUrlStrategy: 'ensure-v1',
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(buildTuziGPTImageRequestBody(request, modelId)),
+        headers: isEditRequest
+          ? undefined
+          : { 'Content-Type': 'application/json' },
+        body,
       });
+    };
     let response = await sendRequest(requestModel);
 
     if (await shouldRetryTuziGPTImageAlias(response, requestModel)) {
@@ -311,12 +389,13 @@ export const tuziGPTImageAdapter: ImageModelAdapter = {
     }
 
     if (!response.ok) {
-      throw Object.assign(new Error(await readErrorMessage(response)), {
-        httpStatus: response.status,
-      });
+      throw formatGPTImageError(await readImageApiError(response, 'Tuzi GPT Image request failed', { modelId: request.model || 'gpt-image-2' }, readProviderResponseText));
     }
 
-    const result = await readProviderResponseJson(response);
+    const result = await readProviderResponseJson<Record<string, any>>(response);
+    if (result.error || result.status === 'failed') {
+      throw formatGPTImageError(createImageApiError(result, response, '图片生成失败', { modelId: request.model || 'gpt-image-2' }));
+    }
     const responseFormat = getResponseFormat(request);
     const outputFormat = buildTuziGPTImageRequestOptions(
       request,
@@ -324,9 +403,12 @@ export const tuziGPTImageAdapter: ImageModelAdapter = {
     ).output_format;
 
     return resolveGeneratedImageDimensions(
-      parseGPTImageResponse(
-        result,
-        responseFormat === 'b64_json' ? outputFormat || 'png' : undefined
+      validateGPTImage26Output(
+        { ...request, model: requestModel },
+        parseGPTImageResponse(
+          result,
+          responseFormat === 'b64_json' ? outputFormat || 'png' : undefined
+        )
       ),
       context.signal
     );

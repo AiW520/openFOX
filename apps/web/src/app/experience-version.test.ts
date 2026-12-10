@@ -1,10 +1,27 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EXPERIENCE_VERSION_STORAGE_KEY,
   parseExperienceVersion,
   readExperienceVersion,
   writeExperienceVersion,
+  shouldShowWorkbenchHome,
+  markWorkbenchHomeSeen,
+  WORKBENCH_HOME_SEEN_KEY,
 } from './experience-version';
+
+describe('canvas-only entry', () => {
+  beforeEach(() => localStorage.clear());
+  it.each(['/', '/?view=home', '/?experience=new', '/?experience=legacy', '/workflow/canvas/project-a', '/?board=a'])('hides home for %s including legacy bookmarks', path => {
+    expect(shouldShowWorkbenchHome(new URL(path, 'https://openfox.vip'))).toBe(false);
+  });
+  it('preserves the selected canvas independently of the old home marker', () => {
+    for (const version of ['legacy', 'new'] as const) {
+      writeExperienceVersion(version);
+      expect(readExperienceVersion()).toBe(version);
+      expect(shouldShowWorkbenchHome(new URL('https://openfox.vip'))).toBe(false);
+    }
+  });
+});
 
 describe('experience version preference', () => {
   it('defaults mobile to new while preserving an explicit legacy preference', () => {

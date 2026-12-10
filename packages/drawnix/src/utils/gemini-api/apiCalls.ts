@@ -1,3 +1,4 @@
+import { readGenerationApiError } from '../generation-error-details';
 /**
  * Gemini API 调用函数
  *
@@ -194,10 +195,17 @@ function parseDataUrl(dataUrl: string): { mimeType: string; data: string } {
   };
 }
 
-function normalizeGoogleImageData(parsed: { mimeType: string; data: string }): GoogleInlineData {
+function normalizeGoogleImageData(parsed: {
+  mimeType: string;
+  data: string;
+}): GoogleInlineData {
   let mimeType = parsed.mimeType.trim().toLowerCase();
-  if (!mimeType || mimeType === 'application/octet-stream' || mimeType === 'binary/octet-stream') {
-    // Inspect the file header without decoding the full reference image.
+  if (
+    !mimeType ||
+    mimeType === 'application/octet-stream' ||
+    mimeType === 'binary/octet-stream'
+  ) {
+    // Decode only a short prefix; never relabel an unknown response as PNG.
     const prefix = parsed.data.slice(0, 128).replace(/\s/g, '').slice(0, 64);
     let header: string;
     try {
@@ -205,18 +213,28 @@ function normalizeGoogleImageData(parsed: { mimeType: string; data: string }): G
     } catch {
       throw new Error('参考图片 Base64 数据无效');
     }
-    if (header.startsWith('\x89PNG\r\n\x1a\n')) mimeType = 'image/png';
-    else if (header.startsWith('\xff\xd8\xff')) mimeType = 'image/jpeg';
-    else if (header.startsWith('GIF87a') || header.startsWith('GIF89a')) mimeType = 'image/gif';
-    else if (header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP') mimeType = 'image/webp';
-    else if (header.slice(4, 8) === 'ftyp') {
+    if (header.startsWith('\x89PNG\r\n\x1a\n')) {
+      mimeType = 'image/png';
+    } else if (header.startsWith('\xff\xd8\xff')) {
+      mimeType = 'image/jpeg';
+    } else if (header.startsWith('GIF87a') || header.startsWith('GIF89a')) {
+      mimeType = 'image/gif';
+    } else if (header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP') {
+      mimeType = 'image/webp';
+    } else if (header.slice(4, 8) === 'ftyp') {
       const brands = [header.slice(8, 12)];
-      for (let offset = 16; offset + 4 <= header.length; offset += 4) brands.push(header.slice(offset, offset + 4));
-      if (brands.some(brand => brand === 'avif' || brand === 'avis')) mimeType = 'image/avif';
+      for (let offset = 16; offset + 4 <= header.length; offset += 4) {
+        brands.push(header.slice(offset, offset + 4));
+      }
+      if (brands.some((brand) => brand === 'avif' || brand === 'avis')) {
+        mimeType = 'image/avif';
+      }
     }
   }
   if (!mimeType.startsWith('image/')) {
-    throw new Error(`无法识别参考图片格式（MIME: ${parsed.mimeType || '未知'}），请转换为 PNG、JPEG、WebP、GIF 或 AVIF 后重试`);
+    throw new Error(
+      `无法识别参考图片格式（MIME: ${parsed.mimeType || '未知'}），请转换为 PNG、JPEG、WebP、GIF 或 AVIF 后重试`
+    );
   }
   return { mime_type: mimeType, data: parsed.data };
 }
@@ -268,9 +286,13 @@ async function buildGoogleParts(messages: GeminiMessage[]): Promise<{
       } else if (part.type === 'image_url' && part.image_url?.url) {
         imageIndex += 1;
         try {
-          parts.push({ inline_data: await toGoogleInlineData(part.image_url.url) });
+          parts.push({
+            inline_data: await toGoogleInlineData(part.image_url.url),
+          });
         } catch (error) {
-          throw new Error(`第 ${imageIndex} 张参考图处理失败：${error instanceof Error ? error.message : String(error)}`);
+          throw new Error(
+            `第 ${imageIndex} 张参考图处理失败：${error instanceof Error ? error.message : String(error)}`
+          );
         }
       } else if (part.type === 'inline_data' && part.data) {
         parts.push({
@@ -412,21 +434,6 @@ export function normalizeGoogleImageResponse(response: Record<string, any>): {
   };
 }
 
-async function readGoogleError(response: Response): Promise<string> {
-  const text = await readProviderResponseText(response);
-  try {
-    const payload = JSON.parse(text);
-    return (
-      payload?.error?.message ||
-      payload?.error?.status ||
-      payload?.message ||
-      response.statusText
-    );
-  } catch {
-    return text || response.statusText;
-  }
-}
-
 async function callManualHttpTextRaw(
   config: GeminiConfig,
   messages: GeminiMessage[],
@@ -502,11 +509,7 @@ async function callManualHttpTextRaw(
   });
 
   if (!response.ok) {
-    const errorText = await response.text().catch(() => response.statusText);
-    const error = new Error(`HTTP ${response.status}: ${errorText}`);
-    (error as any).apiErrorBody = errorText;
-    (error as any).httpStatus = response.status;
-    throw error;
+    throw await readGenerationApiError(response, '请求失败', {modelId: model});
   }
 
   const text = await response.text();
@@ -592,7 +595,8 @@ export async function callGoogleGenerateContentRaw(
 
     if (!response.ok) {
       const duration = Date.now() - startTime;
-      const errorMessage = await readGoogleError(response);
+      const error = await readGenerationApiError(response, '请求失败', {modelId: model}, readProviderResponseText);
+      const errorMessage = error.message;
       analytics.trackAPICallFailure({
         endpoint,
         model,
@@ -602,8 +606,7 @@ export async function callGoogleGenerateContentRaw(
         stream: options.stream,
         ...buildAPIAnalyticsContext(config),
       });
-      const error = new Error(`HTTP ${response.status}: ${errorMessage}`);
-      (error as any).httpStatus = response.status;
+      error.message = `HTTP ${response.status}: ${errorMessage}`;
       markAPIFailureTracked(error);
       throw error;
     }
@@ -793,26 +796,8 @@ export async function callApiRaw(
 
     if (!response.ok) {
       const duration = Date.now() - startTime;
-      // 尝试读取响应体中的错误信息
-      let errorBody = '';
-      let errorMessage = response.statusText;
-      try {
-        const errorJson = await response.json();
-        if (errorJson.error) {
-          errorMessage =
-            errorJson.error.message ||
-            errorJson.error.code ||
-            response.statusText;
-          errorBody = JSON.stringify(errorJson.error);
-        }
-      } catch (e) {
-        // 如果无法解析 JSON，尝试读取文本
-        try {
-          errorBody = await response.text();
-        } catch (e2) {
-          // 忽略读取错误
-        }
-      }
+      const error = await readGenerationApiError(response, '请求失败', {modelId: model});
+      const errorMessage = error.message;
       analytics.trackAPICallFailure({
         endpoint,
         model,
@@ -822,9 +807,7 @@ export async function callApiRaw(
         stream: false,
         ...buildAPIAnalyticsContext(config),
       });
-      const error = new Error(`HTTP ${response.status}: ${errorMessage}`);
-      (error as any).apiErrorBody = errorBody;
-      (error as any).httpStatus = response.status;
+      error.message = `HTTP ${response.status}: ${errorMessage}`;
       markAPIFailureTracked(error);
       throw error;
     }
@@ -943,26 +926,8 @@ async function callApiStreamDirect(
 
     if (!response.ok) {
       const duration = Date.now() - startTime;
-      // 尝试读取响应体中的错误信息
-      let errorBody = '';
-      let errorMessage = response.statusText;
-      try {
-        const errorJson = await response.json();
-        if (errorJson.error) {
-          errorMessage =
-            errorJson.error.message ||
-            errorJson.error.code ||
-            response.statusText;
-          errorBody = JSON.stringify(errorJson.error);
-        }
-      } catch (e) {
-        // 如果无法解析 JSON，尝试读取文本
-        try {
-          errorBody = await response.text();
-        } catch (e2) {
-          // 忽略读取错误
-        }
-      }
+      const error = await readGenerationApiError(response, '请求失败', {modelId: model});
+      const errorMessage = error.message;
       analytics.trackAPICallFailure({
         endpoint,
         model,
@@ -972,9 +937,7 @@ async function callApiStreamDirect(
         stream: true,
         ...buildAPIAnalyticsContext(config),
       });
-      const error = new Error(`HTTP ${response.status}: ${errorMessage}`);
-      (error as any).apiErrorBody = errorBody;
-      (error as any).httpStatus = response.status;
+      error.message = `HTTP ${response.status}: ${errorMessage}`;
       markAPIFailureTracked(error);
       throw error;
     }
@@ -1154,26 +1117,8 @@ export async function callVideoApiStreamRaw(
 
     if (!response.ok) {
       const duration = Date.now() - startTime;
-      // 尝试读取响应体中的错误信息
-      let errorBody = '';
-      let errorMessage = response.statusText;
-      try {
-        const errorJson = await response.json();
-        if (errorJson.error) {
-          errorMessage =
-            errorJson.error.message ||
-            errorJson.error.code ||
-            response.statusText;
-          errorBody = JSON.stringify(errorJson.error);
-        }
-      } catch (e) {
-        // 如果无法解析 JSON，尝试读取文本
-        try {
-          errorBody = await response.text();
-        } catch (e2) {
-          // 忽略读取错误
-        }
-      }
+      const error = await readGenerationApiError(response, '请求失败', {modelId: model});
+      const errorMessage = error.message;
       analytics.trackAPICallFailure({
         endpoint,
         model,
@@ -1183,9 +1128,7 @@ export async function callVideoApiStreamRaw(
         stream: true,
         ...buildAPIAnalyticsContext(config),
       });
-      const error = new Error(`HTTP ${response.status}: ${errorMessage}`);
-      (error as any).apiErrorBody = errorBody;
-      (error as any).httpStatus = response.status;
+      error.message = `HTTP ${response.status}: ${errorMessage}`;
       markAPIFailureTracked(error);
       throw error;
     }

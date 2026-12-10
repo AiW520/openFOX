@@ -31,10 +31,14 @@ import {
   sanitizeImage3DTransform,
 } from '../../utils/image-3d-transform';
 import { RetryImage } from '../../components/retry-image';
+import { registerCanvasImage } from '../../services/canvas-image-readiness';
+import { SvgAnimationOverlay } from '../../components/svg-animation-overlay';
+import { isSvgUrl } from '../../utils/svg-source';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
 const EXTERNAL_IMAGE_RETRY_DELAYS = [500, 1500, 3000];
+const GENERATED_IMAGE_LOAD_TIMEOUT_MS = 60_000;
 
 const image3DForeignObjectOverflowRefs = new WeakMap<
   SVGForeignObjectElement,
@@ -158,6 +162,34 @@ const isVideoElement = (imageItem: any): boolean => {
 };
 
 export const Image: React.FC<ImageProps> = (props: ImageProps) => {
+  const [svgAnimationVisible, setSvgAnimationVisible] = useState(false);
+  const svgCandidate = isSvgUrl(props.imageItem.url);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryImageLoad = useCallback(() => setLoadAttempt((value) => value + 1), []);
+  const canvasImageRenderRef = useRef<ReturnType<
+    typeof registerCanvasImage
+  > | null>(null);
+  useLayoutEffect(() => {
+    const render = registerCanvasImage(
+      props.board,
+      props.element.id,
+      props.imageItem.url,
+      retryImageLoad
+    );
+    canvasImageRenderRef.current = render;
+    return () => {
+      render.dispose();
+      if (canvasImageRenderRef.current === render) {
+        canvasImageRenderRef.current = null;
+      }
+    };
+  }, [
+    props.board,
+    props.element.id,
+    props.imageItem.url,
+    loadAttempt,
+    retryImageLoad,
+  ]);
   const currentImageUrlRef = useRef(props.imageItem.url);
   const cleanupSWRecoveryRef = useRef<(() => void) | null>(null);
   const fallbackBlobUrlRef = useRef<string | null>(null);
@@ -191,6 +223,7 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
   useLayoutEffect(() => {
     currentImageUrlRef.current = props.imageItem.url;
     setResolvedImageUrl(props.imageItem.url);
+    setSvgAnimationVisible(false);
     fallbackAttemptedUrlRef.current = null;
     externalImageRetryAttemptRef.current = 0;
     clearFallbackBlobUrl();
@@ -201,6 +234,7 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
     };
   }, [
     props.imageItem.url,
+    loadAttempt,
     clearExternalImageRetry,
     clearFallbackBlobUrl,
     clearSWRecovery,
@@ -304,6 +338,7 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
   const handleImageError = useCallback(
     async (event: any) => {
       const imageElement = event.currentTarget as HTMLImageElement;
+      canvasImageRenderRef.current?.setReady(false);
       imageElement.style.visibility = 'hidden';
       if (
         isVirtualMediaUrl(props.imageItem.url) &&
@@ -369,6 +404,7 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
         props.element,
         props.imageItem.url
       );
+      canvasImageRenderRef.current?.setReady(true);
     },
     [
       clearExternalImageRetry,
@@ -378,6 +414,13 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
       props.imageItem.url,
     ]
   );
+  const handleImageLoadFailure = useCallback((error: Error) => {
+    canvasImageRenderRef.current?.setError(
+      error.name === 'ImageOperationTimeoutError'
+        ? '图片加载超时，可重试加载已有结果'
+        : '图片加载失败，可重试加载已有结果'
+    );
+  }, []);
 
   const elementData = props.element as any;
   const pptStatus = elementData?.pptImageStatus as
@@ -749,18 +792,19 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
         semanticLayerHidden ||
         image3DTransform ||
         shouldContainFrameImage ||
-        showGenerationPrompt
+        showGenerationPrompt || svgCandidate
           ? {
               width: '100%',
               height: '100%',
               display: semanticLayerHidden ? 'none' : undefined,
               overflow: showGenerationPrompt ? 'visible' : undefined,
-              position: showGenerationPrompt ? 'relative' : undefined,
+              position: showGenerationPrompt || svgCandidate ? 'relative' : undefined,
             }
           : undefined
       }
     >
       <RetryImage
+        key={loadAttempt}
         {...imgProps}
         alt=""
         className={classNames('image-origin', {
@@ -769,13 +813,23 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
         eager
         showSkeleton={false}
         preferCachedBlob
+        loadTimeoutMs={
+          elementData.generationTaskId ? GENERATED_IMAGE_LOAD_TIMEOUT_MS : undefined
+        }
+        recoverAfterTimeout
         initialRetryDelay={500}
         bypassSWAfterRetries={1}
         onSourceChange={handleResolvedImageUrlChange}
-        style={imgProps.style}
+        style={{ ...imgProps.style, ...(svgAnimationVisible ? { visibility: 'hidden' } : {}) }}
         onError={handleImageError}
         onLoad={handleImageLoad}
+        onLoadFailure={handleImageLoadFailure}
       />
+      {svgCandidate && !image3DTransform && <div style={{ position: 'absolute', inset: 0, opacity: elementOpacity, pointerEvents: 'none' }}>
+        <SvgAnimationOverlay key={props.imageItem.url} board={props.board} elementId={props.element.id} url={props.imageItem.url}
+          playback={elementData.svgPlayback as 'playing' | 'paused' | undefined}
+          onVisibleChange={setSvgAnimationVisible} />
+      </div>}
     </div>
   );
 };

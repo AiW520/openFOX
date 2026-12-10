@@ -18,7 +18,7 @@ export async function generateNative(
   const onSubmitted = persistence
     ? (remoteId: string) => notifyTaskSubmitted(remoteId, persistence.onSubmitted)
     : undefined;
-  const catalog = await readNativeModels();
+  const catalog = await readNativeModels({ channelId: request.channelId, model: request.model, capability: request.capability });
   signal.throwIfAborted();
   const channel = catalog.channels.find(
     (item) => item.id === request.channelId
@@ -125,10 +125,17 @@ export async function generateNative(
     ...getAdapterContextFromSettings(request.capability, modelRef, options),
     signal,
     requestId: persistence?.requestId,
+    onResponse: async (response: Response) => {
+      const requestId = response.headers.get('X-Oneapi-Request-Id');
+      if (request.capability === 'image' && persistence?.requestId && requestId) {
+        const { taskStorageWriter } = await import('../../services/media-executor/task-storage-writer');
+        await taskStorageWriter.updateImageRecovery(persistence.requestId, { requestId, status: 'idle', checkedAt: Date.now() }, persistence.requestId);
+      }
+    },
   };
   if (!context.baseUrl?.trim()) throw new Error('当前渠道未配置接口地址，请在配置中填写 Base URL。');
   if ((!context.authType || context.authType === 'bearer') && !context.apiKey?.trim()) {
-    throw new Error('当前渠道未配置 API Key。使用平台共享模型请先点击“平台体验”并输入体验码；使用自己的供应商请在配置中填写 API Key。');
+    throw new Error('当前渠道未配置 API Key，请在配置中粘贴 OpenFox 令牌后再次点击生成。');
   }
   persistence?.assertAvailable?.(context);
   signal.throwIfAborted();

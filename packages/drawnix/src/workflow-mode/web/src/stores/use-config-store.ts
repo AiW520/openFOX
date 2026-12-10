@@ -1,7 +1,11 @@
+import { usesNanoBananaImageBinding } from '../../../../constants/nano-banana';
+import { DEFAULT_MODEL_API_BASE_URL, isSavedOpenFoxBaseUrl } from '../../../../utils/provider-base-url';
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { nanoid } from "nanoid";
+import { geminiSettings, providerProfilesSettings } from '../../../../utils/settings-manager';
+import { dispatchApiAuthError } from '../../../../utils/api-auth-error-event';
 
 import i18n from "@/i18n";
 import type { WorkflowChannel } from "../../../shared/model-defaults";
@@ -13,9 +17,6 @@ export type ReasoningEffort = "auto" | "low" | "medium" | "high" | "xhigh";
 export type ChannelModel = WorkflowChannel["models"][number];
 
 export type ModelChannel = {
-    providerKind?: 'tuzi-fixed';
-    credentials?: Array<{ id: string; label: string; apiKey: string; createdAt: number }>;
-    activeCredentialId?: string;
     opentuProfileId?: string | null;
     id: string;
     name: string;
@@ -57,6 +58,7 @@ export type AiConfig = {
     autoFocusOnSelect: boolean;
     proxyEnabled: boolean;
     proxyUrl: string;
+    nodeRegenerateBehavior: "new-node" | "overwrite";
 };
 
 export type WebdavSyncConfig = {
@@ -75,21 +77,21 @@ export type ChannelCredentialsImportResult = {
 
 export const CONFIG_STORE_KEY = "infinite-canvas:ai_config_store";
 const CHANNEL_MODEL_SEPARATOR = "::";
-const OPENAI_BASE_URL = "https://api.tu-zi.com";
+export const OPENFOX_API_BASE_URL = DEFAULT_MODEL_API_BASE_URL;
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
 export const LOCAL_PROXY_PACKAGE = "@basketikun/canvas-proxy";
 export const DEFAULT_LOCAL_PROXY_URL = "http://127.0.0.1:23210";
 
 export const defaultConfig: AiConfig = {
     channelMode: "local",
-    baseUrl: OPENAI_BASE_URL,
+    baseUrl: OPENFOX_API_BASE_URL,
     apiKey: "",
     apiFormat: "openai",
     channels: [
         {
             id: "default",
             name: i18n.t("config.channels.defaultName"),
-            baseUrl: OPENAI_BASE_URL,
+            baseUrl: OPENFOX_API_BASE_URL,
             apiKey: "",
             apiFormat: "openai",
             models: [
@@ -125,6 +127,7 @@ export const defaultConfig: AiConfig = {
     autoFocusOnSelect: false,
     proxyEnabled: false,
     proxyUrl: DEFAULT_LOCAL_PROXY_URL,
+    nodeRegenerateBehavior: "new-node",
 };
 
 export const defaultWebdavSyncConfig: WebdavSyncConfig = {
@@ -209,7 +212,12 @@ export function resolveModelScript(config: AiConfig, value: string, capability?:
 function isAiConfigReady(config: AiConfig, model: string) {
     if (!findChannelModel(config, model)) return false;
     const channel = resolveModelChannel(config, model);
-    if (channel.opentuProfileId !== undefined) return Boolean(model.trim());
+    if (channel.opentuProfileId !== undefined) {
+        const credentials = channel.opentuProfileId
+            ? providerProfilesSettings.get().find(profile => profile.id === channel.opentuProfileId && profile.enabled)
+            : geminiSettings.get();
+        return Boolean(model.trim() && credentials?.apiKey?.trim() && credentials?.baseUrl?.trim());
+    }
     return Boolean(model.trim() && channel.baseUrl.trim() && channel.apiKey.trim());
 }
 
@@ -247,7 +255,10 @@ export const useConfigStore = create<ConfigStore>()(
                     },
                 })),
             isAiConfigReady: (config, model) => isAiConfigReady(config, model),
-            openConfigDialog: (shouldPromptContinue = false, configTab = "channels") => set({ isConfigOpen: true, shouldPromptContinue, configTab }),
+            openConfigDialog: (shouldPromptContinue = false, configTab = "channels") => {
+                if (shouldPromptContinue && configTab === 'channels' && dispatchApiAuthError({ reason: 'missing', source: 'workflow-preflight', message: 'OpenFox configuration required' })) return;
+                set({ isConfigOpen: true, shouldPromptContinue, configTab });
+            },
             setConfigDialogOpen: (isConfigOpen) => set({ isConfigOpen }),
             clearPromptContinue: () => set({ shouldPromptContinue: false }),
         }),
@@ -268,6 +279,8 @@ export const useConfigStore = create<ConfigStore>()(
                     webdav: { ...defaultWebdavSyncConfig, ...persistedWebdav },
                     config: configuredChannelsOnly({
                         ...config,
+                        baseUrl: OPENFOX_API_BASE_URL,
+                        apiKey: isSavedOpenFoxBaseUrl(config.baseUrl) ? config.apiKey : "",
                         channelMode: "local",
                         apiFormat: normalizeApiFormat(config.apiFormat),
                         channels,
@@ -290,6 +303,7 @@ export const useConfigStore = create<ConfigStore>()(
                         autoFocusOnSelect: Boolean(config.autoFocusOnSelect),
                         proxyEnabled: Boolean(config.proxyEnabled),
                         proxyUrl: config.proxyUrl || DEFAULT_LOCAL_PROXY_URL,
+                        nodeRegenerateBehavior: config.nodeRegenerateBehavior === "overwrite" ? "overwrite" : "new-node",
                     }),
                 };
             },
@@ -331,7 +345,7 @@ export function normalizeChannelModels(models: Array<string | ChannelModel> | un
     const result: ChannelModel[] = [];
     for (const item of models || []) {
         const name = (typeof item === "string" ? item : item?.name || "").trim();
-        const capability = name === "gemini-nano-banana-2.1" ? "image" : typeof item === "string" ? guessCapability(name) : item.capability || guessCapability(name);
+        const capability = usesNanoBananaImageBinding(name) ? "image" : typeof item === "string" ? guessCapability(name) : item.capability || guessCapability(name);
         const identity = `${capability}::${name}`;
         if (!name || seen.has(identity)) continue;
         seen.add(identity);
@@ -342,20 +356,14 @@ export function normalizeChannelModels(models: Array<string | ChannelModel> | un
 }
 
 export function createModelChannel(channel?: Partial<ModelChannel>): ModelChannel {
-    if (channel?.providerKind === 'tuzi-fixed') {
-        const credentials = (channel.credentials || []).filter(c => typeof c.id === 'string' && typeof c.apiKey === 'string');
-        return { id: channel.id || nanoid(), name: channel.name?.trim() || 'Tuzi 固定渠道', providerKind: 'tuzi-fixed', credentials,
-            activeCredentialId: channel.activeCredentialId, baseUrl: OPENAI_BASE_URL, apiFormat: 'openai',
-            apiKey: credentials.find(c => c.id === channel.activeCredentialId)?.apiKey || '', models: normalizeChannelModels(channel.models) };
-    }
     const apiFormat = normalizeApiFormat(channel?.apiFormat);
     return {
         ...(channel?.opentuProfileId !== undefined ? { opentuProfileId: channel.opentuProfileId } : {}),
         id: channel?.id?.trim() || nanoid(),
         name: channel?.name?.trim() || i18n.t("config.channels.newName"),
-        baseUrl: channel?.baseUrl?.trim() || defaultBaseUrlForApiFormat(apiFormat),
-        apiKey: channel?.apiKey || "",
-        apiFormat,
+        baseUrl: OPENFOX_API_BASE_URL,
+        apiKey: channel?.baseUrl && !isSavedOpenFoxBaseUrl(channel.baseUrl) ? "" : channel?.apiKey || "",
+        apiFormat: "openai",
         models: normalizeChannelModels(channel?.models),
     };
 }
@@ -366,9 +374,9 @@ export function upsertChannelCredentials(
 ): ChannelCredentialsImportResult & { config: AiConfig } {
     const rawBaseUrl = input.baseUrl?.trim() || "";
     if (!rawBaseUrl) return { status: "missing-base-url", config };
-    if (!isHttpBaseUrl(rawBaseUrl)) return { status: "invalid-base-url", config };
+    if (!isHttpBaseUrl(rawBaseUrl) || !isSavedOpenFoxBaseUrl(rawBaseUrl)) return { status: "invalid-base-url", config };
 
-    const baseUrl = normalizeImportedBaseUrl(rawBaseUrl);
+    const baseUrl = OPENFOX_API_BASE_URL;
     const apiKey = input.apiKey?.trim() || "";
     const matchingIndex = config.channels.findIndex((channel) => normalizedBaseUrlKey(channel.baseUrl) === normalizedBaseUrlKey(baseUrl));
 
@@ -474,7 +482,7 @@ export function resolveModelChannel(config: AiConfig, value: string, capability?
 
 export function resolveModelRequestConfig(config: AiConfig, value: string, capability?: ModelCapability) {
     const found = resolveModelChannel(config, value, capability);
-    const channel = found.providerKind === 'tuzi-fixed' ? createModelChannel(found) : found;
+    const channel = found;
     return {
         ...config,
         model: modelOptionName(value || config.model),
@@ -511,7 +519,7 @@ function normalizeChannels(config: AiConfig) {
 
 export function defaultBaseUrlForApiFormat(apiFormat: ApiCallFormat) {
     if (apiFormat === "gemini") return GEMINI_BASE_URL;
-    return OPENAI_BASE_URL;
+    return OPENFOX_API_BASE_URL;
 }
 
 function normalizeApiFormat(apiFormat: unknown): ApiCallFormat {
@@ -523,10 +531,9 @@ function uniqueModelOptions(models: string[]) {
 }
 
 export function buildApiUrl(baseUrl: string, path: string) {
-    const normalizedBaseUrl = baseUrl.trim().replace(/\/+$/, "");
-    const lowerBaseUrl = normalizedBaseUrl.toLowerCase();
-    const apiBaseUrl = lowerBaseUrl.endsWith("/v1") ? normalizedBaseUrl : `${normalizedBaseUrl}/v1`;
-    return withLocalProxy(`${apiBaseUrl}${path}`);
+    if (!isSavedOpenFoxBaseUrl(baseUrl)) throw new Error('请在配置中连接 OpenFox API 后重试');
+    const normalizedPath = (path.startsWith("/") ? path : `/${path}`).replace(/^\/v1(?=\/|$)/, '');
+    return withLocalProxy(`${OPENFOX_API_BASE_URL}${normalizedPath}`);
 }
 
 export function normalizeLocalProxyUrl(value: string) {
@@ -537,9 +544,5 @@ export function normalizeLocalProxyUrl(value: string) {
 
 /** Prefix an outgoing request with the local forwarding proxy so the browser is not blocked by CORS. */
 export function withLocalProxy(url: string) {
-    const { proxyEnabled, proxyUrl } = useConfigStore.getState().config;
-    if (!proxyEnabled || !/^https?:\/\//i.test(url)) return url;
-    const base = normalizeLocalProxyUrl(proxyUrl);
-    if (!base || url.startsWith(`${base}/`)) return url;
-    return `${base}/${url}`;
+    return url;
 }

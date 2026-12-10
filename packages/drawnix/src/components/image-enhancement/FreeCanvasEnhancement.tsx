@@ -49,6 +49,7 @@ export default function FreeCanvasEnhancement({ board, value }: { board: PlaitBo
         if (!ref && image.enhancementEligibleAt && config.automatic) {
           void (async () => {
             const blob = await unifiedCacheService.getCachedBlob(image.url) || await fetchEnhancementSource(image.url);
+            if (blob.type === 'image/gif') return;
             const bitmap = await createImageBitmap(blob);
             const width = bitmap.width, height = bitmap.height; bitmap.close();
             if (disposed || Math.max(width, height) > 2048) return;

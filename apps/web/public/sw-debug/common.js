@@ -87,7 +87,6 @@ export function parseUserAgent(ua) {
 
 // Domain blacklist - requests from these domains will be hidden
 export const DOMAIN_BLACKLIST = [
-  'umami.tu-zi.com',
   'google-analytics.com',
   'googletagmanager.com',
 ];

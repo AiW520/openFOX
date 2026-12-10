@@ -5,8 +5,12 @@
  * 这是 WorkflowMessageBubble 的简化版本，适合在画布元素中使用
  */
 
+import { GenerationFailureDetails } from '../shared/GenerationFailureDetails';
+import { getWorkflowFailureDetails } from '../../utils/workflow-error-details';
+import { taskQueueService } from '../../services/task-queue';
 import React, {
   useMemo,
+  useLayoutEffect,
   useEffect,
   useRef,
   useState,
@@ -35,7 +39,9 @@ const claimedWorkflows = new Set<string>();
 interface WorkZoneContentProps {
   workflow: WorkflowMessageData;
   className?: string;
+  onSizeChange?: (size: { width: number; height: number }) => void;
   onDelete?: () => void;
+  onRestoreDraft?: () => void;
   /** 当 SW 中找不到工作流或工作流状态变更时的回调 */
   onWorkflowStateChange?: (
     workflowId: string,
@@ -51,11 +57,40 @@ interface WorkZoneContentProps {
 export const WorkZoneContent: React.FC<WorkZoneContentProps> = ({
   workflow,
   className = '',
+  onSizeChange,
   onDelete,
+  onRestoreDraft,
   onWorkflowStateChange,
   onRetry,
   onHideForever,
 }) => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [taskRevision, setTaskRevision] = useState(0);
+  useEffect(() => {
+    const subscription = taskQueueService
+      .observeTaskUpdates()
+      .subscribe(() => setTaskRevision((value) => value + 1));
+    return () => subscription.unsubscribe();
+  }, []);
+  const failureDetails = useMemo(
+    () => getWorkflowFailureDetails(workflow, taskQueueService.getAllTasks()),
+    [workflow, taskRevision]
+  );
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || !onSizeChange) return;
+    const measure = () =>
+      onSizeChange({ width: root.offsetWidth, height: root.offsetHeight });
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry?.borderBoxSize?.[0];
+      if (box) onSizeChange({ width: box.inlineSize, height: box.blockSize });
+      else measure();
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [onSizeChange]);
   // 用于追踪是否已经尝试 claim
   const hasClaimedRef = useRef(false);
   const [isRetrying, setIsRetrying] = useState(false);
@@ -236,8 +271,11 @@ export const WorkZoneContent: React.FC<WorkZoneContentProps> = ({
     const failedSteps = steps.filter((s) => s.status === 'failed').length;
     const runningSteps = steps.filter((s) => s.status === 'running').length;
 
-    let status: 'pending' | 'running' | 'completed' | 'failed' = 'pending';
-    if (failedSteps > 0) {
+    let status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' =
+      'pending';
+    if (workflow.status === 'cancelled') {
+      status = 'cancelled';
+    } else if (failedSteps > 0 || workflow.status === 'failed') {
       status = 'failed';
     } else if (completedSteps === totalSteps && totalSteps > 0) {
       status = 'completed';
@@ -246,7 +284,7 @@ export const WorkZoneContent: React.FC<WorkZoneContentProps> = ({
     }
 
     return { status, totalSteps, completedSteps };
-  }, [workflow.steps]);
+  }, [workflow.steps, workflow.status]);
 
   // 计算进度百分比
   const progress =
@@ -261,6 +299,7 @@ export const WorkZoneContent: React.FC<WorkZoneContentProps> = ({
       running: '执行中',
       completed: '已完成',
       failed: '执行失败',
+      cancelled: '已取消',
     };
     return labels[workflowStatus.status];
   }, [workflowStatus.status]);
@@ -312,7 +351,11 @@ export const WorkZoneContent: React.FC<WorkZoneContentProps> = ({
   }, [onHideForever]);
 
   const stopWorkZonePressEvent = useCallback(
-    (event: React.PointerEvent<HTMLButtonElement> | React.MouseEvent<HTMLButtonElement>) => {
+    (
+      event:
+        | React.PointerEvent<HTMLButtonElement>
+        | React.MouseEvent<HTMLButtonElement>
+    ) => {
       event.stopPropagation();
     },
     []
@@ -327,6 +370,7 @@ export const WorkZoneContent: React.FC<WorkZoneContentProps> = ({
 
   return (
     <div
+      ref={rootRef}
       className={`workzone-content workzone-content--${workflowStatus.status} ${className}`}
     >
       {/* 头部 */}
@@ -359,6 +403,21 @@ export const WorkZoneContent: React.FC<WorkZoneContentProps> = ({
             </button>
           </HoverTip>
         )}
+        {onRestoreDraft &&
+          ['failed', 'cancelled'].includes(workflowStatus.status) && (
+            <button
+              type="button"
+              className="workzone-content__retry-btn"
+              onPointerDown={stopWorkZonePressEvent}
+              onPointerUp={stopWorkZonePressEvent}
+              onClick={(event) => {
+                handleWorkZoneButtonClick(event);
+                onRestoreDraft();
+              }}
+            >
+              恢复编辑
+            </button>
+          )}
         {/* 删除按钮 - 始终显示（如果有 onDelete 回调） */}
         {onDelete && (
           <HoverTip content="删除" showArrow={false}>
@@ -426,11 +485,7 @@ export const WorkZoneContent: React.FC<WorkZoneContentProps> = ({
       {/* 失败提示 + 重试按钮 */}
       {workflowStatus.status === 'failed' && (
         <div className="workzone-content__error">
-          <span>
-            ❌{' '}
-            {workflow.steps.find((s) => s.status === 'failed')?.error ||
-              '执行失败'}
-          </span>
+          <GenerationFailureDetails details={failureDetails} />
           {canRetry && (
             <button
               type="button"

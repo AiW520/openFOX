@@ -119,9 +119,45 @@ describe('runtime native metadata', () => {
       b.models
         .find((model) => model.name === 'gpt-image-2')!
         .parameters!.some((parameter) => parameter.id === 'background')
-    ).toBe(false);
+    ).toBe(true); // Tuzi GPT image now exposes background through its adapter contract.
     expect(
       result.coverage!.filter((entry) => entry.modelId === 'sora-2')
     ).toHaveLength(2);
+  });
+});
+
+
+describe('generation resolves only the selected model', () => {
+  it('preserves the full contract while avoiding unrelated channel/model adapter reads', async () => {
+    const adapters = await import('../../services/model-adapters');
+    const context = vi.spyOn(adapters, 'getAdapterContextFromSettings');
+    const full = await readNativeModels();
+    const fullCalls = context.mock.calls.length;
+    context.mockClear();
+    const focused = await readNativeModels({ channelId: 'opentu-native-a', model: 'gpt-image-2', capability: 'image' });
+    expect(focused.channels).toHaveLength(1);
+    expect(focused.channels[0].models).toEqual(full.channels.find(c => c.id === 'opentu-native-a')!.models.filter(m => m.name === 'gpt-image-2' && m.capability === 'image'));
+    expect(context).toHaveBeenCalledTimes(1);
+    expect(fullCalls).toBeGreaterThan(1);
+    console.info('adapter context reads, full vs selected:', fullCalls, context.mock.calls.length);
+    context.mockRestore();
+  });
+
+  it('keeps channel-specific video parameter variants and rejects absent models', async () => {
+    const full = await readNativeModels();
+    const focused = await readNativeModels({ channelId: 'opentu-native-b', model: 'sora-2', capability: 'video' });
+    expect(focused.channels[0].models).toEqual(full.channels.find(c => c.id === 'opentu-native-b')!.models.filter(m => m.name === 'sora-2' && m.capability === 'video'));
+    expect((await readNativeModels({ channelId: 'opentu-native-b', model: 'missing', capability: 'image' })).channels).toEqual([]);
+    expect((await readNativeModels({ channelId: 'opentu-native-b', model: 'gpt-image-2', capability: 'video' })).channels).toEqual([]);
+  });
+
+  it('reads current settings and never retains a removed channel in a cache', async () => {
+    const settings = await import('../../utils/settings-manager');
+    const selection = { channelId: 'opentu-native-a', model: 'gpt-image-2', capability: 'image' as const };
+    expect((await readNativeModels(selection)).channels).toHaveLength(1);
+    const profiles = vi.spyOn(settings.providerProfilesSettings, 'get').mockReturnValue([]);
+    const route = vi.spyOn(settings, 'resolveInvocationRoute').mockImplementation(type => ({ routeType: type, profileId: 'removed', modelId: 'unconfigured' } as ReturnType<typeof settings.resolveInvocationRoute>));
+    try { expect((await readNativeModels(selection)).channels).toEqual([]); }
+    finally { profiles.mockRestore(); route.mockRestore(); }
   });
 });

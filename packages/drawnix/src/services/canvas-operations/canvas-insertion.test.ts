@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlaitBoard } from '@plait/core';
+import { RectangleClient, type PlaitBoard } from '@plait/core';
 
 const mocks = vi.hoisted(() => ({
   insertImageFromUrl: vi.fn(),
@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   parseMarkdownToCards: vi.fn(),
   insertText: vi.fn(),
   insertImage: vi.fn(),
+  loadImage: vi.fn(),
+  buildImage: vi.fn(),
   canvasBoard: null as PlaitBoard | null,
 }));
 
@@ -38,7 +40,12 @@ vi.mock('@plait/draw', () => ({
 vi.mock('../../data/image', () => ({
   insertImageFromUrl: mocks.insertImageFromUrl,
   insertImageNodeAtPoint: mocks.insertImageNodeAtPoint,
-  loadImageElementForCanvas: vi.fn(),
+  loadImageElementForCanvas: mocks.loadImage,
+  buildImage: mocks.buildImage,
+}));
+
+vi.mock('../../plugins/canvas-association', () => ({
+  isCanvasAssociationLine: () => false,
 }));
 
 vi.mock('../../data/video', () => ({
@@ -62,12 +69,14 @@ vi.mock('../../utils/selection-utils', () => ({
   scrollToPointIfNeeded: vi.fn(),
 }));
 
-vi.mock('../../utils/canvas-insertion-layout', () => ({
+vi.mock('../../utils/canvas-insertion-layout', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../utils/canvas-insertion-layout')>(),
   CANVAS_INSERTION_LAYOUT: {
     DEFAULT_VERTICAL_GAP: 50,
     DEFAULT_HORIZONTAL_GAP: 20,
     DEFAULT_POINT: [100, 100],
     MEDIA_DEFAULT_SIZE: 400,
+    MEDIA_MAX_SIZE: 600,
   },
   createBatchInsertionFlowState: vi.fn(() => ({
     startX: 100,
@@ -170,8 +179,250 @@ describe('canvas insertion service metadata binding', () => {
     );
   });
 
+  it('inserts a GIF above its own sheet in adjacent task columns with actual aspect ratios and original cache order', async () => {
+    const board = createBoard();
+    board.getRectangle = element => RectangleClient.getRectangleByPoints(element.points);
+    board.children = [{ id: 'own-anchor', type: 'generation-anchor', points: [[100, 100], [500, 700]] }];
+    const urls = ['sheet-a.png', 'animation-a.gif', 'animation-b.gif', 'sheet-b.png'];
+    const sizes = [{ width: 400, height: 500 }, { width: 400, height: 200 }, { width: 300, height: 600 }, { width: 400, height: 300 }];
+    mocks.loadImage.mockImplementation(async url => ({ url }));
+    mocks.buildImage.mockImplementation(image => sizes[urls.indexOf(image.url)]);
+    mocks.insertImageFromUrl.mockImplementation(async (target, url, point, _drop, dimensions) =>
+      mocks.insertImageNodeAtPoint(target, { url, ...dimensions }, point).id
+    );
+    const result = await executeCanvasInsertion({
+      board, startPoint: [100, 100], imageLayout: 'task-columns',
+      items: urls.map((content, index) => ({
+        type: 'image', content, groupId: index < 2 ? 'a' : 'b',
+        columnOrder: content.endsWith('.gif') ? 0 : 1,
+        dimensions: { width: 512, height: 512 },
+        metadata: { generationTaskId: index < 2 ? 'a' : 'b', generationAnchorId: 'own-anchor' },
+      })),
+    });
+    expect(result.success).toBe(true);
+    const data = result.data as { items: Array<{ point: number[]; size: unknown }> };
+    expect(data.items.map(item => item.point)).toEqual([[100, 350], [100, 100], [520, 100], [520, 750]]);
+    expect(data.items.map(item => item.size)).toEqual(sizes);
+    expect(board.children.slice(1).map(element => element.url)).toEqual(urls);
+    expect(board.children.slice(1).map(element => element.generationTaskId)).toEqual(['a', 'a', 'b', 'b']);
+  });
+
+  it('keeps the whole task column clear of obstacles and commits nothing when an output cannot load', async () => {
+    const board = createBoard();
+    board.getRectangle = element => RectangleClient.getRectangleByPoints(element.points);
+    const obstacle = { id: 'existing', type: 'image', points: [[100, 300], [500, 600]] };
+    board.children = [obstacle];
+    mocks.loadImage.mockResolvedValue({});
+    mocks.buildImage.mockReturnValue({ width: 400, height: 200 });
+    mocks.insertImageFromUrl.mockImplementation(async (target, url, point, _drop, dimensions) =>
+      mocks.insertImageNodeAtPoint(target, { url, ...dimensions }, point).id
+    );
+    const items = ['a.gif', 'a.png'].map(content => ({ type: 'image' as const, content, groupId: 'a' }));
+    const result = await executeCanvasInsertion({ board, startPoint: [100, 100], items, imageLayout: 'task-columns' });
+    expect(result.success).toBe(true);
+    expect((result.data as { items: Array<{ point: number[] }> }).items[0].point[1]).toBeGreaterThanOrEqual(640);
+    const before = [...board.children];
+    mocks.loadImage.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('source sheet unavailable'));
+    const failed = await executeCanvasInsertion({ board, startPoint: [100, 100], items, imageLayout: 'task-columns' });
+    expect(failed.success).toBe(false);
+    expect(board.children).toEqual(before);
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('places local outputs around images and active task cards without moving existing content', async () => {
+    const board = createBoard();
+    board.getRectangle = (element) =>
+      RectangleClient.getRectangleByPoints(element.points);
+    board.children = [
+      {
+        id: 'source',
+        type: 'image',
+        points: [
+          [0, 0],
+          [400, 224],
+        ],
+      },
+      {
+        id: 'vase',
+        type: 'image',
+        points: [
+          [0, 264],
+          [330, 850],
+        ],
+      },
+      {
+        id: 'right-image',
+        type: 'image',
+        points: [
+          [520, 0],
+          [720, 300],
+        ],
+      },
+      {
+        id: 'pending',
+        type: 'generation-anchor',
+        points: [
+          [520, 340],
+          [688, 412],
+        ],
+        reservedInsertSize: { width: 400, height: 500 },
+      },
+      {
+        id: 'active-task',
+        type: 'workzone',
+        points: [
+          [520, 880],
+          [920, 1080],
+        ],
+        zoom: 1,
+        workflow: { status: 'running' },
+      },
+    ];
+    const originals = structuredClone(board.children);
+    mocks.insertImageFromUrl.mockImplementation(
+      async (target, url, point, _drop, dimensions) => {
+        const id = `output-${target.children.length}`;
+        target.children.push({
+          id,
+          type: 'image',
+          url,
+          points: [
+            point,
+            [point[0] + dimensions.width, point[1] + dimensions.height],
+          ],
+        });
+        return id;
+      }
+    );
+    const { buildImage, loadImage } = mocks;
+    loadImage.mockResolvedValue({ naturalWidth: 1376, naturalHeight: 768 });
+    buildImage.mockReturnValue({
+      url: 'local.png',
+      width: 400,
+      height: (400 * 768) / 1376,
+    });
+    const input = [
+      { type: 'image' as const, content: 'local.png', waitForImageLoad: true },
+    ];
+    for (let count = 0; count < 2; count++) {
+      const result = await executeCanvasInsertion({
+        board,
+        referenceElementIds: ['source'],
+        items: input,
+      });
+      expect(result.success).toBe(true);
+    }
+    expect(input[0]).not.toHaveProperty('dimensions');
+    expect(board.children.slice(0, originals.length)).toEqual(originals);
+    const outputs = board.children.slice(originals.length);
+    const rectangles = outputs.map((element) => {
+      const rect = board.getRectangle(element);
+      if (!rect) throw new Error('Expected output rectangle');
+      return rect;
+    });
+    expect(rectangles[0].x).toBe(520);
+    expect(rectangles[0].y).toBeGreaterThanOrEqual(1120);
+    expect(rectangles[0].height).toBeCloseTo((400 * 768) / 1376);
+    expect(rectangles[1].y).toBeGreaterThanOrEqual(
+      rectangles[0].y + rectangles[0].height + 40
+    );
+    expect(mocks.insertImageFromUrl.mock.calls.at(-1)?.[7]).toBe(true);
+  });
+
+  it('reserves different split aspect ratios in one non-overlapping source column', async () => {
+    const board = createBoard();
+    board.getRectangle = (element) =>
+      RectangleClient.getRectangleByPoints(element.points);
+    board.children = [
+      {
+        id: 'source',
+        type: 'image',
+        points: [
+          [10, 20],
+          [410, 244],
+        ],
+      },
+    ];
+    const sizes = [
+      { width: 180, height: 400 },
+      { width: 360, height: 400 },
+      { width: 180, height: 400 },
+    ];
+    mocks.insertImageFromUrl.mockImplementation(
+      async (target, url, point, _drop, dimensions) => {
+        const id = `split-${target.children.length}`;
+        target.children.push({
+          id,
+          type: 'image',
+          url,
+          points: [
+            point,
+            [point[0] + dimensions.width, point[1] + dimensions.height],
+          ],
+        });
+        return id;
+      }
+    );
+    const result = await executeCanvasInsertion({
+      board,
+      referenceElementIds: ['source'],
+      items: sizes.map((dimensions, index) => ({
+        type: 'image',
+        content: `part-${index}.png`,
+        dimensions,
+      })),
+    });
+    expect(result.success).toBe(true);
+    const outputs = board.children.slice(1);
+    expect(outputs.map((element) => element.points[0][0])).toEqual([
+      530, 530, 530,
+    ]);
+    expect(outputs.map((element) => element.points[0][1])).toEqual([
+      20, 460, 900,
+    ]);
+    expect(
+      outputs.map((element) => board.getRectangle(element)?.width)
+    ).toEqual([180, 360, 180]);
+  });
+
+  it('persists only supported local resize fields on the inserted image', async () => {
+    const board = createBoard();
+    mocks.insertImageFromUrl.mockImplementation(
+      async (target: PlaitBoard, url: string) => {
+        target.children.push({ id: 'resized', type: 'image', url });
+        return 'resized';
+      }
+    );
+    const record = {
+      type: 'resize',
+      sourceWidth: 1920,
+      sourceHeight: 1080,
+      outputWidth: 3840,
+      outputHeight: 2160,
+      algorithm: 'nearest',
+      createdAt: 1700000000000,
+      sourcePrompt: 'A lake',
+    };
+    const result = await executeCanvasInsertion({
+      board,
+      startPoint: [0, 0],
+      items: [
+        {
+          type: 'image',
+          content: '/resized.png',
+          metadata: {
+            localImageOperation: { ...record, apiKey: 'do-not-copy' },
+          },
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+    expect(board.children[0].localImageOperation).toEqual(record);
+    expect(board.children[0].generationTaskId).toBeUndefined();
+    expect(JSON.stringify(board.children)).not.toContain('do-not-copy');
   });
 
   it('binds concurrent image metadata by the returned element ID', async () => {
@@ -196,7 +447,8 @@ describe('canvas insertion service metadata binding', () => {
         {
           type: 'image',
           content: 'first.png',
-          metadata: { prompt: 'first prompt', generationTaskId: 'task-first' },
+          metadata: { prompt: 'first prompt', generationTaskId: 'task-first', generationNodeId: 'generation-first',
+            imageGenerationRecipe: { version: 1, id: 'task-first', input: { generationType: 'image', prompt: 'first prompt', images: [] } } },
         },
       ],
     });
@@ -226,6 +478,8 @@ describe('canvas insertion service metadata binding', () => {
     ).toMatchObject({
       generationPrompt: 'first prompt',
       generationTaskId: 'task-first',
+      generationNodeId: 'generation-first',
+      imageGenerationRecipe: { version: 1, id: 'task-first', input: { generationType: 'image', prompt: 'first prompt', images: [] } },
     });
     expect(
       board.children.find((item) => item.id === 'image-second')
@@ -312,7 +566,7 @@ describe('canvas insertion service metadata binding', () => {
       false,
       true,
       true,
-      undefined,
+      expect.any(Function),
       true
     );
     expect(mocks.insertImageFromUrl).toHaveBeenNthCalledWith(
@@ -326,7 +580,7 @@ describe('canvas insertion service metadata binding', () => {
       false,
       true,
       true,
-      undefined,
+      expect.any(Function),
       true
     );
     expect((result.data as any).items.map((item: any) => item.size)).toEqual([
@@ -372,6 +626,48 @@ describe('canvas insertion service metadata binding', () => {
       error: '插入失败: second image failed',
     });
     expect(board.children).toEqual([]);
+  });
+
+  it('ends a hung generated insertion after 60 seconds and prevents its late result from committing', async () => {
+    vi.useFakeTimers();
+    const board = createBoard();
+    let finishLoad!: () => void;
+    mocks.insertImageFromUrl.mockImplementationOnce(async (stagingBoard: PlaitBoard) => {
+      await new Promise<void>((resolve) => { finishLoad = resolve; });
+      stagingBoard.children.push({ id: 'late-image', type: 'image', url: 'late.png' } as PlaitBoard['children'][number]);
+      return 'late-image';
+    });
+    const pending = executeCanvasInsertion({
+      board,
+      startPoint: [100, 100],
+      items: ['late.png', 'second.png'].map((content) => ({
+        type: 'image' as const, content, dimensions: { width: 400, height: 400 }, waitForImageLoad: true,
+      })),
+    });
+    let outcome: Awaited<typeof pending> | undefined;
+    void pending.then((value) => { outcome = value; });
+    await vi.advanceTimersByTimeAsync(60_000);
+    try {
+      expect(outcome?.success).toBe(false);
+      expect(outcome?.error).toContain('插入超时');
+      expect(board.children).toHaveLength(0);
+      mocks.insertImageFromUrl.mockImplementationOnce(async (targetBoard: PlaitBoard) => {
+        targetBoard.children.push({ id: 'retried-image', type: 'image', url: 'late.png' } as PlaitBoard['children'][number]);
+        return 'retried-image';
+      });
+      const retried = await executeCanvasInsertion({
+        board,
+        startPoint: [100, 100],
+        items: [{ type: 'image', content: 'late.png', dimensions: { width: 400, height: 400 }, waitForImageLoad: true }],
+      });
+      expect(retried.success).toBe(true);
+    } finally {
+      finishLoad();
+      await pending;
+      await vi.advanceTimersByTimeAsync(0);
+      vi.useRealTimers();
+    }
+    expect(board.children.map((element) => element.id)).toEqual(['retried-image']);
   });
 
   it('stages multiple videos with the DOM-free insertion option', async () => {

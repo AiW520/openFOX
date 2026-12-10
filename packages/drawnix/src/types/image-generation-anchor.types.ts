@@ -1,3 +1,4 @@
+import type { GenerationOrigin } from '../services/generation-node-lifecycle';
 import type { PlaitElement, Point } from '@plait/core';
 
 export type ImageGenerationAnchorType = 'frame' | 'ratio' | 'ghost' | 'stack';
@@ -37,6 +38,7 @@ export interface ImageGenerationAnchorBatchSlot {
   status: ImageGenerationAnchorBatchSlotStatus;
   previewImageUrl?: string;
   error?: string;
+  failureStage?: 'generation' | 'post-processing';
 }
 
 export interface ImageGenerationAnchorBatchPreview {
@@ -63,6 +65,8 @@ export interface ImageGenerationAnchorSubmissionContext {
   workflowId: string;
   taskIds?: string[];
   expectedInsertPosition?: Point;
+  /** Space reserved for the result while its actual aspect ratio is unknown. */
+  reservedInsertSize?: { width: number; height: number };
   prompt?: string;
   resultElementId?: string;
   targetElementId?: string;
@@ -88,6 +92,7 @@ export interface ImageGenerationAnchorViewModel {
   progress: number | null;
   progressMode: 'determinate' | 'indeterminate' | 'hidden';
   phaseLabel: string;
+  failureStage?: 'generation' | 'post-processing';
   tone: 'default' | 'warning' | 'success' | 'danger';
   geometry: ImageGenerationAnchorGeometry;
   transitionMode: ImageGenerationAnchorTransitionMode;
@@ -95,6 +100,12 @@ export interface ImageGenerationAnchorViewModel {
   secondaryAction?: ImageGenerationAnchorAction;
   error?: string;
   isTerminal: boolean;
+  failureDetails?: {
+    requestId?: string;
+    modelId?: string;
+    remoteId?: string;
+    error: string;
+  };
 }
 
 export interface ImageGenerationAnchorCreateOptions
@@ -116,6 +127,8 @@ export interface ImageGenerationAnchorCreateOptions
 
 export interface PlaitImageGenerationAnchor extends PlaitElement {
   type: 'generation-anchor';
+  generationOrigin?: GenerationOrigin;
+  reservedInsertSize?: { width: number; height: number };
   points: [Point, Point];
   angle: number;
   anchorType: ImageGenerationAnchorType;

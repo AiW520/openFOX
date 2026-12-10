@@ -156,7 +156,7 @@ export function FeaturedContent({
         item: index === 0 && release ? {
           ...item,
           kicker: `版本更新 · ${release.date}`,
-          title: `OpenTu v${release.version}`,
+          title: `OpenFox v${release.version}`,
           summary: release.groups[0].items[0],
           badge: '版本更新',
           release,
@@ -238,7 +238,7 @@ export function FeaturedContent({
     >
       <div className="featured-content__heading">
         <div>
-          <span className="featured-content__eyebrow">OpenTu · 精选内容</span>
+          <span className="featured-content__eyebrow">OpenFox · 精选内容</span>
           <h1 id="featured-content-title">先看灵感，再开始创作。</h1>
           <p>发现新的表达，也找到更顺手的创作方式。</p>
         </div>

@@ -20,13 +20,15 @@ export function measureCanvasFocus(container: HTMLElement, nodeId: string) {
     const root = container.closest("#opentu-workflow-root") || section;
     const topbar = section.querySelector(".workflow-canvas-topbar,.workflow-mobile-canvas-topbar")?.getBoundingClientRect();
     const dock = section.querySelector("[data-canvas-bottom-toolbar]")?.getBoundingClientRect();
+    const mobileControls = section.closest('.workflow-canvas-page--compact')
+        ? section.querySelector('.workflow-mobile-selection,.workflow-canvas-zoom')?.getBoundingClientRect() : undefined;
     const mobileEditor = root.querySelector("[data-canvas-mobile-editor]")?.closest(".ant-drawer-content-wrapper");
     const editor = mobileEditor?.closest(".ant-drawer-open") ? mobileEditor.getBoundingClientRect() : undefined;
     const node = Array.from(container.querySelectorAll<HTMLElement>("[data-node-id]")).find(element => element.dataset.nodeId === nodeId);
     const panel = node?.querySelector("[data-node-panel]")?.getBoundingClientRect();
     const toolbar = Array.from(section.querySelectorAll<HTMLElement>("[data-node-toolbar]")).find(element => element.dataset.nodeToolbar === nodeId)?.getBoundingClientRect();
     return {
-        frame: { left: 16, right: rect.width - 16, top: Math.max(16, (topbar?.bottom || rect.top) - rect.top + 16), bottom: Math.min(rect.bottom, dock?.top ?? rect.bottom, editor?.top ?? rect.bottom) - rect.top - 16 },
+        frame: { left: 16, right: rect.width - 16, top: Math.max(16, (topbar?.bottom || rect.top) - rect.top + 16), bottom: Math.min(rect.bottom, dock?.top ?? rect.bottom, mobileControls?.top ?? rect.bottom, editor?.top ?? rect.bottom) - rect.top - 16 },
         overlays: { above: toolbar ? toolbar.height + 14 : 16, below: panel?.height || 0 },
     };
 }

@@ -53,7 +53,7 @@ export interface ModelHealthSelection {
 }
 
 // API 端点
-const API_STATUS_BASE_URL = 'https://apistatus.tu-zi.com';
+const API_STATUS_BASE_URL = ''; // No OpenFox health-history endpoint is configured.
 
 // 最小调用间隔（1 分钟）
 const MIN_FETCH_INTERVAL = 60 * 1000;
@@ -89,6 +89,7 @@ class ModelHealthFetcher {
      * @param force 是否强制刷新（忽略缓存间隔限制）
      */
     async fetch(intervalMinutes = 5, force = false): Promise<ModelHealthResponse[]> {
+        if (!API_STATUS_BASE_URL) return [];
         const now = Date.now();
         
         // 检查是否在最小间隔内（非强制模式）

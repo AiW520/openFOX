@@ -1,9 +1,12 @@
+import { readGenerationApiError, toGenerationTaskError } from '../../utils/generation-error-details';
 /**
  * Media Executor (Main Thread)
  *
  * 主线程媒体执行器，直接调用 API 并将结果写入 IndexedDB。
  * 所有 LLM API 请求在主线程直接发起（不经过 Service Worker）。
  */
+
+import { toImageTaskError, createImageApiError } from '../../utils/image-error-details';
 
 import type {
   IMediaExecutor,
@@ -26,7 +29,7 @@ import {
   resolveInvocationRoute,
   type ModelRef,
 } from '../../utils/settings-manager';
-import { getDefaultImageModel } from '../../constants/model-config';
+import { getDefaultImageModel, isGPTImage26ModelId } from '../../constants/model-config';
 import { extractCompletionText, fetchTextCompletion, safeTextError, textCompletionPath, textRequestBody } from './text-response';
 import {
   providerTransport,
@@ -57,7 +60,7 @@ import {
 } from '../provider-routing/manual-http-template';
 import type { GeminiMessage as UnifiedGeminiMessage } from '../../utils/gemini-api/types';
 import {
-  classifyApiCredentialError,
+  classifyApiAccountError,
   dispatchApiAuthError,
 } from '../../utils/api-auth-error-event';
 import { extractTextContent, parseToolCalls } from '../agent/tool-parser';
@@ -403,6 +406,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
     const shouldUseImageAdapter =
       imageAdapter?.kind === 'image' &&
       (imageAdapter.id !== 'gemini-image-adapter' ||
+        isGPTImage26ModelId(modelName) ||
         imagePlan?.binding.protocol === 'google.generateContent');
     if (shouldUseImageAdapter) {
       return executeImageViaAdapter(
@@ -494,7 +498,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
             recoveryRequestId =
               readImageRecoveryRequestId(response) || recoveryRequestId;
             recoveryUrl =
-              buildImageRecoveryUrl(config.imageConfig.baseUrl, requestId) ||
+              buildImageRecoveryUrl(config.imageConfig.baseUrl, recoveryRequestId || requestId) ||
               recoveryUrl;
             if (recoveryRequestId) {
               void taskStorageWriter.updateImageRecovery(taskId, {
@@ -518,20 +522,17 @@ export class FallbackMediaExecutor implements IMediaExecutor {
           duration,
           errorMessage: errorBody.substring(0, 500),
         });
-        throw Object.assign(
-          new Error(
-            `Image generation failed: ${
-              response.status
-            } - ${errorBody.substring(0, 200)}`
-          ),
-          { httpStatus: response.status }
-        );
+        throw createImageApiError(errorBody, response, '图片生成失败', { modelId: modelName });
       }
 
       const data = await readProviderResponseJson<Record<string, unknown>>(
         response
       );
       options?.onProgress?.({ progress: 80, phase: 'downloading' });
+
+      if (data.error || data.status === 'failed') {
+        throw createImageApiError(data, response, '图片生成失败', { modelId: modelName });
+      }
       const result = parseImageResponse(data);
       assertCurrentExecutionAttempt(options);
       const duration = Date.now() - startTime;
@@ -570,7 +571,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         requestId: recoveryRequestId || requestId,
         url:
           recoveryUrl ||
-          buildImageRecoveryUrl(config.imageConfig.baseUrl, requestId),
+          buildImageRecoveryUrl(config.imageConfig.baseUrl, recoveryRequestId || requestId),
         status: 'succeeded',
         urls: allImgUrls,
         checkedAt: Date.now(),
@@ -614,7 +615,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       );
 
       // 检测认证错误，触发设置弹窗
-      const credentialErrorKind = classifyApiCredentialError(error);
+      const credentialErrorKind = classifyApiAccountError(error);
       if (credentialErrorKind) {
         dispatchApiAuthError({
           message: errorMessage,
@@ -633,10 +634,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       }
       await taskStorageWriter.failTask(
         taskId,
-        {
-          code: error.code || 'IMAGE_GENERATION_ERROR',
-          message: errorMessage,
-        },
+        toImageTaskError(error, error.code || 'IMAGE_GENERATION_ERROR', modelName),
         requestId,
         createStorageWriteGuard(options)
       );
@@ -809,7 +807,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       }
 
       // 检测认证错误，触发设置弹窗
-      const credentialErrorKind = classifyApiCredentialError(error);
+      const credentialErrorKind = classifyApiAccountError(error);
       if (credentialErrorKind) {
         dispatchApiAuthError({
           message: errorMessage,
@@ -824,10 +822,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       });
       await taskStorageWriter.failTask(
         taskId,
-        {
-          code: error.code || 'ASYNC_IMAGE_GENERATION_ERROR',
-          message: errorMessage,
-        },
+        toImageTaskError(error, error.code || 'ASYNC_IMAGE_GENERATION_ERROR', params.model),
         submissionRequestId,
         createStorageWriteGuard(options)
       );
@@ -944,6 +939,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         params: params.params,
         defaultModel: model,
       };
+      let apiRequestId: string | undefined;
       const videoId = await submitVideoGeneration(
         {
           prompt,
@@ -954,7 +950,10 @@ export class FallbackMediaExecutor implements IMediaExecutor {
           params: params.params,
         },
         videoApiConfig,
-        options?.signal
+        options?.signal,
+        (id) => {
+          apiRequestId = id;
+        }
       );
       assertCurrentExecutionAttempt(options);
 
@@ -979,7 +978,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         videoId,
         invocationRoute,
         undefined,
-        createStorageWriteGuard(options)
+        { ...createStorageWriteGuard(options), apiRequestId }
       );
       assertCurrentExecutionAttempt(options);
 
@@ -1073,7 +1072,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       const errorMessage = error.message || 'Video generation failed';
 
       // 检测认证错误，触发设置弹窗
-      const credentialErrorKind = classifyApiCredentialError(error);
+      const credentialErrorKind = classifyApiAccountError(error);
       if (credentialErrorKind) {
         dispatchApiAuthError({
           message: errorMessage,
@@ -1088,10 +1087,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       });
       await taskStorageWriter.failTask(
         taskId,
-        {
-          code: error.code || 'VIDEO_GENERATION_ERROR',
-          message: errorMessage,
-        },
+        toGenerationTaskError(error, error.code || 'VIDEO_GENERATION_ERROR', params.model),
         undefined,
         createStorageWriteGuard(options)
       );
@@ -1243,9 +1239,10 @@ export class FallbackMediaExecutor implements IMediaExecutor {
     } catch (error: any) {
       const elapsedTime = Date.now() - startTime;
       const errorMessage = error.message || 'AI analyze failed';
+      error.diagnostics = { modelId: modelName, ...error.diagnostics };
 
       // 检测认证错误，触发设置弹窗
-      const credentialErrorKind = classifyApiCredentialError(error);
+      const credentialErrorKind = classifyApiAccountError(error);
       if (credentialErrorKind) {
         dispatchApiAuthError({
           message: errorMessage,
@@ -1420,15 +1417,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
             })
             .then(async (response) => {
               if (!response.ok) {
-                const rawError = await readResponseTextPreview(response);
-                const providerMessage = extractProviderErrorMessage(rawError);
-                throw new Error(
-                  `HTTP ${response.status}: ${
-                    providerMessage ||
-                    response.statusText ||
-                    'Text generation failed'
-                  }`
-                );
+                throw await readGenerationApiError(response, 'Text generation failed', {modelId: modelName});
               }
               const rawText = await response.text();
               let payload: unknown = rawText;
@@ -1497,15 +1486,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
             })
             .then(async (response) => {
               if (!response.ok) {
-                const rawError = await readResponseTextPreview(response);
-                const providerMessage = extractProviderErrorMessage(rawError);
-                throw new Error(
-                  `HTTP ${response.status}: ${
-                    providerMessage ||
-                    response.statusText ||
-                    'Text generation failed'
-                  }`
-                );
+                throw await readGenerationApiError(response, 'Text generation failed', {modelId: modelName});
               }
               return response.json();
             });
@@ -1548,10 +1529,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       if (taskId) {
         await taskStorageWriter.failTask(
           taskId,
-          {
-            code: 'TEXT_GENERATION_FAILED',
-            message: error?.message || 'Text generation failed',
-          },
+          toGenerationTaskError(error, 'TEXT_GENERATION_FAILED', modelName),
           undefined,
           createStorageWriteGuard(options)
         );
@@ -1560,6 +1538,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         duration: Date.now() - startTime,
         errorMessage: error?.message || 'Text generation failed',
       });
+      error.diagnostics = { modelId: modelName, ...error.diagnostics };
       throw safeTextError(error, [config.textConfig.apiKey, ...Object.values(config.textConfig.extraHeaders || {})]);
     }
   }
@@ -1786,10 +1765,10 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         error
       );
 
-      const errorInfo = {
-        code: error.code || 'RESUME_FAILED',
-        message: error.message || 'Failed to resume task',
-      };
+      const errorInfo = toImageTaskError(error, error.code || 'RESUME_FAILED', task.params.model);
+      if (task.apiRequestId) {
+        errorInfo.details.apiRequestId = task.apiRequestId;
+      }
 
       if (onTaskUpdate) {
         onTaskUpdate(task.id, TaskStatus.FAILED, { error: errorInfo });
@@ -1849,7 +1828,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
     return {
       imageConfig: {
         apiKey: imageRoute.apiKey,
-        baseUrl: imageRoute.baseUrl || 'https://api.tu-zi.com/v1',
+        baseUrl: imageRoute.baseUrl || 'https://api.aiw520.com/v1',
         modelName: imageRoute.modelId,
         authType:
           imagePlan?.provider.authType || inferAuthTypeFromRoute(imageRoute),
@@ -1864,7 +1843,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       },
       textConfig: {
         apiKey: textRoute.apiKey,
-        baseUrl: textRoute.baseUrl || 'https://api.tu-zi.com/v1',
+        baseUrl: textRoute.baseUrl || 'https://api.aiw520.com/v1',
         modelName: textRoute.modelId,
         authType:
           textPlan?.provider.authType || inferAuthTypeFromRoute(textRoute),
@@ -1880,7 +1859,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         model: videoRoute.modelId,
         // 规范化 baseUrl，移除尾部 / 或 /v1，便于拼接 /v1/videos
         baseUrl: this.normalizeApiBase(
-          videoRoute.baseUrl || 'https://api.tu-zi.com'
+          videoRoute.baseUrl || 'https://api.aiw520.com'
         ),
         authType:
           videoPlan?.provider.authType || inferAuthTypeFromRoute(videoRoute),

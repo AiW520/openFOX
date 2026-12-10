@@ -1,7 +1,204 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.hoisted(() => {
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+      clear: () => values.clear(),
+    },
+  });
+});
+
 describe('ai-generation-preferences-service', () => {
+  describe('canvas generation count on reload', () => {
+    const sharedPreferences = {
+      generationType: 'image' as const,
+      selectedModel: 'gpt-image-2.5-sunburst',
+      selectedParams: {},
+      selectedSkillId: 'auto',
+      selectedCount: 5,
+    };
+
+    it('opens with one even when an old shared or restored chat count is five', async () => {
+      const service = await import('../ai-generation-preferences-service');
+      expect(service.loadCanvasGenerationCount()).toBe(1);
+      service.saveAIInputPreferences(sharedPreferences);
+      expect(service.loadAIInputPreferences().selectedCount).toBe(5);
+      expect(service.loadCanvasGenerationCount()).toBe(1);
+    });
+
+    it('restores only the last explicit canvas choice, including a change back to one', async () => {
+      const service = await import('../ai-generation-preferences-service');
+      for (const count of [5, 2, 1]) {
+        service.saveCanvasGenerationCount(count);
+        service.saveAIInputPreferences({ ...sharedPreferences, selectedCount: count === 5 ? 1 : 5 });
+        expect(service.loadCanvasGenerationCount()).toBe(count);
+      }
+    });
+
+    it('falls back to one for invalid stored counts', async () => {
+      const { LS_KEYS } = await import('../../constants/storage-keys');
+      const service = await import('../ai-generation-preferences-service');
+      localStorage.setItem(LS_KEYS.CANVAS_GENERATION_COUNT, JSON.stringify({ value: 99 }));
+      service.saveCanvasGenerationCount(0);
+      expect(service.loadCanvasGenerationCount()).toBe(1);
+    });
+  });
+
+  it('defaults Seedream 5.5 to no watermark and persists explicit watermark choices', async () => {
+    const service = await import('../ai-generation-preferences-service');
+    const modelId = 'doubao-seedream-5-5-261028';
+    expect(service.sanitizeImageToolExtraParams(modelId, {}).watermark).toBe('false');
+    expect(service.sanitizeImageToolExtraParams(modelId, { watermark: 'invalid' }).watermark).toBe('false');
+    for (const watermark of ['true', 'false']) {
+      service.saveAIInputPreferences({ generationType: 'image', selectedModel: modelId,
+        selectedCount: 1, selectedSkillId: '', selectedParams: { watermark } });
+      expect(service.loadAIInputPreferences().selectedParams.watermark).toBe(watermark);
+      service.saveAIImageToolPreferences({ currentModel: modelId,
+        currentSelectionKey: `provider::${modelId}`, extraParams: { watermark }, aspectRatio: '1:1' });
+      expect(service.loadScopedAIImageToolPreferences(modelId, `provider::${modelId}`).extraParams.watermark)
+        .toBe(watermark);
+    }
+  });
+
+  it('persists Seedream 5.5 ratio and tier and replaces the removed layer-only size', async () => {
+    const service = await import('../ai-generation-preferences-service');
+    const modelId = 'doubao-seedream-5-5-261028';
+    const selectedParams = { size: '1.5K', aspect_ratio: '16x9', background: 'transparent', output_format: 'png' };
+    service.saveAIInputPreferences({ generationType: 'image', selectedModel: modelId,
+      selectedCount: 1, selectedSkillId: '', selectedParams });
+    expect(service.loadAIInputPreferences().selectedParams).toMatchObject(selectedParams);
+    service.saveAIImageToolPreferences({ currentModel: modelId,
+      currentSelectionKey: `provider::${modelId}`, extraParams: selectedParams, aspectRatio: '16:9' });
+    expect(service.loadScopedAIImageToolPreferences(modelId, `provider::${modelId}`).extraParams)
+      .toMatchObject(selectedParams);
+    expect(service.sanitizeImageToolExtraParams(modelId, { size: 'auto' }))
+      .toMatchObject({ size: '2K', aspect_ratio: '1x1' });
+    expect(service.sanitizeImageToolExtraParams(modelId, { size: '1K', aspect_ratio: 'invalid' }))
+      .toMatchObject({ size: '1K', aspect_ratio: '1x1' });
+  });
+
+  it('restores advanced video fields per model and provider without embedding media bytes', async () => {
+    const service = await import('../ai-generation-preferences-service');
+    const media = JSON.stringify([{ type: 'reference_videos', url: 'https://media.example.test/a.mp4' }]);
+    service.saveAIVideoToolPreferences({ currentModel: 'wan3.0-video', currentSelectionKey: 'p-a::wan3.0-video', duration: '-1', size: '480P',
+      extraParams: { video_media: media, audio: 'false', prompt_extend: 'true', seed: '0', reference_mode: 'mixed' } });
+    expect(service.loadScopedAIVideoToolPreferences('wan3.0-video', 'p-a::wan3.0-video')).toMatchObject({ duration: '-1', size: '480P',
+      extraParams: { video_media: media, audio: 'false', prompt_extend: 'true', seed: '0', reference_mode: 'mixed' } });
+    expect(service.loadScopedAIVideoToolPreferences('kling-4.0', 'p-b::kling-4.0').extraParams).not.toHaveProperty('video_media');
+    expect(service.loadScopedAIInputModelParams('video', 'kling-4.0', 'p-b::kling-4.0', { video_media: media })).not.toHaveProperty('video_media');
+    expect(service.loadScopedAIVideoToolPreferences('wan3.0-video', 'p-b::wan3.0-video').extraParams).not.toHaveProperty('video_media');
+    service.saveAIVideoToolPreferences({ currentModel: 'gemini-omni-1.2-flash', duration: '10', size: '1080x1920',
+      extraParams: { video_task: 'extend', previous_interaction_id: 'task_previous' } });
+    expect(service.loadAIVideoToolPreferences('gemini-omni-1.2-flash')).toMatchObject({ size: '1080p', extraParams: { ratio: '9:16', video_task: 'extend', previous_interaction_id: 'task_previous' } });
+  });
+
+  it.each([
+    ['1680x720', '720p', '21:9'],
+    ['1080x1920', '1080p', '9:16'],
+  ])('restores Kling legacy %s across input and video tool preferences', async (legacy, size, ratio) => {
+    const service = await import('../ai-generation-preferences-service');
+    service.saveAIInputPreferences({ generationType: 'video', selectedModel: 'kling-4.0', selectedCount: 1,
+      selectedSkillId: '', selectedParams: { size: legacy, duration: '3' } });
+    expect(service.loadAIInputPreferences().selectedParams).toMatchObject({ size, ratio, duration: '3' });
+    service.saveScopedAIInputModelParams('video', 'kling-4.0', { size: legacy }, 'provider-k::kling-4.0');
+    expect(service.loadScopedAIInputModelParams('video', 'kling-4.0', 'provider-k::kling-4.0')).toMatchObject({ size, ratio });
+    service.saveAIVideoToolPreferences({ currentModel: 'kling-4.0', currentSelectionKey: 'provider-k::kling-4.0',
+      duration: '3', size: legacy, extraParams: { watermark: 'false' } });
+    expect(service.loadScopedAIVideoToolPreferences('kling-4.0', 'provider-k::kling-4.0'))
+      .toMatchObject({ size, duration: '3', extraParams: { ratio, watermark: 'false' } });
+  });
+
+
+  it.each(['2048x2048', '4096x4096'])(
+    'GPT Image 2.6 migrates legacy square size %s to ratio and resolution across the series', async (size) => {
+      const service = await import('../ai-generation-preferences-service');
+      const selectedParams = { size, gpt_image_26_output: 'auto', background: 'transparent' };
+      service.saveAIInputPreferences({ generationType: 'image', selectedModel: 'gpt-image-2.6',
+        selectedCount: 1, selectedSkillId: '', selectedParams });
+      const expected = { ...selectedParams, size: '1x1', resolution: size === '2048x2048' ? '2k' : '4k' };
+      expect(service.loadAIInputPreferences().selectedParams).toMatchObject(expected);
+      service.saveAIImageToolPreferences({ currentModel: 'gpt-image-2.6',
+        currentSelectionKey: 'provider-a::gpt-image-2.6', extraParams: selectedParams, aspectRatio: '1:1' });
+      expect(service.loadScopedAIImageToolPreferences('gpt-image-2.6', 'provider-a::gpt-image-2.6'))
+        .toMatchObject({ extraParams: expected, aspectRatio: '1:1' });
+      for (const model of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst']) {
+        expect(service.sanitizeImageToolExtraParams(model, selectedParams)).toMatchObject(expected);
+      }
+      expect(service.sanitizeImageToolExtraParams('gpt-image-2.6-1k', selectedParams).size).toBe('auto');
+    }
+  );
+
+  it.each(['gpt-image-2.6', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'])(
+    'GPT Image 2.6 series does not promote stale %s quality tiers into new resolution selections', async (model) => {
+      const service = await import('../ai-generation-preferences-service');
+      expect(service.sanitizeImageToolExtraParams(model, { size: '16x9', quality: '4k' }))
+        .toMatchObject({ size: '16x9', resolution: 'auto', quality: 'auto' });
+    }
+  );
+
+  it.each(['gpt-image-2.6', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'])(
+    'GPT Image 2.6 series restores %s non-square ratio and resolution in both entry points', async (model) => {
+    const service = await import('../ai-generation-preferences-service');
+    const selectedParams = { size: '3x4', resolution: '4k', gpt_image_26_output: 'auto' };
+    service.saveAIInputPreferences({ generationType: 'image', selectedModel: model,
+      selectedCount: 1, selectedSkillId: '', selectedParams });
+    expect(service.loadAIInputPreferences().selectedParams).toMatchObject(selectedParams);
+    service.saveAIImageToolPreferences({ currentModel: model,
+      currentSelectionKey: `provider-a::${model}`, extraParams: selectedParams, aspectRatio: '3:4' });
+    expect(service.loadScopedAIImageToolPreferences(model, `provider-a::${model}`))
+      .toMatchObject({ extraParams: selectedParams, aspectRatio: '3:4' });
+  });
+
+  it.each(['gpt-image-2.6', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'])(
+    '%s restores both saved GIF mode values to the single parameter GIF option', async (modelId) => {
+      const service = await import('../ai-generation-preferences-service');
+      for (const output of ['gif', 'gif_official']) {
+        const params = { gpt_image_26_output: output, frame_count: '48', background: 'transparent' };
+        expect(service.sanitizeImageToolExtraParams(modelId, params)).toMatchObject({
+          ...params, gpt_image_26_output: 'gif_official',
+        });
+        service.saveAIInputPreferences({ generationType: 'image', selectedModel: modelId,
+          selectedCount: 1, selectedSkillId: '', selectedParams: params });
+        expect(service.loadAIInputPreferences().selectedParams).toMatchObject({
+          ...params, gpt_image_26_output: 'gif_official',
+        });
+      }
+      expect(service.sanitizeImageToolExtraParams('gpt-image-2.6-1k', { gpt_image_26_output: 'gif' }))
+        .toMatchObject({ gpt_image_26_output: 'gif' });
+    }
+  );
+
+  it('restores non-default native actions while keeping file bytes out of localStorage preferences', async () => {
+    const models = await import('../../constants/model-config');
+    const modelSpy = vi.spyOn(models, 'getModelConfig').mockReturnValue({ id: 'suno_act_mp4', type: 'audio' } as ReturnType<typeof models.getModelConfig>);
+    try {
+      const service = await import('../ai-generation-preferences-service');
+      const selectedParams = { sunoNativeAction: 'voice-generate', taskId: 'public', verifyUrl: 'https://cdn.test/verify.wav', voiceName: 'Singer', file: 'data:audio/wav;base64,YQ==', base64Data: 'YQ==' };
+      service.saveAIInputPreferences({ generationType: 'audio', selectedModel: 'suno_act_mp4', selectedCount: 1, selectedSkillId: '', selectedParams });
+      service.saveScopedAIInputModelParams('audio', 'suno_act_mp4', selectedParams, 'p');
+      expect(service.loadAIInputPreferences().selectedParams).toMatchObject({ sunoNativeAction: 'voice-generate', verifyUrl: selectedParams.verifyUrl, voiceName: 'Singer' });
+      expect(service.loadAIInputPreferences().selectedParams.file).toBeUndefined();
+      const scoped = service.loadScopedAIInputModelParams('audio', 'suno_act_mp4', 'p');
+      expect(scoped.file).toBeUndefined(); expect(scoped.base64Data).toBeUndefined();
+    } finally { modelSpy.mockRestore(); }
+  });
+
+  it('restores native Suno resource and format selections without treating arrays as single enum values', async () => {
+    const models = await import('../../constants/model-config');
+    const modelSpy = vi.spyOn(models, 'getModelConfig').mockReturnValue({ id: 'suno/download', type: 'audio' } as ReturnType<typeof models.getModelConfig>);
+    try {
+      const { saveAIInputPreferences, loadAIInputPreferences } = await import('../ai-generation-preferences-service');
+      saveAIInputPreferences({ generationType: 'audio', selectedModel: 'suno/download', selectedCount: 1, selectedSkillId: '',
+        selectedParams: { music_id: 'public-music', formats: '["mp3","wav"]' } });
+      expect(loadAIInputPreferences().selectedParams).toEqual({ music_id: 'public-music', formats: '["mp3","wav"]' });
+    } finally { modelSpy.mockRestore(); }
+  });
   it('keeps channel-specific video controls scoped while preserving false and zero', async () => {
     const bindingUtils = await import('../video-binding-utils');
     const compatible = vi.spyOn(bindingUtils, 'getEffectiveVideoCompatibleParams').mockImplementation((_id, ref) => {
@@ -172,6 +369,20 @@ describe('ai-generation-preferences-service', () => {
         'provider-b::suno_music'
       )
     ).toMatchObject({ sunoAction: 'lyrics' });
+  });
+
+  it('persists Flash tiers and controls per provider without legacy Seedream parameters', async () => {
+    const { loadScopedAIImageToolPreferences, saveAIImageToolPreferences } = await import('../ai-generation-preferences-service');
+    const modelId = 'doubao-seedream-5-0-flash-260915';
+    saveAIImageToolPreferences({ currentModel: modelId, currentSelectionKey: `provider-a::${modelId}`, aspectRatio: 'auto',
+      extraParams: { size: '1.5K', background: 'transparent', output_format: 'png', watermark: 'false', optimize_prompt_mode: 'standard', seedream_quality: '3k' } });
+    const stored = loadScopedAIImageToolPreferences(modelId, `provider-a::${modelId}`).extraParams;
+    expect(stored).toMatchObject({ size: '1.5K', background: 'transparent', output_format: 'png', watermark: 'false', optimize_prompt_mode: 'standard' });
+    expect(stored).not.toHaveProperty('seedream_quality');
+    saveAIImageToolPreferences({ currentModel: modelId, currentSelectionKey: `provider-b::${modelId}`, aspectRatio: 'auto',
+      extraParams: { size: '2K', background: 'opaque', watermark: 'true' } });
+    expect(loadScopedAIImageToolPreferences(modelId, `provider-b::${modelId}`).extraParams).toMatchObject({ size: '2K', background: 'opaque', watermark: 'true' });
+    expect(loadScopedAIImageToolPreferences(modelId, `provider-a::${modelId}`).extraParams).toMatchObject({ size: '1.5K', background: 'transparent', watermark: 'false' });
   });
 
   it.each([

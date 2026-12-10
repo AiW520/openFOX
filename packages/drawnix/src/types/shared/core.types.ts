@@ -161,6 +161,8 @@ export interface DocumentBatchTaskMetadata {
 }
 
 export interface GenerationParams {
+  /** Persistent canvas draft that submitted this immutable task. */
+  generationNodeId?: string;
   /** Durable workflow owner. Generic queue scans must never submit these tasks. */
   workflow?: { scopeId: string; targetId: string; attemptId: string; routeIdentity?: string };
   /** Text prompt describing the desired content */
@@ -394,6 +396,13 @@ export interface AudioClipResult {
  * Contains the original error information for debugging
  */
 export interface TaskErrorDetails {
+  /** Original video submission ID returned by the API site. */
+  apiRequestId?: string;
+  requestId?: string;
+  apiErrorCode?: string;
+  httpStatus?: number;
+  modelId?: string;
+  remoteId?: string;
   /** Original error message from the API or system */
   originalError?: string;
   /** API response data (sensitive info filtered) */
@@ -426,7 +435,7 @@ export type ImageRecoveryStatus =
 export interface ImageRecoveryInfo {
   /** Provider-side request ID returned by X-Oneapi-Request-Id, used as fallback. */
   requestId?: string;
-  /** Full lookup endpoint using the stable local task ID sent as X-Request-Id. */
+  /** Log lookup endpoint using the upstream ID when available, otherwise the submitted ID. */
   url?: string;
   status: ImageRecoveryStatus;
   /** Original provider URLs. Keep these separate from locally cached task results. */
@@ -470,6 +479,8 @@ export interface Task {
   progress?: number;
   /** Remote task ID from API (e.g., videoId for video generation) */
   remoteId?: string;
+  /** API-site ID of the video submission associated with remoteId. */
+  apiRequestId?: string;
   /** Provider/model route snapshot used to resume async tasks with the original supplier */
   invocationRoute?: TaskInvocationRouteSnapshot;
   /** Current execution phase for recovery support */

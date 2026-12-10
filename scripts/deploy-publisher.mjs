@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const root = process.cwd();
 const host = 'aliyun-server';
-const origin = 'https://op.47.107.92.13.nip.io';
+const origin = 'https://openfox.vip';
 const credentialsPath = join(root, '.env.publisher-access');
 const envPath = join(root, '.env.publisher-server');
 const stage = join(root, 'tmp', 'publisher-deploy');

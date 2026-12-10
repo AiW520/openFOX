@@ -182,7 +182,7 @@ export class TuziSessionApiClient {
     private readonly systemUserId: string = getTuziSystemUserId()
   ) {
     if (!config.enabled || !config.apiBaseUrl) {
-      throw new TuziSessionApiError('NOT_CONFIGURED', 'Tuzi API 地址未配置');
+      throw new TuziSessionApiError('NOT_CONFIGURED', 'OpenFox API 地址未配置');
     }
     this.baseUrl = config.apiBaseUrl.replace(/\/+$/, '');
   }
@@ -235,12 +235,12 @@ export class TuziSessionApiClient {
       if (controller?.signal.aborted) {
         throw new TuziSessionApiError(
           'REQUEST_FAILED',
-          'Tuzi API 请求超时，请稍后重试'
+          'OpenFox API 请求超时，请稍后重试'
         );
       }
       throw new TuziSessionApiError(
         'REQUEST_FAILED',
-        error instanceof Error ? error.message : '无法连接 Tuzi API'
+        error instanceof Error ? error.message : '无法连接 OpenFox API'
       );
     }
     let payload: unknown = null;
@@ -251,7 +251,7 @@ export class TuziSessionApiClient {
       if (response.ok) {
         throw new TuziSessionApiError(
           'INVALID_RESPONSE',
-          'Tuzi API 返回了无效响应',
+          'OpenFox API 返回了无效响应',
           response.status
         );
       }
@@ -527,7 +527,7 @@ export class TuziSessionApiClient {
         )
       );
     } catch (error) {
-      // Older Tuzi deployments do not expose managed-provider routes. Keep
+      // Older OpenFox deployments do not expose managed-provider routes. Keep
       // account/balance data usable when this optional synchronization API is
       // unavailable.
       if (error instanceof TuziSessionApiError && error.status === 404) {

@@ -1,3 +1,4 @@
+import { DEFAULT_MODEL_API_BASE_URL, isSavedOpenFoxBaseUrl } from './provider-base-url';
 import {
   isCurrentTuziEndpoint,
   isVerifiedTuziProvider,
@@ -42,11 +43,13 @@ import {
   type TtsSettings,
 } from './settings-types';
 import {
+  DEFAULT_MODEL_VISIBILITY_SETTINGS,
   getDefaultAudioModel,
   getDefaultImageModel,
   getModelConfig,
   getDefaultTextModel,
   getDefaultVideoModel,
+  type ModelVisibilitySettings,
   type ModelConfig,
   type ModelType,
 } from '../constants/model-config';
@@ -79,10 +82,10 @@ export const TUZI_ORIGINAL_PROVIDER_PROFILE_ID = 'tuzi-origin';
 export const TUZI_MIX_PROVIDER_PROFILE_ID = 'tuzi-mix';
 export const TUZI_CODEX_PROVIDER_PROFILE_ID = 'tuzi-codex';
 export const TUZI_BUSINESS_PROVIDER_PROFILE_ID = 'tuzi-business';
-export const TUZI_PROVIDER_ICON_URL = '/logo-tuzi.png';
-export const TUZI_PROVIDER_DEFAULT_BASE_URL = 'https://api.tu-zi.com/v1';
+export const TUZI_PROVIDER_ICON_URL = '/logo.png';
+export const TUZI_PROVIDER_DEFAULT_BASE_URL = DEFAULT_MODEL_API_BASE_URL;
 export const TUZI_BUSINESS_PROVIDER_DEFAULT_BASE_URL =
-  'https://business.tu-zi.com/v1';
+  DEFAULT_MODEL_API_BASE_URL;
 export const TUZI_DEFAULT_PROVIDER_NAME = 'default 分组';
 export const TUZI_ORIGINAL_PROVIDER_NAME = '原价分组';
 export const TUZI_MIX_PROVIDER_NAME = 'gemini-mix 分组';
@@ -103,11 +106,11 @@ const DEFAULT_PROVIDER_CAPABILITIES: ProviderCapabilities = {
 const DEFAULT_SETTINGS: AppSettings = {
   gemini: {
     apiKey: '',
-    baseUrl: TUZI_PROVIDER_DEFAULT_BASE_URL,
+    baseUrl: DEFAULT_MODEL_API_BASE_URL,
     chatModel: getDefaultTextModel(),
-    audioModelName: 'suno_music',
+    audioModelName: getDefaultAudioModel(),
     imageModelName: getDefaultImageModel(),
-    videoModelName: 'seedance-1.5-pro',
+    videoModelName: getDefaultVideoModel(),
     textModelName: getDefaultTextModel(),
   },
   tts: {
@@ -117,6 +120,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     volume: 1,
     voicesByLanguage: {},
   },
+  modelVisibility: DEFAULT_MODEL_VISIBILITY_SETTINGS,
   providerProfiles: [],
   providerCatalogs: [],
   providerPricingCache: [],
@@ -408,6 +412,17 @@ class SettingsManager {
       legacyDefaultImageApiCompatibilityV1:
         migrations.legacyDefaultImageApiCompatibilityV1 === true,
       legacyDefaultImageModelV1: migrations.legacyDefaultImageModelV1 === true,
+      compatibilityDefaultModelsV2: migrations.compatibilityDefaultModelsV2 === true,
+    };
+  }
+
+  private normalizeModelVisibility(value: unknown): ModelVisibilitySettings {
+    const draft =
+      value && typeof value === 'object'
+        ? (value as Partial<ModelVisibilitySettings>)
+        : {};
+    return {
+      hideConfiguredModels: draft.hideConfiguredModels !== false,
     };
   }
 
@@ -424,7 +439,7 @@ class SettingsManager {
           : `https://${trimmed}`
       );
       const hostname = url.hostname.toLowerCase();
-      return hostname === 'tu-zi.com' || hostname.endsWith('.tu-zi.com');
+      return false;
     } catch {
       return false;
     }
@@ -482,6 +497,22 @@ class SettingsManager {
     return {
       ...gemini,
       imageModelName: getDefaultImageModel(),
+    };
+  }
+
+  private migrateCompatibilityDefaultModels(gemini: GeminiSettings): GeminiSettings {
+    if (!this.isTuziProviderBaseUrl(gemini.baseUrl || '')) return gemini;
+
+    return {
+      ...gemini,
+      imageModelName: ['gpt-image-2', 'gpt-image-2-vip'].includes(gemini.imageModelName || '')
+        ? getDefaultImageModel() : gemini.imageModelName,
+      videoModelName: gemini.videoModelName === 'seedance-1.5-pro'
+        ? getDefaultVideoModel() : gemini.videoModelName,
+      textModelName: gemini.textModelName === 'gpt-5.5'
+        ? getDefaultTextModel() : gemini.textModelName,
+      chatModel: gemini.chatModel === 'gpt-5.5'
+        ? getDefaultTextModel() : gemini.chatModel,
     };
   }
 
@@ -658,186 +689,6 @@ class SettingsManager {
     };
   }
 
-  private buildTuziOriginalProfile(
-    profile?: Partial<ProviderProfile>
-  ): ProviderProfile {
-    const baseUrl =
-      typeof profile?.baseUrl === 'string' && profile.baseUrl.trim()
-        ? profile.baseUrl
-        : TUZI_PROVIDER_DEFAULT_BASE_URL;
-    const providerType = this.normalizeProviderType(
-      baseUrl,
-      profile?.providerType
-    );
-
-    return {
-      id: TUZI_ORIGINAL_PROVIDER_PROFILE_ID,
-      name:
-        normalizeNullableString(profile?.name) || TUZI_ORIGINAL_PROVIDER_NAME,
-      iconUrl:
-        normalizeNullableString(profile?.iconUrl) || TUZI_PROVIDER_ICON_URL,
-      homepageUrl:
-        this.normalizeHomepageUrl(profile?.homepageUrl) ||
-        'https://api.tu-zi.com/',
-      providerType,
-      baseUrl,
-      apiKey: typeof profile?.apiKey === 'string' ? profile.apiKey : '',
-      authType: this.normalizeProviderAuthType(
-        baseUrl,
-        providerType,
-        profile?.authType
-      ),
-      imageApiCompatibility: this.normalizeStoredImageApiCompatibility(
-        profile?.imageApiCompatibility
-      ),
-      preferAsyncImageEndpoint: profile?.preferAsyncImageEndpoint === true,
-      extraHeaders: this.normalizeStringRecord(profile?.extraHeaders),
-      enabled: profile?.enabled !== false,
-      capabilities: this.normalizeCapabilities(profile?.capabilities),
-      pricingGroup:
-        typeof profile?.pricingGroup === 'string' && profile.pricingGroup.trim()
-          ? profile.pricingGroup.trim()
-          : 'default',
-    };
-  }
-
-  private buildTuziMixProfile(
-    profile?: Partial<ProviderProfile>
-  ): ProviderProfile {
-    const baseUrl =
-      typeof profile?.baseUrl === 'string' && profile.baseUrl.trim()
-        ? profile.baseUrl
-        : TUZI_PROVIDER_DEFAULT_BASE_URL;
-    const providerType = this.normalizeProviderType(
-      baseUrl,
-      profile?.providerType
-    );
-
-    return {
-      id: TUZI_MIX_PROVIDER_PROFILE_ID,
-      name: normalizeNullableString(profile?.name) || TUZI_MIX_PROVIDER_NAME,
-      iconUrl:
-        normalizeNullableString(profile?.iconUrl) || TUZI_PROVIDER_ICON_URL,
-      homepageUrl:
-        this.normalizeHomepageUrl(profile?.homepageUrl) ||
-        'https://api.tu-zi.com/',
-      providerType,
-      baseUrl,
-      apiKey: typeof profile?.apiKey === 'string' ? profile.apiKey : '',
-      authType: this.normalizeProviderAuthType(
-        baseUrl,
-        providerType,
-        profile?.authType
-      ),
-      imageApiCompatibility: this.normalizeStoredImageApiCompatibility(
-        profile?.imageApiCompatibility
-      ),
-      preferAsyncImageEndpoint: profile?.preferAsyncImageEndpoint === true,
-      extraHeaders: this.normalizeStringRecord(profile?.extraHeaders),
-      enabled: profile?.enabled !== false,
-      capabilities: this.normalizeCapabilities(profile?.capabilities),
-      pricingGroup:
-        typeof profile?.pricingGroup === 'string' && profile.pricingGroup.trim()
-          ? profile.pricingGroup.trim()
-          : 'gemini-mix',
-    };
-  }
-
-  private buildTuziCodexProfile(
-    profile?: Partial<ProviderProfile>
-  ): ProviderProfile {
-    const baseUrl =
-      typeof profile?.baseUrl === 'string' && profile.baseUrl.trim()
-        ? profile.baseUrl
-        : TUZI_PROVIDER_DEFAULT_BASE_URL;
-    const providerType = this.normalizeProviderType(
-      baseUrl,
-      profile?.providerType
-    );
-
-    return {
-      id: TUZI_CODEX_PROVIDER_PROFILE_ID,
-      name: normalizeNullableString(profile?.name) || TUZI_CODEX_PROVIDER_NAME,
-      iconUrl:
-        normalizeNullableString(profile?.iconUrl) || TUZI_PROVIDER_ICON_URL,
-      homepageUrl:
-        this.normalizeHomepageUrl(profile?.homepageUrl) ||
-        'https://api.tu-zi.com/',
-      providerType,
-      baseUrl,
-      apiKey: typeof profile?.apiKey === 'string' ? profile.apiKey : '',
-      authType: this.normalizeProviderAuthType(
-        baseUrl,
-        providerType,
-        profile?.authType
-      ),
-      imageApiCompatibility: this.normalizeStoredImageApiCompatibility(
-        profile?.imageApiCompatibility
-      ),
-      preferAsyncImageEndpoint: profile?.preferAsyncImageEndpoint === true,
-      extraHeaders: this.normalizeStringRecord(profile?.extraHeaders),
-      enabled: profile?.enabled !== false,
-      capabilities: this.normalizeCapabilities(profile?.capabilities),
-      pricingGroup:
-        typeof profile?.pricingGroup === 'string' && profile.pricingGroup.trim()
-          ? profile.pricingGroup.trim()
-          : 'codex',
-    };
-  }
-
-  private buildTuziBusinessProfile(
-    profile?: Partial<ProviderProfile>
-  ): ProviderProfile {
-    const baseUrl =
-      typeof profile?.baseUrl === 'string' && profile.baseUrl.trim()
-        ? profile.baseUrl
-        : TUZI_BUSINESS_PROVIDER_DEFAULT_BASE_URL;
-    const providerType = this.normalizeProviderType(
-      baseUrl,
-      profile?.providerType
-    );
-
-    return {
-      id: TUZI_BUSINESS_PROVIDER_PROFILE_ID,
-      name:
-        normalizeNullableString(profile?.name) || TUZI_BUSINESS_PROVIDER_NAME,
-      iconUrl:
-        normalizeNullableString(profile?.iconUrl) || TUZI_PROVIDER_ICON_URL,
-      homepageUrl:
-        this.normalizeHomepageUrl(profile?.homepageUrl) ||
-        'https://business.tu-zi.com/',
-      providerType,
-      baseUrl,
-      apiKey: typeof profile?.apiKey === 'string' ? profile.apiKey : '',
-      authType: this.normalizeProviderAuthType(
-        baseUrl,
-        providerType,
-        profile?.authType
-      ),
-      imageApiCompatibility: this.normalizeStoredImageApiCompatibility(
-        profile?.imageApiCompatibility,
-        LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY
-      ),
-      preferAsyncImageEndpoint: profile?.preferAsyncImageEndpoint === true,
-      extraHeaders: this.normalizeStringRecord(profile?.extraHeaders),
-      enabled: profile?.enabled !== false,
-      capabilities: this.normalizeCapabilities(profile?.capabilities),
-      pricingUrl:
-        typeof profile?.pricingUrl === 'string' && profile.pricingUrl.trim()
-          ? profile.pricingUrl.trim()
-          : 'https://business.tu-zi.com/api/pricing',
-      pricingGroup:
-        typeof profile?.pricingGroup === 'string' && profile.pricingGroup.trim()
-          ? profile.pricingGroup.trim()
-          : 'default',
-      cnyPerUsd:
-        typeof profile?.cnyPerUsd === 'number' &&
-        Number.isFinite(profile.cnyPerUsd)
-          ? profile.cnyPerUsd
-          : undefined,
-    };
-  }
-
   private buildLegacyDefaultPreset(gemini: GeminiSettings): InvocationPreset {
     const profileId = LEGACY_DEFAULT_PROVIDER_PROFILE_ID;
     return {
@@ -948,6 +799,10 @@ class SettingsManager {
 
       result.set(draft.profileId.trim(), {
         profileId: draft.profileId.trim(),
+        lastAutoRefreshVersion:
+          typeof draft.lastAutoRefreshVersion === 'string'
+            ? draft.lastAutoRefreshVersion.trim() || undefined
+            : undefined,
         discoveredAt:
           typeof draft.discoveredAt === 'number' ? draft.discoveredAt : null,
         discoveredModels: Array.isArray(draft.discoveredModels)
@@ -963,6 +818,10 @@ class SettingsManager {
         manualBindings: this.normalizeProviderCatalogManualBindings(
           draft.manualBindings
         ),
+        discoverySource:
+          draft.discoverySource === 'marketplace' || draft.discoverySource === 'models-endpoint'
+            ? draft.discoverySource
+            : undefined,
         sourceBaseUrl:
           typeof draft.sourceBaseUrl === 'string'
             ? draft.sourceBaseUrl
@@ -1066,6 +925,9 @@ class SettingsManager {
           mergedSettings.tts?.voicesByLanguage
         ),
       },
+      modelVisibility: this.normalizeModelVisibility(
+        mergedSettings.modelVisibility
+      ),
       providerProfiles: this.normalizeProviderProfiles(
         mergedSettings.providerProfiles
       ),
@@ -1087,263 +949,25 @@ class SettingsManager {
   }
 
   private ensureLegacyCompatibility(settings: AppSettings): AppSettings {
-    const existingLegacyProfile = settings.providerProfiles.find(
-      (profile) => profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
-    );
-    const existingTuziOriginProfile = settings.providerProfiles.find(
-      (profile) => profile.id === TUZI_ORIGINAL_PROVIDER_PROFILE_ID
-    );
-    const existingTuziMixProfile = settings.providerProfiles.find(
-      (profile) => profile.id === TUZI_MIX_PROVIDER_PROFILE_ID
-    );
-    const existingTuziCodexProfile = settings.providerProfiles.find(
-      (profile) => profile.id === TUZI_CODEX_PROVIDER_PROFILE_ID
-    );
-    const existingTuziBusinessProfile = settings.providerProfiles.find(
-      (profile) => profile.id === TUZI_BUSINESS_PROVIDER_PROFILE_ID
-    );
-    const migrations: SettingsMigrations = { ...settings.migrations };
-    const shouldRunLegacyDefaultImageMigration =
-      migrations.legacyDefaultImageApiCompatibilityV1 !== true;
-    const shouldRunLegacyDefaultImageModelMigration =
-      migrations.legacyDefaultImageModelV1 !== true;
-    const gemini = shouldRunLegacyDefaultImageModelMigration
-      ? this.migrateLegacyDefaultImageModel(settings.gemini)
-      : settings.gemini;
-    const legacyBaseUrl = gemini.baseUrl || DEFAULT_SETTINGS.gemini.baseUrl;
-    const legacyProfileForBuild =
-      shouldRunLegacyDefaultImageMigration &&
-      this.shouldMigrateLegacyDefaultImageApiCompatibility(
-        existingLegacyProfile,
-        legacyBaseUrl
-      )
-        ? {
-            ...(existingLegacyProfile || {}),
-            imageApiCompatibility:
-              LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
-          }
-        : existingLegacyProfile;
-
-    if (shouldRunLegacyDefaultImageMigration) {
-      migrations.legacyDefaultImageApiCompatibilityV1 = true;
+    // Never transfer a key from another provider to the new API origin.
+    if (settings.gemini.baseUrl !== DEFAULT_MODEL_API_BASE_URL || settings.providerProfiles.some(p => p.baseUrl !== DEFAULT_MODEL_API_BASE_URL)) {
       this.shouldPersistSettingsAfterInitialization = true;
     }
-    if (shouldRunLegacyDefaultImageModelMigration) {
-      migrations.legacyDefaultImageModelV1 = true;
-      if (gemini !== settings.gemini) {
-        this.shouldPersistSettingsAfterInitialization = true;
-      }
-    }
-
-    const legacyProfile = {
-      ...this.buildLegacyDefaultProfile(gemini, legacyProfileForBuild),
-      extraHeaders: this.normalizeStringRecord(
-        existingLegacyProfile?.extraHeaders
-      ),
-      capabilities: this.normalizeCapabilities(
-        existingLegacyProfile?.capabilities
-      ),
+    const existing = settings.providerProfiles.find(p => p.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID && isSavedOpenFoxBaseUrl(p.baseUrl));
+    const gemini = { ...settings.gemini, baseUrl: DEFAULT_MODEL_API_BASE_URL,
+      apiKey: isSavedOpenFoxBaseUrl(settings.gemini.baseUrl) ? settings.gemini.apiKey : existing?.apiKey || '' };
+    const profile: ProviderProfile = {
+      id: LEGACY_DEFAULT_PROVIDER_PROFILE_ID, name: 'OpenFox API',
+      providerType: 'openai-compatible', baseUrl: gemini.baseUrl, apiKey: gemini.apiKey,
+      authType: 'bearer', enabled: true, imageApiCompatibility: 'openai-gpt-image',
+      capabilities: { ...DEFAULT_PROVIDER_CAPABILITIES },
     };
-    const tuziOriginProfile = this.buildTuziOriginalProfile(
-      existingTuziOriginProfile
-    );
-    const tuziMixProfile = this.buildTuziMixProfile(existingTuziMixProfile);
-    const tuziCodexProfile = this.buildTuziCodexProfile(
-      existingTuziCodexProfile
-    );
-    const tuziBusinessProfile = this.buildTuziBusinessProfile(
-      existingTuziBusinessProfile
-    );
-    const legacyPreset = this.buildLegacyDefaultPreset(gemini);
-
-    const providerProfiles = [
-      legacyProfile,
-      tuziOriginProfile,
-      tuziMixProfile,
-      tuziCodexProfile,
-      tuziBusinessProfile,
-      ...settings.providerProfiles.filter(
-        (profile) =>
-          profile.id !== LEGACY_DEFAULT_PROVIDER_PROFILE_ID &&
-          profile.id !== TUZI_ORIGINAL_PROVIDER_PROFILE_ID &&
-          profile.id !== TUZI_MIX_PROVIDER_PROFILE_ID &&
-          profile.id !== TUZI_CODEX_PROVIDER_PROFILE_ID &&
-          profile.id !== TUZI_BUSINESS_PROVIDER_PROFILE_ID
-      ),
-    ];
-
-    // Repair the old account-sync side effect once, then preserve user toggles.
-    if (
-      tuziEmbeddedConfig.enabled &&
-      migrations.independentManualProvidersV1 !== true
-    ) {
-      providerProfiles.forEach((profile) => {
-        if (
-          !profile.id.startsWith('tuzi-managed-') &&
-          !profile.id.startsWith('tuzi-token-')
-        ) {
-          profile.enabled = true;
-        }
-      });
-      migrations.independentManualProvidersV1 = true;
-      this.shouldPersistSettingsAfterInitialization = true;
-    }
-
-    const validProfileIds = new Set(
-      providerProfiles.map((profile) => profile.id)
-    );
-
-    const providerCatalogs = settings.providerCatalogs
-      .filter((catalog) => validProfileIds.has(catalog.profileId))
-      .map((catalog) => ({
-        ...catalog,
-        selectedModelIds: catalog.selectedModelIds.filter(
-          (id) => typeof id === 'string'
-        ),
-      }));
-
-    if (
-      !providerCatalogs.some(
-        (catalog) => catalog.profileId === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
-      )
-    ) {
-      providerCatalogs.unshift({
-        profileId: LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
-        discoveredAt: null,
-        discoveredModels: [],
-        selectedModelIds: [],
-        sourceBaseUrl: legacyProfile.baseUrl,
-        error: null,
-      });
-    }
-
-    if (
-      !providerCatalogs.some(
-        (catalog) => catalog.profileId === TUZI_ORIGINAL_PROVIDER_PROFILE_ID
-      )
-    ) {
-      providerCatalogs.push({
-        profileId: TUZI_ORIGINAL_PROVIDER_PROFILE_ID,
-        discoveredAt: null,
-        discoveredModels: [],
-        selectedModelIds: [],
-        sourceBaseUrl: tuziOriginProfile.baseUrl,
-        error: null,
-      });
-    }
-
-    if (
-      !providerCatalogs.some(
-        (catalog) => catalog.profileId === TUZI_MIX_PROVIDER_PROFILE_ID
-      )
-    ) {
-      providerCatalogs.push({
-        profileId: TUZI_MIX_PROVIDER_PROFILE_ID,
-        discoveredAt: null,
-        discoveredModels: [],
-        selectedModelIds: [],
-        sourceBaseUrl: tuziMixProfile.baseUrl,
-        error: null,
-      });
-    }
-
-    if (
-      !providerCatalogs.some(
-        (catalog) => catalog.profileId === TUZI_CODEX_PROVIDER_PROFILE_ID
-      )
-    ) {
-      providerCatalogs.push({
-        profileId: TUZI_CODEX_PROVIDER_PROFILE_ID,
-        discoveredAt: null,
-        discoveredModels: [],
-        selectedModelIds: [],
-        sourceBaseUrl: tuziCodexProfile.baseUrl,
-        error: null,
-      });
-    }
-
-    if (
-      !providerCatalogs.some(
-        (catalog) => catalog.profileId === TUZI_BUSINESS_PROVIDER_PROFILE_ID
-      )
-    ) {
-      providerCatalogs.push({
-        profileId: TUZI_BUSINESS_PROVIDER_PROFILE_ID,
-        discoveredAt: null,
-        discoveredModels: [],
-        selectedModelIds: [],
-        sourceBaseUrl: tuziBusinessProfile.baseUrl,
-        error: null,
-      });
-    }
-
-    const invocationPresets = [...settings.invocationPresets];
-    const legacyPresetIndex = invocationPresets.findIndex(
-      (preset) => preset.id === DEFAULT_INVOCATION_PRESET_ID
-    );
-    if (legacyPresetIndex >= 0) {
-      const existingPreset = invocationPresets[legacyPresetIndex];
-      const resolveLegacyRoute = (
-        existingRoute: RouteConfig,
-        legacyRoute: RouteConfig
-      ): RouteConfig => {
-        const existingProfileId = getRouteProfileId(existingRoute);
-        return existingProfileId &&
-          existingProfileId !== LEGACY_DEFAULT_PROVIDER_PROFILE_ID &&
-          validProfileIds.has(existingProfileId)
-          ? existingRoute
-          : legacyRoute;
-      };
-      invocationPresets[legacyPresetIndex] = {
-        ...existingPreset,
-        ...legacyPreset,
-        name: existingPreset.name || legacyPreset.name,
-        isDefault: true,
-        text: resolveLegacyRoute(existingPreset.text, legacyPreset.text),
-        audio: resolveLegacyRoute(existingPreset.audio, legacyPreset.audio),
-        image: resolveLegacyRoute(existingPreset.image, legacyPreset.image),
-        video: resolveLegacyRoute(existingPreset.video, legacyPreset.video),
-      };
-    } else {
-      invocationPresets.unshift(legacyPreset);
-    }
-
-    const normalizedPresets = invocationPresets.map((preset) => ({
-      ...preset,
-      text: validProfileIds.has(getRouteProfileId(preset.text) || '')
-        ? preset.text
-        : createRouteConfig(createModelRef(null, getRouteModelId(preset.text))),
-      audio: validProfileIds.has(getRouteProfileId(preset.audio) || '')
-        ? preset.audio
-        : createRouteConfig(
-            createModelRef(null, getRouteModelId(preset.audio))
-          ),
-      image: validProfileIds.has(getRouteProfileId(preset.image) || '')
-        ? preset.image
-        : createRouteConfig(
-            createModelRef(null, getRouteModelId(preset.image))
-          ),
-      video: validProfileIds.has(getRouteProfileId(preset.video) || '')
-        ? preset.video
-        : createRouteConfig(
-            createModelRef(null, getRouteModelId(preset.video))
-          ),
-    }));
-
-    const presetIds = new Set(normalizedPresets.map((preset) => preset.id));
-    const activePresetId = presetIds.has(settings.activePresetId)
-      ? settings.activePresetId
-      : DEFAULT_INVOCATION_PRESET_ID;
-
-    return {
-      ...settings,
-      gemini,
-      migrations,
-      providerProfiles,
-      providerCatalogs,
-      invocationPresets: normalizedPresets,
-      activePresetId,
-    };
+    return { ...settings, gemini, providerProfiles: [profile],
+      providerCatalogs: settings.providerCatalogs.filter(c => c.profileId === profile.id && isSavedOpenFoxBaseUrl(c.sourceBaseUrl)).map(c => ({ ...c, sourceBaseUrl: DEFAULT_MODEL_API_BASE_URL,
+          signature: c.signature?.replace(/^https:\/\/api\.openfox\.vip\/v1::/, DEFAULT_MODEL_API_BASE_URL + '::'),
+        })),
+      providerPricingCache: [], invocationPresets: [this.buildLegacyDefaultPreset(gemini)],
+      activePresetId: DEFAULT_INVOCATION_PRESET_ID };
   }
 
   /**
@@ -2117,7 +1741,7 @@ class SettingsManager {
     const embedded = isTuziEmbeddedMode();
     const hasActiveProviderOverride =
       !hasExplicitProfile && Boolean(getTuziActiveProviderId());
-    const builtInTuzi =
+    const builtInOpenFox =
       !profile ||
       [
         LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
@@ -2141,7 +1765,7 @@ class SettingsManager {
       ((hasActiveProviderOverride &&
         profile &&
         isCurrentTuziEndpoint(profile.baseUrl)) ||
-        (builtInTuzi && !(hasExplicitProfile && profile?.apiKey)) ||
+        (builtInOpenFox && !(hasExplicitProfile && profile?.apiKey)) ||
         (!hasExplicitProfile && (!profile || !profile.apiKey?.trim())) ||
         profileIsManaged)
     ) {

@@ -35,6 +35,11 @@ const createSelection = (
 });
 
 describe('ai-input-parser', () => {
+  it('uses the Flash tier default and preserves its selected tier through input parsing', () => {
+    const modelId = 'doubao-seedream-5-0-flash-260915';
+    expect(parseAIInput('A cup', createSelection(), { modelId, generationType: 'image' }).size).toBe('1K');
+    expect(parseAIInput('A cup', createSelection(), { modelId, generationType: 'image', params: { size: '1.5K' } }).size).toBe('1.5k');
+  });
   describe('generateDefaultPrompt', () => {
     it('应该在有选中文字时返回合并的文字', () => {
       const result = generateDefaultPrompt(true, ['Hello', 'World'], 0);
@@ -99,6 +104,14 @@ describe('ai-input-parser', () => {
   });
 
   describe('parseAIInput', () => {
+    it('preserves Nano Banana 3 automatic framing and canvas resolution selection', () => {
+      const modelId = 'gemini-nano-banana-3';
+      const result = parseAIInput('画一杯茶', createSelection([], 0), {
+        modelId, generationType: 'image', params: { imageSize: '8K' },
+      });
+      expect(result).toMatchObject({ modelId, size: 'auto', extraParams: { imageSize: '8K' } });
+    });
+
     describe('场景判断', () => {
       it('场景1: 只有选中元素，没有输入文字 -> direct_generation', () => {
         const result = parseAIInput('', createSelection(['猫'], 1));

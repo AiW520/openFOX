@@ -1,11 +1,10 @@
+import { extractGenerationErrorDiagnostics } from '../../utils/generation-error-details';
 import type { GeminiMessage } from '../../utils/gemini-api/types';
+import { fetchWithTuziClientChannel, withTuziClientChannel } from '../tuzi-client-attribution';
 
 export function textCompletionPath(baseUrl: string, submitPath?: string, multimodal = false): string {
   if (submitPath && !['/chat/completions', '/v1/chat/completions', '/responses', '/v1/responses'].includes(submitPath)) return submitPath;
-  const url = new URL(baseUrl);
-  return url.origin === 'https://api.tu-zi.com'
-    ? multimodal ? '/v1/responses' : '/v1/chat/completions'
-    : submitPath || '/chat/completions';
+  return submitPath || '/chat/completions';
 }
 
 export function textRequestBody(path: string, body: { model: string; messages: GeminiMessage[]; stream: boolean; max_tokens?: number; response_format?: unknown; temperature?: number; top_p?: number }) {
@@ -28,17 +27,7 @@ export function textRequestBody(path: string, body: { model: string; messages: G
   };
 }
 
-// Only the local OpenTu host is known to provide this same-origin proxy.
-export const fetchTextCompletion: typeof fetch = (input, init) => {
-  if (typeof input === 'string' && typeof window !== 'undefined' &&
-      ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) {
-    const url = new URL(input, window.location.origin);
-    if (url.origin === 'https://api.tu-zi.com' && ['/v1/chat/completions', '/v1/responses'].includes(url.pathname)) {
-      return fetch(`/__opentu_tuzi_session__${url.pathname}${url.search}`, init);
-    }
-  }
-  return fetch(input, init);
-};
+export const fetchTextCompletion: typeof fetch = (input, init) => fetch(input, init);
 
 export function extractCompletionText(payload: unknown): string {
   const data = payload as {
@@ -50,7 +39,10 @@ export function extractCompletionText(payload: unknown): string {
     choices?: Array<{ message?: { content?: unknown; refusal?: string }; finish_reason?: string }>;
   } | null;
   if (data?.error) {
-    throw new Error(typeof data.error === 'string' ? data.error : data.error.message || 'Text API returned an error');
+    throw Object.assign(
+      new Error(typeof data.error === 'string' ? data.error : data.error.message || 'Text API returned an error'),
+      { diagnostics: extractGenerationErrorDiagnostics(payload) }
+    );
   }
   if (data?.status === 'failed' || data?.status === 'cancelled') throw new Error(`Responses 请求状态：${data.status}`);
   const choice = data?.choices?.[0];
@@ -76,5 +68,15 @@ export function safeTextError(error: unknown, secrets: string[] = []): Error {
   }
   message = message.replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer [redacted]')
     .replace(/\bsk-[a-zA-Z0-9_-]+/g, '[redacted]');
-  return new Error(message);
+  const result = new Error(message);
+  const diagnostics = (error as {diagnostics?: Record<string, unknown>} | null)?.diagnostics;
+  if (diagnostics) {
+    Object.assign(result, {diagnostics: Object.fromEntries(
+      ['requestId', 'apiErrorCode', 'httpStatus', 'modelId', 'remoteId']
+        .filter(key => diagnostics[key] !== undefined)
+        .map(key => [key, typeof diagnostics[key] === 'string'
+          ? safeTextError(new Error(diagnostics[key] as string), secrets).message : diagnostics[key]])
+    )});
+  }
+  return result;
 }

@@ -1,4 +1,8 @@
-import type { ModelConfig, ModelType } from '../constants/model-config';
+import type {
+  ModelConfig,
+  ModelType,
+  ModelVisibilitySettings,
+} from '../constants/model-config';
 import type { ProviderPricingCache } from './model-pricing-types';
 
 export interface GeminiSettings {
@@ -112,6 +116,9 @@ export interface ProviderCatalogManualBinding {
 }
 
 export interface ProviderCatalog {
+  /** App version whose automatic model refresh succeeded. Absent on legacy data. */
+  lastAutoRefreshVersion?: string;
+  discoverySource?: 'marketplace' | 'models-endpoint';
   profileId: string;
   discoveredAt: number | null;
   discoveredModels: ModelConfig[];
@@ -145,6 +152,7 @@ export interface SettingsMigrations {
   independentManualProvidersV1?: boolean;
   legacyDefaultImageApiCompatibilityV1?: boolean;
   legacyDefaultImageModelV1?: boolean;
+  compatibilityDefaultModelsV2?: boolean;
 }
 
 export interface TtsSettings {
@@ -158,6 +166,7 @@ export interface TtsSettings {
 export interface AppSettings {
   gemini: GeminiSettings;
   tts: TtsSettings;
+  modelVisibility: ModelVisibilitySettings;
   providerProfiles: ProviderProfile[];
   providerCatalogs: ProviderCatalog[];
   providerPricingCache: ProviderPricingCache[];

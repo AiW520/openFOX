@@ -34,6 +34,22 @@ describe("OpenTu complete local model parameters", () => {
         expect(contract?.parameters?.length).toBeGreaterThan(0);
         if (!contract?.unavailableReason) expect(() => getNativeParameterValues(config, config.model, capability)).not.toThrow();
     });
+    it("routes OpenFox Nano Banana 3 edits through Gemini with the selected size", async () => {
+        const fetcher = vi.fn().mockResolvedValue(json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "AAAA" } }] } }] }));
+        vi.stubGlobal("fetch", fetcher);
+        const config = configFor("gemini-nano-banana-3", "image");
+        config.channels[0].baseUrl = "https://api.aiw520.com/v1";
+        config.nativeParams = setNativeParameterValue(config, config.model, "image", "imageSize", "2K");
+        await requestLocalModelImage(config, "edit", ["data:image/png;base64,AAAA"]);
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        const [url, init] = fetcher.mock.calls[0];
+        expect(url).toBe("https://api.aiw520.com/v1beta/models/gemini-nano-banana-3:generateContent");
+        expect(new Headers(init.headers).get("Authorization")).toBe("Bearer local-key");
+        expect(JSON.parse(init.body)).toMatchObject({
+            contents: [{ parts: [{ text: "edit" }, { inline_data: { mime_type: "image/png", data: "AAAA" } }] }],
+            generationConfig: { imageConfig: { imageSize: "2K" } },
+        });
+    });
     it("sends GPT Image dedicated settings with the configured local credentials", async () => {
         const fetcher = vi.fn().mockResolvedValue(json({ data: [{ url: "https://result.example/image.png", width: 1024, height: 1024 }] }));
         vi.stubGlobal("fetch", fetcher);

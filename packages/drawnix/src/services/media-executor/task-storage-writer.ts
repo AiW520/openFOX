@@ -98,6 +98,7 @@ export interface SWTask {
   };
   progress?: number;
   remoteId?: string;
+  apiRequestId?: string;
   invocationRoute?: TaskInvocationRouteSnapshot;
   executionPhase?: string;
   imageRecovery?: ImageRecoveryInfo;
@@ -644,14 +645,34 @@ class TaskStorageWriter {
     );
   }
 
+  async completeRecoveredImage(original: SWTask, urls: string[], shouldUpdate: () => boolean): Promise<boolean> {
+    return this.updateTask(original.id, task => {
+      if (task.type !== 'image' || task.status === 'pending' || task.status === 'cancelled' ||
+          task.params.submissionRequestId !== original.params.submissionRequestId ||
+          JSON.stringify(task.params.workflow) !== JSON.stringify(original.params.workflow)) {
+        throw new Error('任务已变化，未覆盖当前结果');
+      }
+      task.status = 'completed';
+      task.result = { ...task.result, url: urls[0], urls, format: task.result?.format || 'png', size: 0, resultKind: 'image' };
+      if (task.params.resultVisibility === 'internal') task.result.resultVisibility = 'internal';
+      if (task.params.workflow) task.params.nativeResult = { resultKind: 'image', urls };
+      task.imageRecovery = { ...task.imageRecovery, status: 'succeeded', urls, checkedAt: Date.now() };
+      task.error = undefined;
+      task.executionPhase = undefined;
+      task.progress = 100;
+      task.completedAt = task.updatedAt = Date.now();
+    }, undefined, { expectedStartedAt: original.startedAt ?? original.createdAt, shouldUpdate });
+  }
+
   async updateImageRecovery(
     taskId: string,
-    imageRecovery: ImageRecoveryInfo
+    imageRecovery: ImageRecoveryInfo,
+    expectedRequestId?: string
   ): Promise<boolean> {
     return this.updateTask(taskId, (task) => {
       task.imageRecovery = imageRecovery;
       task.updatedAt = Date.now();
-    });
+    }, expectedRequestId);
   }
 
   /**
@@ -754,7 +775,9 @@ class TaskStorageWriter {
       taskId,
       (task) => {
         task.status = 'failed';
-        task.error = error;
+        task.error = task.type === 'video' && task.apiRequestId && error
+          ? { ...error, details: { ...error.details, apiRequestId: task.apiRequestId } }
+          : error;
         const now = Date.now();
         task.completedAt = now;
         task.updatedAt = now;
@@ -777,11 +800,16 @@ class TaskStorageWriter {
     remoteId: string,
     invocationRoute?: TaskInvocationRouteSnapshot,
     expectedRequestId?: string,
-    options: { shouldUpdate?: () => boolean } = {}
+    options: { shouldUpdate?: () => boolean; apiRequestId?: string } = {}
   ): Promise<boolean> {
     return this.updateTask(
       taskId,
       (task) => {
+        if (task.type === 'video') {
+          // A different remote task must not inherit an earlier submission ID.
+          task.apiRequestId = options.apiRequestId ||
+            (task.remoteId === remoteId ? task.apiRequestId : undefined);
+        }
         task.remoteId = remoteId;
         if (invocationRoute) {
           task.invocationRoute = invocationRoute;

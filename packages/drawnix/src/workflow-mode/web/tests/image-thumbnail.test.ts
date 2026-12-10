@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { pickImageSource } from "../src/lib/image-thumbnail";
+import { pickImageSource, createImageThumbnail } from "../src/lib/image-thumbnail";
+
+test('GIF previews retain the original animation instead of rasterizing a frame', async () => {
+    await expect(createImageThumbnail(new Blob(['GIF89a'], { type: 'image/gif' }))).resolves.toBeUndefined();
+});
 
 const base = {
     previewUrl: "data:image/webp;base64,preview",

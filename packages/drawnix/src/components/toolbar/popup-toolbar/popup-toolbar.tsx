@@ -1,5 +1,13 @@
+import { generationOriginInput } from '../../../services/generation-node-lifecycle';
+import { resizeCanvasImage } from '../../../services/canvas-operations/resize-canvas-image';
 import Stack from '../../stack';
 import { Sparkles } from 'lucide-react';
+import { ImageToolbarContents } from './image-toolbar-contents';
+import { SeedreamContinueButton } from './seedream-continue-button';
+import { GenerationNodeActions } from './generation-node-actions';
+import type { ImageToolMode } from './canvas-image-tools-dialog';
+import { getCanvasBoardBinding, type CanvasBoardBinding } from '../../../services/canvas-operations/canvas-board-ref';
+import { insertSplitImages } from '../../../services/canvas-operations/insert-split-images';
 import { FontColorIcon, PropertySettingsIcon } from '../../icons';
 import {
   ATTACHED_ELEMENT_CLASS_NAME,
@@ -76,6 +84,9 @@ import { PopupBooleanButton } from './boolean-button';
 import { TextPropertyPanel } from './text-property-panel';
 import { PopupImage3DTransformButton } from './image-3d-transform-button';
 import { PopupImageDetailsButton } from './image-details-button';
+import { SvgToolsButton } from './svg-tools-button';
+import { isSvgUrl } from '../../../utils/svg-source';
+import type { SvgImageElement } from '../../../services/svg-canvas-edit';
 import { getCanvasGenerationDetailsSource } from '../../../utils/canvas-generation-details-source';
 import { getCanvasTargetCenteringOrigination } from '../../../utils/canvas-target-centering';
 import {
@@ -92,6 +103,7 @@ import {
 } from '../../icons';
 import {
   Pencil,
+  FilePenLine,
   Presentation,
   Copy,
   Play,
@@ -100,7 +112,10 @@ import {
   Scaling,
   RefreshCw,
   PaintBucket,
+  Orbit,
+  Ungroup,
   Layers3,
+  ScanText,
 } from 'lucide-react';
 import { useDrawnix, DialogType } from '../../../hooks/use-drawnix';
 import { useI18n } from '../../../i18n';
@@ -126,6 +141,7 @@ import { splitAndInsertImages } from '../../../utils/image-splitter';
 import {
   LayerDecompositionCorrectionRequiredError,
   startAutomaticLayerDecomposition,
+  getSemanticLayerMetadata,
 } from '../../../services/layer-decomposition';
 import {
   smartDownload,
@@ -166,8 +182,21 @@ import { isAudioNodeElement } from '../../../types/audio-node.types';
 import { getCanvasAudioPlaybackQueue } from '../../../data/audio';
 import { openMusicPlayerToolAndPlay } from '../../../services/tool-launch-service';
 import { useCanvasAudioPlayback } from '../../../hooks/useCanvasAudioPlayback';
-import { buildImageTaskAIInputPrefillData } from '../../../utils/image-task-prefill';
-import { requestAIInputPrefill } from '../../../services/ai-input-ui-events';
+import {
+  buildImageTaskAIInputPrefillData,
+  buildImageRerollPrefillData,
+} from '../../../utils/image-task-prefill';
+import {
+  CANVAS_IMAGE_EDIT_EVENT,
+  CanvasImageEditDetail,
+  requestAIInputPrefill,
+  requestAIInputReroll,
+} from '../../../services/ai-input-ui-events';
+import {
+  readImageGenerationRecipe,
+  resolveRecipeCanvasSources,
+} from '../../../services/image-generation-recipe';
+import { taskStorageReader } from '../../../services/task-storage-reader';
 import {
   AUDIO_PLAYLIST_CANVAS_AUDIO_ID,
   AUDIO_PLAYLIST_CANVAS_AUDIO_LABEL,
@@ -186,6 +215,9 @@ import {
   findMaskBrushesForImage,
   isMaskBrushEligibleImage,
 } from '../../../utils/ai-mask-brush';
+
+const CanvasImageToolsDialog = lazy(() => import('./canvas-image-tools-dialog').then(module => ({ default: module.CanvasImageToolsDialog })));
+const Seedream55LayerDialog = lazy(() => import('../../layer-decomposition/Seedream55LayerDialog').then(module => ({ default: module.Seedream55LayerDialog })));
 
 const ImageEditor = lazy(() =>
   import('../../image-editor').then((module) => ({
@@ -219,9 +251,13 @@ const cancelPopupToolbarFrame = (frameId: number) => {
 export const PopupToolbar = () => {
   const board = useBoard();
   // 过滤掉 WorkZone 元素，避免点击 WorkZone 时弹出 popup-toolbar
-  const allSelectedElements = getSelectedElements(board);
+  const allSelectedElements = getSelectedElements(board).map(
+    (selected) => board.children.find((element) => element.id === selected.id) || selected
+  );
+  const generationSelection = allSelectedElements.length > 0 &&
+    allSelectedElements.every((element) => element.generationNode || element.generationInput);
   const selectedElements = allSelectedElements.filter(
-    (element) => !isWorkZoneElement(element)
+    (element) => !isWorkZoneElement(element) && !element.generationNode && !element.generationInput
   );
   const { openDialog } = useDrawnix();
   const { language, t } = useI18n();
@@ -241,9 +277,30 @@ export const PopupToolbar = () => {
 
   // 图片编辑器状态
   const [showImageEditor, setShowImageEditor] = useState(false);
+  const [seedreamLayerSource, setSeedreamLayerSource] = useState<{ id: string; url: string } | null>(null);
+  const [editingImageBinding, setEditingImageBinding] = useState<CanvasBoardBinding | null>(null);
+  const [imageToolMode, setImageToolMode] = useState<ImageToolMode | null>(null);
+  const imageToolSelectionKey = selectedElements.map(element => element.id).join(',');
+  useEffect(() => { setImageToolMode(null); }, [imageToolSelectionKey]);
   const [editingImageUrl, setEditingImageUrl] = useState('');
   const [editingImageElement, setEditingImageElement] =
     useState<PlaitDrawElement | null>(null);
+
+  useEffect(() => {
+    const openImageEditor = (event: Event) => {
+      const detail = (event as CustomEvent<CanvasImageEditDetail>).detail;
+      const binding = getCanvasBoardBinding();
+      if (!binding || binding.board !== board || (detail.boardId && binding.boardId !== detail.boardId)) return;
+      const source = board.children.find(element => element.id === detail.elementId);
+      if (!source || !PlaitDrawElement.isImage(source) || !source.url) return;
+      setEditingImageUrl(source.url);
+      setEditingImageElement(source);
+      setEditingImageBinding(binding);
+      setShowImageEditor(true);
+    };
+    window.addEventListener(CANVAS_IMAGE_EDIT_EVENT, openImageEditor);
+    return () => window.removeEventListener(CANVAS_IMAGE_EDIT_EVENT, openImageEditor);
+  }, [board]);
 
   // 属性面板状态
   const [showPropertyPanel, setShowPropertyPanel] = useState(false);
@@ -346,12 +403,12 @@ export const PopupToolbar = () => {
   }, [board, speechSelectionKey, movingOrDragging]);
 
   // popup-toolbar 的显示逻辑
-  const open = selectedElements.length > 0 && !isSelectionMoving(board);
+  const open = (selectedElements.length > 0 || generationSelection) && !isSelectionMoving(board);
   const { viewport, selection, children } = board;
   const { refs, floatingStyles } = useFloating({
     placement: popupToolbarPlacement,
     middleware: [
-      offset(12), // Close to reference point
+      offset(selectedElements.length === 1 && PlaitDrawElement.isImage(selectedElements[0]) ? 44 : 12), // Leave room for image connection buttons.
       shift({ padding: 16 }), // Ensure it stays within screen bounds
       flip({
         // 输入框下方的图片优先将工具栏固定到图片下方，避免 flip 又翻回输入框上方。
@@ -408,7 +465,7 @@ export const PopupToolbar = () => {
   } = {
     fill: 'red',
   };
-  if (open && !movingOrDragging) {
+  if (open && !movingOrDragging && !generationSelection) {
     const hasFill =
       selectedElements.some((value) => hasFillProperty(board, value)) &&
       !PlaitBoard.hasBeenTextEditing(board);
@@ -481,7 +538,7 @@ export const PopupToolbar = () => {
     const isSvgImage =
       PlaitDrawElement.isDrawElement(imageElement) &&
       PlaitDrawElement.isImage(imageElement) &&
-      imageElement.url?.startsWith('data:image/svg+xml');
+      isSvgUrl(imageElement.url || '');
 
     const hasImageDetails =
       selectedElements.length === 1 &&
@@ -856,43 +913,94 @@ export const PopupToolbar = () => {
     }
   };
 
-  const prefillSelectedImageTaskToAIInput = useCallback(async () => {
-    const imageElement = selectedElements[0];
-    if (
-      selectedElements.length !== 1 ||
-      !PlaitDrawElement.isDrawElement(imageElement) ||
-      !PlaitDrawElement.isImage(imageElement) ||
-      !imageElement.url
-    ) {
-      return;
-    }
-
-    try {
-      const task = await taskQueueService.findImageTaskByResultUrl(
-        imageElement.url
-      );
-      if (!task) {
-        MessagePlugin.warning(
-          language === 'zh'
-            ? '未找到该图片的历史生成任务'
-            : 'No historical generation task found for this image'
-        );
+  const imageGenerationActionPending = useRef(false);
+  const prefillSelectedImageTaskToAIInput = useCallback(
+    async (action: 'reroll' | 'restore' | 'edit' = 'restore') => {
+      const imageElement = selectedElements[0];
+      if (
+        selectedElements.length !== 1 ||
+        !PlaitDrawElement.isDrawElement(imageElement) ||
+        !PlaitDrawElement.isImage(imageElement) ||
+        !imageElement.url
+      ) {
         return;
       }
 
-      requestAIInputPrefill({
-        ...buildImageTaskAIInputPrefillData(task),
-        source: 'canvas-toolbar',
-      });
-    } catch (error) {
-      console.error('[PopupToolbar] Failed to prefill image generation:', error);
-      MessagePlugin.error(
-        language === 'zh'
-          ? '回填失败，请稍后重试'
-          : 'Failed to load generation inputs, please try again'
-      );
-    }
-  }, [language, selectedElements]);
+      if (imageGenerationActionPending.current) return;
+      imageGenerationActionPending.current = true;
+      const binding = getCanvasBoardBinding();
+      try {
+        if (action === 'edit') {
+          requestAIInputPrefill({
+            intent: 'edit',
+            source: 'canvas-toolbar',
+            boardId: binding?.boardId || undefined,
+            generationType: 'image',
+            prompt: '',
+            count: 1,
+            images: [
+              {
+                url: imageElement.url,
+                name: '当前图片',
+                sourceElementId: imageElement.id,
+              },
+            ],
+          });
+          return;
+        }
+        const record = imageElement as typeof imageElement & {
+          generationTaskId?: string;
+        };
+        const savedInput = readImageGenerationRecipe(imageElement) || generationOriginInput(imageElement);
+        const matchedTask = savedInput
+          ? undefined
+          : (record.generationTaskId
+              ? await taskStorageReader.getTask(record.generationTaskId)
+              : undefined) ||
+            (await taskQueueService.findImageTaskByResultUrl(imageElement.url));
+        const task = matchedTask
+          ? await taskStorageReader.getTask(matchedTask.id)
+          : undefined;
+        if (getCanvasBoardBinding()?.boardId !== binding?.boardId) return;
+        if (!savedInput && !task) {
+          MessagePlugin.warning(
+            language === 'zh'
+              ? '原生成记录已缺失，无法恢复原参考图；可使用“以此图修改”'
+              : 'No historical generation task found for this image'
+          );
+          return;
+        }
+
+        const input = resolveRecipeCanvasSources(
+          savedInput || buildImageTaskAIInputPrefillData(task!),
+          board.children
+        );
+        const detail = {
+          ...input,
+          boardId: binding?.boardId || undefined,
+          source: 'canvas-toolbar',
+        } as const;
+        if (action === 'reroll')
+          requestAIInputReroll(buildImageRerollPrefillData(detail));
+        else requestAIInputPrefill(detail);
+      } catch (error) {
+        console.error(
+          '[PopupToolbar] Failed to prefill image generation:',
+          error
+        );
+        MessagePlugin.error(
+          language === 'zh'
+            ? error instanceof Error
+              ? error.message
+              : '恢复原输入失败，请稍后重试'
+            : 'Failed to load generation inputs, please try again'
+        );
+      } finally {
+        imageGenerationActionPending.current = false;
+      }
+    },
+    [board, language, selectedElements]
+  );
 
   const openAIImageGenerationDialog = useCallback(() => {
     const selectedFrame =
@@ -1340,6 +1448,10 @@ export const PopupToolbar = () => {
           data-testid="popup-toolbar"
         >
           <Stack.Row gap={1}>
+            {generationSelection ? (
+              <GenerationNodeActions board={board} elements={allSelectedElements} language={language} />
+            ) : (
+            <ImageToolbarContents enabled={!!state.hasImageEdit} container={PlaitBoard.getBoardContainer(board)}>
             {/* ========== 左侧：公共属性图标（样式相关，位置相对固定） ========== */}
             {state.hasFill && (
               <PopupFillButton
@@ -1867,7 +1979,7 @@ export const PopupToolbar = () => {
                 className="ai-layer-decomposition"
                 key="ai-layer-decomposition"
                 type="icon"
-                icon={<Layers3 size={16} />}
+                icon={<Ungroup size={16} />}
                 visible={true}
                 tooltip={language === 'zh' ? 'AI 分层' : 'AI Layers'}
                 aria-label={language === 'zh' ? 'AI 分层' : 'AI Layers'}
@@ -1934,6 +2046,40 @@ export const PopupToolbar = () => {
                 }}
               />
             )}
+            {state.hasLayerDecomposition && (
+              <ToolButton className="seedream55-layer-decomposition" type="icon" visible
+                icon={<Layers3 size={16} />} aria-label="Seedream 5.5 分层" tooltip="Seedream 5.5 分层与文字识别"
+                onClick={() => {
+                  const image = selectedElements[0];
+                  if (image?.type === 'image' && typeof image.url === 'string') setSeedreamLayerSource({ id: image.id, url: image.url });
+                }} />
+            )}
+            {selectedElements.length === 1 && getSemanticLayerMetadata(selectedElements[0])?.textRecognition && (
+              <ToolButton className="layer-ocr-to-text" type="icon" visible icon={<ScanText size={16} />}
+                aria-label="转换为可编辑文字" tooltip="近似还原文字与样式，保留原图片层，可撤销"
+                onClick={() => {
+                  const binding = getCanvasBoardBinding();
+                  const sourceId = selectedElements[0].id;
+                  const sourceUrl = selectedElements[0].url;
+                  void import('../../../services/layer-decomposition/text-conversion').then(({ convertLayerToEditableText }) => {
+                    const current = getCanvasBoardBinding();
+                    if (!binding || binding.board !== board || current?.board !== board || current.boardId !== binding.boardId) throw new Error('画板已切换，请重新选择图层');
+                    if (!board.children.some((element) => element.id === sourceId && element.url === sourceUrl)) throw new Error('原图片层已变更，请重新选择');
+                    const count = convertLayerToEditableText(board, sourceId);
+                    MessagePlugin.success(`已转换 ${count} 行可编辑文字；字体与字号为近似还原，可撤销恢复原图层`);
+                  }).catch((error) => MessagePlugin.error(error instanceof Error ? error.message : '文字转换失败'));
+                }} />
+            )}
+            {state.hasImageEdit && (['angle'] as const).map((mode) => (
+              <ToolButton key={`local-image-${mode}`} className={`local-image-${mode}`} type="icon" visible
+                icon={<Orbit size={16} />}
+                aria-label="AI 视角编辑"
+                tooltip="AI 视角编辑"
+                onClick={() => setImageToolMode(mode)} />
+            ))}
+            {state.hasImageDetails && selectedElements[0] && (
+              <SvgToolsButton key={`svg-tools-${selectedElements[0].id}`} board={board} image={selectedElements[0] as SvgImageElement} language={language} />
+            )}
             {state.hasImageEdit && (
               <ToolButton
                 className="image-edit"
@@ -1952,6 +2098,7 @@ export const PopupToolbar = () => {
                   ) {
                     setEditingImageUrl(imageElement.url);
                     setEditingImageElement(imageElement);
+                    setEditingImageBinding(getCanvasBoardBinding());
                     setShowImageEditor(true);
                   }
                 }}
@@ -2196,7 +2343,7 @@ export const PopupToolbar = () => {
                         // 检查是否为外部 URL
                         try {
                           const urlObj = new URL(url);
-                          return urlObj.origin !== location.origin;
+                          return urlObj.origin !== window.location.origin;
                         } catch {
                           return false;
                         }
@@ -2643,7 +2790,21 @@ export const PopupToolbar = () => {
                 }
               }}
             />
+            {selectedElements.length === 1 && isVideoElement(selectedElements[0]) && generationOriginInput(selectedElements[0]) && (
+              <ToolButton type="icon" icon={<Pencil size={15} />} visible={true}
+                tooltip={language === 'zh' ? '调整后生成：恢复原视频输入' : 'Edit original video inputs'}
+                aria-label={language === 'zh' ? '调整后生成' : 'Edit original inputs'}
+                onPointerUp={() => {
+                  const input = generationOriginInput(selectedElements[0]);
+                  if (input) requestAIInputPrefill({
+                    ...resolveRecipeCanvasSources(input, board.children),
+                    boardId: getCanvasBoardBinding()?.boardId || undefined, source: 'canvas-toolbar',
+                  });
+                }} />
+            )}
+            {state.hasRegenerateImage && <SeedreamContinueButton board={board} element={selectedElements[0]} />}
             {state.hasRegenerateImage && (
+              <>
               <ToolButton
                 className="regenerate-image"
                 key="regenerate-image"
@@ -2652,15 +2813,26 @@ export const PopupToolbar = () => {
                 visible={true}
                 tooltip={
                   language === 'zh'
-                    ? '以当前提示词再次生成'
-                    : 'Generate again with the current prompt'
+                    ? '使用原提示词和原参考图，立即重新生成一张'
+                    : 'Generate one new image using the original inputs'
                 }
                 aria-label={language === 'zh' ? '再次生成' : 'Generate again'}
-                data-track="toolbar_click_regenerate_image_prefill"
+                data-track="toolbar_click_regenerate_image"
                 onPointerUp={() => {
-                  void prefillSelectedImageTaskToAIInput();
+                  void prefillSelectedImageTaskToAIInput('reroll');
                 }}
               />
+              <ToolButton type="icon" icon={<FilePenLine size={15} aria-hidden="true" />} visible={true}
+                tooltip={language === 'zh' ? '调整后生成：恢复原提示词和参考图' : 'Restore inputs for editing'}
+                aria-label={language === 'zh' ? '调整后生成' : 'Edit original inputs'}
+                data-track="toolbar_click_regenerate_image_prefill"
+                onPointerUp={() => void prefillSelectedImageTaskToAIInput('restore')} />
+              <ToolButton type="icon" icon={<AIImageIcon />} visible={true}
+                tooltip={language === 'zh' ? '以此图修改：使用当前图片作为参考' : 'Use this image as a reference'}
+                aria-label={language === 'zh' ? '以此图修改' : 'Edit this image'}
+                data-track="toolbar_click_edit_image_input"
+                onPointerUp={() => void prefillSelectedImageTaskToAIInput('edit')} />
+              </>
             )}
             <ToolButton
               className="trash"
@@ -2679,6 +2851,7 @@ export const PopupToolbar = () => {
               <PopupImageDetailsButton
                 key={`generation-details-${generationDetailsSource.kind}-${generationDetailsSource.id}-${generationDetailsSource.url}-${generationDetailsSource.generationTaskId}`}
                 image={generationDetailsSource}
+                board={board}
                 language={language}
                 selectionRect={selectionRect}
                 autoOpenRequest={imageDetailsRequest?.id === generationDetailsSource.id &&
@@ -2689,6 +2862,8 @@ export const PopupToolbar = () => {
             )}
             {state.hasImageDetails && selectedElements[0] && <ToolButton type="icon" icon={<Sparkles size={16} />}
               tooltip="AI 超分" aria-label="AI 超分" onPointerUp={() => window.dispatchEvent(new CustomEvent('opentu:enhance-image', { detail: selectedElements[0].id }))} />}
+            </ImageToolbarContents>
+            )}
           </Stack.Row>
         </Island>
       )}
@@ -2720,6 +2895,13 @@ export const PopupToolbar = () => {
         />
       )}
 
+      {imageToolMode && state.hasImageEdit && selectedElements[0] && <Suspense fallback={null}>
+        <CanvasImageToolsDialog key={`${selectedElements[0].id}-${imageToolMode}`} board={board} element={selectedElements[0]} mode={imageToolMode} onClose={() => setImageToolMode(null)} />
+      </Suspense>}
+
+      {seedreamLayerSource && <Suspense fallback={null}>
+        <Seedream55LayerDialog board={board} source={seedreamLayerSource} onClose={() => setSeedreamLayerSource(null)} />
+      </Suspense>}
       {/* 图片编辑器 */}
       {showImageEditor && editingImageUrl && (
         <Suspense fallback={null}>
@@ -2727,10 +2909,19 @@ export const PopupToolbar = () => {
             visible={showImageEditor}
             imageUrl={editingImageUrl}
             showOverwrite={!!editingImageElement}
+            onResize={async (options, onStage, signal) => {
+              if (!editingImageBinding || !editingImageElement) throw new Error('画布已切换，请重新选择图片。');
+              return resizeCanvasImage(editingImageBinding, editingImageElement, options, onStage, signal);
+            }}
+            onSplit={async (images) => {
+              if (!editingImageBinding || !editingImageElement) throw new Error('画布已切换，请重新选择图片。');
+              await insertSplitImages(editingImageBinding, editingImageElement, images);
+            }}
             onClose={() => {
               setShowImageEditor(false);
               setEditingImageUrl('');
               setEditingImageElement(null);
+              setEditingImageBinding(null);
             }}
             onOverwrite={async (editedImageUrl: string) => {
               if (editingImageElement) {

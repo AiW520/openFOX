@@ -1,5 +1,5 @@
-import { Component, Suspense, lazy, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ArrowLeft, Layers, ListTodo, SlidersHorizontal } from 'lucide-react';
+import { Component, Suspense, lazy, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { Layers, ListTodo, SlidersHorizontal } from 'lucide-react';
 import { useCanvasStore, flushCanvasStorage } from '../web/src/stores/canvas/use-canvas-store';
 import { navigateWorkflow, subscribeWorkflowNavigation, getWorkflowNavigationSnapshot, isWorkflowPath } from './workflow-navigation';
 import { WorkflowTasks } from '../web/src/components/layout/workflow-tasks';
@@ -7,6 +7,9 @@ import './new-canvas-host.scss';
 import { useCompactScreen } from '../../hooks/use-compact-screen';
 import { createCachedLoader } from '../../utils/cached-loader';
 import { loadCanvasProject } from '../web/src/canvas-entry-loader';
+import { WorkbenchActions } from '../../components/toolbar/workbench-actions';
+import { canvasThemes } from '../web/src/lib/canvas-theme';
+import { useThemeStore } from '../web/src/stores/use-theme-store';
 
 const loadWorkflowApp = createCachedLoader(() => import('../web/src/WorkflowApp').then(module => ({ default: module.WorkflowApp })));
 const WorkflowApp = lazy(loadWorkflowApp);
@@ -33,13 +36,30 @@ class CanvasErrorBoundary extends Component<{ children: ReactNode }, { failed: b
 
 export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }: {
     boardId: string | null;
-    onHome: () => void;
+    onHome?: () => void;
     onLegacy: () => void;
     onProviderSettings: (profileId?: string | null) => void;
 }) {
     const compactScreen = useCompactScreen();
+    const theme = canvasThemes[useThemeStore(state => state.theme)];
     const hydrated = useCanvasStore(state => state.hydrated);
+    const storageError = useCanvasStore(state => state.storageError);
     const [ready, setReady] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
+    async function switchToFreeCanvas() {
+        if (!ready) { onLegacy(); return; }
+        setSaving(true);
+        setSaveError('');
+        try {
+            await flushCanvasStorage();
+            onLegacy();
+        } catch {
+            setSaveError('画布保存失败，请保留当前页面并重试切换。');
+        } finally {
+            setSaving(false);
+        }
+    }
     const [tasksOpen, setTasksOpen] = useState(false);
     const { href } = useSyncExternalStore(subscribeWorkflowNavigation, getWorkflowNavigationSnapshot);
     const pathname = new URL(href).pathname;
@@ -66,14 +86,14 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
 
 
     const currentProjectId = pathname.match(/^\/workflow\/canvas\/([^/]+)$/)?.[1];
-    return <section className={`new-canvas-host${compactScreen ? ' new-canvas-host--compact' : ''}`} aria-label="无限画布">
+    return <section className={`new-canvas-host${compactScreen ? ' new-canvas-host--compact' : ''}`} aria-label="无限画布" style={{ '--workbench-menu-bg': theme.toolbar.panel, '--workbench-menu-border': theme.toolbar.border, '--workbench-menu-text': theme.toolbar.item, background: theme.canvas.background, color: theme.node.text } as CSSProperties}>
         <header className="new-canvas-host__header" data-testid="workbench-topbar">
-            <button type="button" className="new-canvas-host__brand" onClick={onHome} title="返回工作台首页"><ArrowLeft size={15} /><span>OpenTu</span></button>
+            <div className="new-canvas-host__brand" aria-label="OpenFox">{!compactScreen && <img src="/brand/openfox-mark.png" alt="" width={24} height={24} style={{ borderRadius: 6 }} />}<span>OpenFox</span></div>
             <div className="new-canvas-host__version" role="group" aria-label="切换画布">
-                <button type="button" data-canvas-entry="legacy" aria-pressed="false" onClick={onLegacy}>自由画布</button>
+                <button type="button" data-canvas-entry="legacy" aria-pressed="false" disabled={saving} onClick={switchToFreeCanvas}>自由画布</button>
                 <button type="button" data-canvas-entry="new" aria-pressed="true">无限画布</button>
             </div>
-            <nav aria-label="画布快捷操作">
+            <WorkbenchActions><nav aria-label="画布快捷操作">
                 <button type="button" data-testid="workbench-config" onClick={() => { window.dispatchEvent(new CustomEvent('opentu:workflow:close-overlays')); onProviderSettings(); }}><SlidersHorizontal size={16} /><span>配置</span></button>
                 <button type="button" data-testid="workbench-batch" onClick={() => { window.dispatchEvent(new CustomEvent('opentu:workflow:close-overlays')); navigateWorkflow('/workflow/batch-generation'); }}><Layers size={16} /><span>批量生图</span></button>
                 <button type="button" data-testid="workbench-tasks" onClick={() => { window.dispatchEvent(new CustomEvent('opentu:workflow:close-overlays')); setTasksOpen(value => !value); }} aria-pressed={tasksOpen}><ListTodo size={16} /><span>任务</span></button>
@@ -83,8 +103,10 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
                 const id = mapping[boardId || 'default'];
                 navigateWorkflow(id ? `/workflow/canvas/${id}` : '/workflow/canvas');
             }}>返回画布</button>}
+            </WorkbenchActions>
         </header>
-        {!hydrated && <div className="new-canvas-host__status" role="status">正在恢复画布数据...</div>}
+        {saveError && <div role="alert">{saveError}</div>}
+        {!hydrated && <div className="new-canvas-host__status" role={storageError ? 'alert' : 'status'}>{storageError || '正在恢复画布数据...'}</div>}
         {hydrated && !ready && <div className="new-canvas-host__status" role="status">正在准备画布...</div>}
         {ready && <CanvasErrorBoundary><Suspense fallback={<div className="new-canvas-host__status" role="status">正在加载画布...</div>}>
             <WorkflowApp onOpenProviderSettings={onProviderSettings} />

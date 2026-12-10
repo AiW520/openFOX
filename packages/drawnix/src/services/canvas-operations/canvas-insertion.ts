@@ -9,6 +9,7 @@ import {
   PlaitBoard,
   Point,
   Transforms,
+  RectangleClient,
   type PlaitElement,
 } from '@plait/core';
 import { DrawTransforms } from '@plait/draw';
@@ -16,6 +17,8 @@ import {
   insertImageNodeAtPoint,
   insertImageFromUrl,
   loadImageElementForCanvas,
+  buildImage,
+  type ImageLoadOptions,
 } from '../../data/image';
 import { insertVideoFromUrl } from '../../data/video';
 import {
@@ -29,11 +32,15 @@ import { insertCardsToCanvas } from '../../utils/insert-cards';
 import type { MCPResult } from '../../mcp/types';
 import type { DataURL } from '../../types';
 import { parseSizeToPixels } from '../../utils/size-ratio';
+import { readLocalImageOperation } from '../../utils/local-image-operation';
 import {
   getSelectedInsertionFrame,
   insertMediaIntoSelectedFrame,
 } from '../../utils/frame-insertion-utils';
-import { getCanvasBoard as readCanvasBoard } from './canvas-board-ref';
+import {
+  getCanvasBoard as readCanvasBoard,
+  getCanvasBoardBinding,
+} from './canvas-board-ref';
 import {
   CANVAS_INSERTION_LAYOUT as LAYOUT_CONSTANTS,
   createBatchInsertionFlowState,
@@ -45,12 +52,29 @@ import {
   getViewportCanvasMetrics,
   logCanvasInsertionDebug,
   precalculateGroupedGridLayout,
+  precalculateTaskColumnLayout,
 } from '../../utils/canvas-insertion-layout';
 import {
   normalizeSvg,
   parseSvgDimensions,
   svgToDataUrl,
 } from '../../utils/svg-utils';
+import {
+  getImageReferenceBounds,
+  IMAGE_LINEAGE_GAP,
+  placeImageColumn,
+} from '../../utils/image-generation-lineage-placement';
+import {
+  getWorkZoneVisualRectangle,
+  isWorkZoneElement,
+} from '../../plugins/workzone-transforms';
+import { withImageOperationTimeout } from '../../utils/image-operation-timeout';
+
+const IMAGE_INSERTION_TIMEOUT_MS = 60_000;
+// Leave time after a slow original download for cache writes and decoding.
+// Each staged image has its own bounded budget; the group still commits atomically.
+const GENERATED_IMAGE_INSERTION_TIMEOUT_MS = 300_000;
+const GENERATED_IMAGE_DOWNLOAD_TIMEOUT_MS = 240_000;
 
 export {
   setCanvasBoard,
@@ -78,6 +102,8 @@ export interface InsertionItem {
   label?: string;
   /** 是否为同组内容（相同输入产出，横向排列） */
   groupId?: string;
+  /** Vertical order within a task column; does not reorder result/cache arrays. */
+  columnOrder?: number;
   /** 图片/视频尺寸（可选，用于立即插入不等待加载） */
   dimensions?: { width: number; height: number };
   /** 插入成功前确认图片能够加载（用于用户主动插入） */
@@ -90,6 +116,8 @@ export interface InsertionItem {
  * 画布插入参数
  */
 export interface CanvasInsertionParams {
+  /** Only generated results opt into slow-download handling. */
+  imageInsertionPolicy?: 'generated-result';
   /** 要插入的内容列表 */
   items: InsertionItem[];
   /** 当前画布实例（组件内调用时优先使用，避免依赖全局引用初始化时序） */
@@ -102,6 +130,10 @@ export interface CanvasInsertionParams {
   horizontalGap?: number;
   /** 画板切换后阻止异步插入写入复用的 Board 实例。 */
   boardGuard?: () => boolean;
+  /** 本地图片处理结果沿来源右侧避让，不重排已有元素。 */
+  referenceElementIds?: readonly string[];
+  /** Stack outputs from one task, and place separate tasks in adjacent columns. */
+  imageLayout?: 'task-columns';
 }
 
 export interface CanvasInsertionResultItem {
@@ -158,6 +190,9 @@ function buildGenerationMetadataPatch(
     explicitGenerationPrompt ||
     (generationTaskId || generationAnchorId ? prompt : undefined);
   const patch: Record<string, unknown> = {};
+  if (metadata?.imageGenerationRecipe) {
+    patch.imageGenerationRecipe = metadata.imageGenerationRecipe;
+  }
 
   if (prompt) {
     patch.prompt = prompt;
@@ -168,10 +203,14 @@ function buildGenerationMetadataPatch(
   }
   if (generationTaskId) {
     patch.generationTaskId = generationTaskId;
+    if (typeof metadata?.generationNodeId === 'string') patch.generationNodeId = metadata.generationNodeId;
   }
   if (generationAnchorId) {
     patch.generationAnchorId = generationAnchorId;
   }
+
+  const localOperation = readLocalImageOperation(metadata?.localImageOperation);
+  if (localOperation) patch.localImageOperation = localOperation;
 
   return patch;
 }
@@ -342,7 +381,8 @@ async function insertImageToCanvas(
   dimensions?: { width: number; height: number },
   waitForImageLoad = false,
   boardGuard?: () => boolean,
-  insertWithoutBoardHost = false
+  insertWithoutBoardHost = false,
+  imageOptions?: ImageLoadOptions
 ): Promise<{ elementId?: string; size: { width: number; height: number } }> {
   const size = dimensions || {
     width: LAYOUT_CONSTANTS.MEDIA_DEFAULT_SIZE,
@@ -357,19 +397,31 @@ async function insertImageToCanvas(
   // 图片在写入画布前必须验证可读，避免任务成功但画布留下空节点。
   // skipSelect=true: 自动插入时不选中新图片，避免覆盖用户当前选中状态
   // 提供尺寸时锁定布局，避免批量图片异步放大后互相重叠
-  const elementId = await insertImageFromUrl(
-    board,
-    imageUrl,
-    point,
-    false,
-    size,
-    true,
-    !waitForImageLoad,
-    Boolean(dimensions),
-    true,
-    boardGuard,
-    insertWithoutBoardHost
-  );
+  const insert = (options?: ImageLoadOptions) =>
+    insertImageFromUrl(
+      board,
+      imageUrl,
+      point,
+      false,
+      size,
+      true,
+      !waitForImageLoad,
+      Boolean(dimensions),
+      true,
+      options?.signal
+        ? () => !options.signal?.aborted && (!boardGuard || boardGuard())
+        : boardGuard,
+      insertWithoutBoardHost,
+      ...(options ? [options] : [])
+    );
+  const elementId = imageOptions
+    ? await withImageOperationTimeout(
+        (signal) => insert({ ...imageOptions, signal }),
+        GENERATED_IMAGE_INSERTION_TIMEOUT_MS,
+        '画布插入超时，可重试插入已有结果',
+        imageOptions.signal
+      )
+    : await insert();
   return { elementId, size };
 }
 
@@ -512,7 +564,8 @@ async function insertItemToCanvas(
   point: Point,
   boardGuard?: () => boolean,
   cardWidth?: number,
-  insertWithoutBoardHost = false
+  insertWithoutBoardHost = false,
+  imageOptions?: ImageLoadOptions
 ): Promise<{ elementId?: string; size: { width: number; height: number } }> {
   if (item.type === 'text') {
     return insertTextToCanvas(
@@ -533,7 +586,8 @@ async function insertItemToCanvas(
       item.dimensions,
       item.waitForImageLoad,
       boardGuard,
-      insertWithoutBoardHost
+      insertWithoutBoardHost,
+      imageOptions
     );
   }
 
@@ -581,7 +635,8 @@ async function stageCanvasInsertion(
   sourceBoard: PlaitBoard,
   items: InsertionItem[],
   positions: Point[],
-  boardGuard?: () => boolean
+  boardGuard?: () => boolean,
+  imageOptions?: ImageLoadOptions
 ): Promise<StagedCanvasInsertion> {
   const stagingBoard = createBoard([]);
   const cardWidth = getViewportAwareCardWidth(sourceBoard);
@@ -607,7 +662,8 @@ async function stageCanvasInsertion(
       point,
       boardGuard,
       cardWidth,
-      true
+      true,
+      imageOptions
     );
     if (boardGuard && !boardGuard()) {
       throw new Error('画板已切换，取消本次插入');
@@ -677,6 +733,63 @@ function commitStagedCanvasInsertion(
 export async function executeCanvasInsertion(
   params: CanvasInsertionParams
 ): Promise<MCPResult> {
+  if (!params.items?.some((item) => item.type === 'image')) {
+    return executeCanvasInsertionInternal(params);
+  }
+
+  try {
+    const generatedResult = params.imageInsertionPolicy === 'generated-result';
+    // Manual generated-result insertion has no hook-supplied guard. Capture the
+    // binding too, since the same Board instance can be reused after navigation.
+    const binding =
+      generatedResult && !params.boardGuard ? getCanvasBoardBinding() : null;
+    const initialBinding =
+      binding?.board === (params.board || readCanvasBoard()) ? binding : null;
+    const boardGuard =
+      params.boardGuard ||
+      (() => {
+        if (!initialBinding) return true;
+        const current = getCanvasBoardBinding();
+        return (
+          current?.board === initialBinding.board &&
+          current.boardId === initialBinding.boardId
+        );
+      });
+    return await withImageOperationTimeout(
+      (signal) =>
+        executeCanvasInsertionInternal(
+          {
+            ...params,
+            // Staging, frame insertion and the final commit all use this guard.
+            // A timed-out operation may finish its I/O but cannot write a result.
+            boardGuard: () => !signal.aborted && boardGuard(),
+          },
+          generatedResult
+            ? {
+                signal,
+                imageDownloadTimeoutMs: GENERATED_IMAGE_DOWNLOAD_TIMEOUT_MS,
+              }
+            : undefined
+        ),
+      generatedResult
+        ? GENERATED_IMAGE_INSERTION_TIMEOUT_MS *
+            params.items.filter((item) => item.type === 'image').length
+        : IMAGE_INSERTION_TIMEOUT_MS,
+      '画布插入超时，可重试插入已有结果'
+    );
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : '画布插入失败',
+      type: 'error',
+    };
+  }
+}
+
+async function executeCanvasInsertionInternal(
+  params: CanvasInsertionParams,
+  imageOptions?: ImageLoadOptions
+): Promise<MCPResult> {
   const board = params.board || readCanvasBoard();
 
   if (!board) {
@@ -688,10 +801,15 @@ export async function executeCanvasInsertion(
   }
 
   const {
-    items,
+    items: inputItems,
     verticalGap = LAYOUT_CONSTANTS.DEFAULT_VERTICAL_GAP,
     horizontalGap = LAYOUT_CONSTANTS.DEFAULT_HORIZONTAL_GAP,
   } = params;
+  const items = inputItems?.map(item =>
+    params.imageLayout === 'task-columns' && item.type === 'image'
+      ? { ...item, dimensions: undefined }
+      : item
+  );
 
   if (!items || items.length === 0) {
     return {
@@ -705,7 +823,36 @@ export async function executeCanvasInsertion(
     if (params.boardGuard && !params.boardGuard()) {
       throw new Error('画板已切换，取消本次插入');
     }
-    if (!params.startPoint && items.length === 1) {
+    if (params.referenceElementIds?.length || params.imageLayout === 'task-columns') {
+      // Resolve each output before reserving slots, so its aspect ratio cannot
+      // expand an estimated square over an existing image after insertion.
+      for (const [index, item] of items.entries()) {
+        if (item.type !== 'image' || item.dimensions) continue;
+        const image = await loadImageElementForCanvas(
+          item.content as DataURL,
+          ...(imageOptions ? [imageOptions] : [])
+        );
+        if (params.boardGuard && !params.boardGuard()) {
+          throw new Error('画板已切换，取消本次插入');
+        }
+        const { width, height } = buildImage(
+          image,
+          item.content as DataURL,
+          undefined,
+          true,
+          {
+            width: LAYOUT_CONSTANTS.MEDIA_DEFAULT_SIZE,
+            height: params.imageLayout ? LAYOUT_CONSTANTS.MEDIA_MAX_SIZE : LAYOUT_CONSTANTS.MEDIA_DEFAULT_SIZE,
+          }
+        );
+        items[index] = { ...item, dimensions: { width, height } };
+      }
+    }
+    if (
+      !params.referenceElementIds?.length &&
+      !params.startPoint &&
+      items.length === 1
+    ) {
       const item = items[0];
       if (item.type === 'image' || item.type === 'video') {
         if (
@@ -713,7 +860,10 @@ export async function executeCanvasInsertion(
           item.waitForImageLoad &&
           getSelectedInsertionFrame(board)
         ) {
-          await loadImageElementForCanvas(item.content as DataURL);
+          await loadImageElementForCanvas(
+            item.content as DataURL,
+            ...(imageOptions ? [imageOptions] : [])
+          );
         }
         const inserted = await insertMediaIntoSelectedFrame(
           board,
@@ -788,16 +938,51 @@ export async function executeCanvasInsertion(
     );
 
     // 使用分组网格预计算位置：无 groupId 的项纵向推进，同组结果横向排列。
-    const gridLayout = precalculateGroupedGridLayout(
-      startPoint,
-      items,
-      estimatedSizes,
-      {
-        canvasWidth: viewportMetrics.width,
-        horizontalGap,
-        verticalGap,
-      }
-    );
+    const layoutOptions = { canvasWidth: viewportMetrics.width, horizontalGap, verticalGap };
+    const gridLayout = params.imageLayout === 'task-columns'
+      ? precalculateTaskColumnLayout(startPoint, items, estimatedSizes, layoutOptions)
+      : precalculateGroupedGridLayout(startPoint, items, estimatedSizes, layoutOptions);
+    if (params.imageLayout === 'task-columns') {
+      const anchorIds = new Set(items.map(item => readStringMetadata(item.metadata, 'generationAnchorId')));
+      const [origin] = placeImageColumn(
+        { ...board, children: board.children.filter(element => !anchorIds.has(element.id)) },
+        startPoint,
+        [gridLayout.bounds]
+      );
+      gridLayout.positions = gridLayout.positions.map(point => [
+        point[0] + origin[0] - startPoint[0],
+        point[1] + origin[1] - startPoint[1],
+      ]);
+      gridLayout.bounds = { ...gridLayout.bounds, x: origin[0], y: origin[1] };
+    }
+    if (params.referenceElementIds?.length) {
+      const source = getImageReferenceBounds(board, params.referenceElementIds);
+      const origin: Point = source
+        ? [source.x + source.width + IMAGE_LINEAGE_GAP, source.y]
+        : startPoint;
+      const taskRectangles = board.children
+        .filter(isWorkZoneElement)
+        .map(element => getWorkZoneVisualRectangle(element, board))
+        .filter(
+          (rect) =>
+            [rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) &&
+            rect.width > 0 &&
+            rect.height > 0
+        );
+      gridLayout.positions = placeImageColumn(
+        board,
+        origin,
+        estimatedSizes,
+        taskRectangles
+      );
+      gridLayout.bounds = RectangleClient.getBoundingRectangle(
+        gridLayout.positions.map((point, index) => ({
+          x: point[0],
+          y: point[1],
+          ...estimatedSizes[index],
+        }))
+      );
+    }
     flowState.bounds = gridLayout.bounds;
 
     if (items.length === 1) {
@@ -812,7 +997,9 @@ export async function executeCanvasInsertion(
         item,
         point,
         params.boardGuard,
-        getViewportAwareCardWidth(board)
+        getViewportAwareCardWidth(board),
+        false,
+        imageOptions
       );
       if (params.boardGuard && !params.boardGuard()) {
         throw new Error('画板已切换，取消本次插入');
@@ -869,7 +1056,8 @@ export async function executeCanvasInsertion(
       board,
       items,
       gridLayout.positions,
-      params.boardGuard
+      params.boardGuard,
+      imageOptions
     );
     commitStagedCanvasInsertion(board, staged, params.boardGuard);
     const insertedItems = staged.items;
@@ -930,9 +1118,11 @@ export async function quickInsert(
   dimensions?: { width: number; height: number },
   metadata?: Record<string, unknown>,
   board?: PlaitBoard,
-  boardGuard?: () => boolean
+  boardGuard?: () => boolean,
+  imageInsertionPolicy?: CanvasInsertionParams['imageInsertionPolicy']
 ): Promise<MCPResult> {
   return executeCanvasInsertion({
+    imageInsertionPolicy,
     board,
     items: [
       {
@@ -960,7 +1150,8 @@ export async function insertImageGroup(
   board?: PlaitBoard,
   boardGuard?: () => boolean,
   prompt?: string,
-  metadata?: Record<string, unknown>
+  metadata?: Record<string, unknown>,
+  imageInsertionPolicy?: CanvasInsertionParams['imageInsertionPolicy']
 ): Promise<MCPResult> {
   const groupId = `img-group-${Date.now()}`;
   const promptMetadata = {
@@ -970,6 +1161,7 @@ export async function insertImageGroup(
       : {}),
   };
   return executeCanvasInsertion({
+    imageInsertionPolicy,
     board,
     items: imageUrls.map((url, index) => ({
       type: 'image' as ContentType,
@@ -1046,6 +1238,7 @@ export async function insertGeneratedImageFlow(
   return executeCanvasInsertion({
     board,
     items: imageItems,
+    imageInsertionPolicy: 'generated-result',
     startPoint: point,
     boardGuard,
   });

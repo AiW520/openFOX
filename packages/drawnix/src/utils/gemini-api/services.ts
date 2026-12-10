@@ -36,6 +36,8 @@ import {
   type ProviderAuthStrategy,
 } from '../../services/provider-routing';
 import { IMAGE_GENERATION_TIMEOUT_MS } from '../../constants/TASK_CONSTANTS';
+import { NANO_BANANA_3_MODEL_ID, getNanoBanana3ImageSize, usesNanoBananaImageBinding } from '../../constants/nano-banana';
+import { SEEDREAM_FLASH_MODEL_ID } from '../../constants/seedream-flash';
 import { validateAndEnsureConfig } from './auth';
 import {
   startLLMApiLog,
@@ -44,6 +46,10 @@ import {
   type LLMApiLog,
 } from '../../services/media-executor/llm-api-logger';
 import { normalizeImageDataUrl, truncate } from '@aitu/utils';
+import {
+  inferGeminiImageQuality,
+  resolveGeminiImageRequestSize,
+} from '../gemini-image-size';
 
 function inferAuthTypeFromRoute(
   route: ReturnType<typeof resolveInvocationRoute>
@@ -157,6 +163,13 @@ function normalizeGoogleImageSize(
   return quality.toUpperCase() as '1K' | '2K' | '4K';
 }
 
+function resolveImageQuality(
+  quality: '1k' | '2k' | '4k' | undefined,
+  modelId?: string
+): '1k' | '2k' | '4k' | undefined {
+  return quality || inferGeminiImageQuality(modelId);
+}
+
 function normalizeGoogleImageResult(content: string): {
   data: Array<{ b64_json?: string; url?: string }>;
 } {
@@ -193,6 +206,7 @@ export async function generateImageWithGemini(
     quality?: '1k' | '2k' | '4k';
     thinking?: 'minimal' | 'medium' | 'high';
     count?: number;
+    params?: Record<string, unknown>;
     model?: string; // 支持指定模型
     modelRef?: ModelRef | null;
     requestId?: string;
@@ -230,6 +244,7 @@ export async function generateImageDirect(
     quality?: '1k' | '2k' | '4k';
     thinking?: 'minimal' | 'medium' | 'high';
     count?: number;
+    params?: Record<string, unknown>;
     model?: string;
     modelRef?: ModelRef | null;
     requestId?: string;
@@ -255,10 +270,10 @@ export async function generateImageDirect(
       ? options.image
       : [options.image]
     : undefined;
+  if (usesNanoBananaImageBinding(modelName) && (referenceImages?.length || 0) > 14) {
+    throw new Error(`${modelName} 最多支持 14 张参考图`);
+  }
   if (modelName === 'gemini-nano-banana-2.1') {
-    if ((referenceImages?.length || 0) > 14) {
-      throw new Error('Nano Banana 2.1 最多支持 14 张参考图');
-    }
     if (options.quality && !['1k', '2k', '4k'].includes(options.quality)) {
       throw new Error('Nano Banana 2.1 分辨率必须为 1K、2K 或 4K');
     }
@@ -278,11 +293,47 @@ export async function generateImageDirect(
 
   try {
     const validatedConfig = await validateAndEnsureConfig(runtimeConfig);
+    if (modelName === SEEDREAM_FLASH_MODEL_ID) {
+      const { seedreamFlashImageAdapter } = await import(
+        '../../services/model-adapters/seedream-flash-adapter'
+      );
+      const result = await seedreamFlashImageAdapter.generateImage(
+        {
+          ...validatedConfig,
+          provider: buildProviderContextFromConfig(validatedConfig),
+          operation: 'image',
+          fetcher: options.fetcher,
+          signal: options.signal,
+          requestId: options.requestId,
+          onSubmissionAttempt: options.onSubmissionAttempt,
+          onResponse: options.onResponse,
+        },
+        {
+          model: modelName,
+          prompt,
+          size: options.size === 'auto' ? undefined : options.size,
+          referenceImages,
+          params: {
+            ...options.params,
+            ...(options.response_format ? { response_format: options.response_format } : {}),
+            ...(options.count !== undefined ? { n: options.count } : {}),
+          },
+        }
+      );
+      completeLLMApiLog(logId, {
+        httpStatus: 200,
+        duration: Date.now() - startTime,
+        resultType: 'image',
+        resultCount: 1,
+      });
+      return result.raw;
+    }
+    const imageQuality = resolveImageQuality(options.quality, modelName);
 
     if (validatedConfig.protocol === 'google.generateContent') {
-      const imageSize = normalizeGoogleImageSize(
-        options.quality || (modelName === 'gemini-nano-banana-2.1' ? '1k' : undefined)
-      );
+      const imageSize = modelName === NANO_BANANA_3_MODEL_ID
+        ? getNanoBanana3ImageSize(options.params?.imageSize ?? options.params?.resolution ?? imageQuality)
+        : normalizeGoogleImageSize(imageQuality || (modelName === 'gemini-nano-banana-2.1' ? '1k' : undefined));
       const content = [
         {
           type: 'text' as const,
@@ -362,7 +413,11 @@ export async function generateImageDirect(
 
     // size 参数可选，不传则由 API 自动决定（对应 auto）
     if (options.size && options.size !== 'auto') {
-      data.size = options.size;
+      data.size = resolveGeminiImageRequestSize(
+        options.size,
+        imageQuality,
+        modelName
+      );
     }
 
     // image 参数可选（单图或多图）
@@ -371,8 +426,8 @@ export async function generateImageDirect(
     }
 
     // quality 参数可选
-    if (options.quality) {
-      data.quality = options.quality;
+    if (imageQuality) {
+      data.quality = imageQuality;
     }
 
     if (
