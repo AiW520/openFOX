@@ -1,6 +1,8 @@
 {
-  "version": "1.1.42",
-  "buildTime": "2026-12-09T16:19:50.146Z",
+  "version": "1.1.43",
+  "buildTime": "2026-12-10T05:08:44.584Z",
   "gitCommit": "unknown",
-  "changelog": []
+  "changelog": [
+    "按模型选择图片和视频生成接口，并修复 Nano Banana 2.1 路由。"
+  ]
 }

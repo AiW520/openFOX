@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "version": "1.1.43",
+      "date": "2026-12-10",
+      "changes": {
+        "features": [
+          "OpenFox 可为每个图片、视频模型选择生成接口，并在两个画布中共用设置。"
+        ],
+        "fixes": [
+          "Nano Banana 2.1 在 OpenFox 上使用原生 Gemini 图片生成与编辑路由。"
+        ],
+        "improvements": []
+      },
+      "type": "patch",
+      "highlights": "OpenFox 可为每个图片、视频模型选择生成接口，并在两个画布中共用设置。"
+    },
+    {
       "version": "1.1.42",
       "date": "2026-12-10",
       "changes": {
@@ -704,19 +719,6 @@
       },
       "type": "patch",
       "highlights": "增加网站本地数据清理入口 (#212)"
-    },
-    {
-      "version": "1.0.11",
-      "date": "2026-08-03",
-      "changes": {
-        "features": [],
-        "fixes": [
-          "展示上游图片实际尺寸 (#207)"
-        ],
-        "improvements": []
-      },
-      "type": "patch",
-      "highlights": "展示上游图片实际尺寸 (#207)"
     }
   ]
 }
