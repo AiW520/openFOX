@@ -4,7 +4,7 @@ import './openfox-settings.scss';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { geminiSettings, settingsManager, LEGACY_DEFAULT_PROVIDER_PROFILE_ID, updateActiveInvocationRouteModel, resolveInvocationRoute } from '../../utils/settings-manager';
 import { runtimeModelDiscovery } from '../../utils/runtime-model-discovery';
-import { openFoxMediaEndpoints } from '../../constants/openfox-media-endpoints';
+import { openFoxMediaEndpoints, resolveOpenFoxMediaEndpoint } from '../../constants/openfox-media-endpoints';
 
 export const OPENFOX_API_URL = DEFAULT_MODEL_API_BASE_URL;
 
@@ -22,6 +22,8 @@ export function OpenFoxApiSettings() {
   const mediaModels = models.filter(model => model.type === 'image' || model.type === 'video');
   const selectedMedia = mediaModels.find(model => model.id === endpointModel) || mediaModels[0];
   const choices = selectedMedia?.type === 'video' ? openFoxMediaEndpoints.video : openFoxMediaEndpoints.image;
+  const advertised = selectedMedia && (selectedMedia.type === 'image' || selectedMedia.type === 'video')
+    ? resolveOpenFoxMediaEndpoint(selectedMedia.type, selectedMedia.supportedEndpointTypes) : undefined;
   const selectEndpoint = async (value: string) => {
     if (!selectedMedia) return;
     const endpoint = choices.find(path => path === value);
@@ -93,7 +95,7 @@ export function OpenFoxApiSettings() {
         {mediaModels.map(model => <option key={model.id} value={model.id}>{model.label || model.id}{model.label && model.label !== model.id ? ` (${model.id})` : ''}</option>)}
       </select></label>
       <label>生成接口 <select value={geminiSettings.get().mediaEndpoints?.find(item => item.modelId === selectedMedia.id)?.endpoint || ''} onChange={e => void selectEndpoint(e.target.value)}>
-        <option value="">自动选择</option>
+        <option value="">{advertised ? `自动选择（${advertised}）` : '自动选择'}</option>
         {choices.map(path => <option key={path} value={path}>{path}</option>)}
       </select></label>
     </fieldset>}

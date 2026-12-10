@@ -407,7 +407,8 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       imageAdapter?.kind === 'image' &&
       (imageAdapter.id !== 'gemini-image-adapter' ||
         isGPTImage26ModelId(modelName) ||
-        imagePlan?.binding.protocol === 'google.generateContent');
+        imagePlan?.binding.protocol === 'google.generateContent' ||
+        imagePlan?.binding.requestSchema === 'openai.chat.image');
     if (shouldUseImageAdapter) {
       return executeImageViaAdapter(
         taskId,

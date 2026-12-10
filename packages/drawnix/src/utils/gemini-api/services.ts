@@ -37,7 +37,7 @@ import {
 } from '../../services/provider-routing';
 import { IMAGE_GENERATION_TIMEOUT_MS } from '../../constants/TASK_CONSTANTS';
 import { NANO_BANANA_3_MODEL_ID, getNanoBanana3ImageSize, usesNanoBananaImageBinding } from '../../constants/nano-banana';
-import { SEEDREAM_FLASH_MODEL_ID } from '../../constants/seedream-flash';
+import { SEEDREAM_FLASH_MODEL_ID, SEEDREAM_FLASH_REQUEST_SCHEMA } from '../../constants/seedream-flash';
 import { validateAndEnsureConfig } from './auth';
 import {
   startLLMApiLog,
@@ -191,6 +191,23 @@ function normalizeGoogleImageResult(content: string): {
   };
 }
 
+function chatImageResult(message?: { content?: unknown; images?: unknown }) {
+  const parts: unknown[] = [message?.content, message?.images].flat();
+  const urls = new Set<string>();
+  for (const part of parts) {
+    const item = part && typeof part === 'object' ? part as { image_url?: { url?: unknown }; text?: unknown } : undefined;
+    const imageUrl = item?.image_url?.url;
+    if (typeof imageUrl === 'string' && /^(https?:\/\/|data:image\/)/i.test(imageUrl)) urls.add(imageUrl);
+    const text = typeof part === 'string' ? part : item?.text;
+    if (typeof text === 'string') {
+      for (const match of text.matchAll(/data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+/gi)) urls.add(match[0]);
+      for (const image of processMixedContent(text).images) if (image.type === 'url') urls.add(image.data);
+    }
+  }
+  if (!urls.size) throw new Error('聊天生图接口未返回图片');
+  return { data: Array.from(urls, url => ({ url })) };
+}
+
 /**
  * 调用 Gemini API 进行图像生成
  * 使用专用的 /v1/images/generations 接口
@@ -293,7 +310,7 @@ export async function generateImageDirect(
 
   try {
     const validatedConfig = await validateAndEnsureConfig(runtimeConfig);
-    if (modelName === SEEDREAM_FLASH_MODEL_ID && validatedConfig.binding?.source !== 'manual') {
+    if (modelName === SEEDREAM_FLASH_MODEL_ID && (!validatedConfig.binding || validatedConfig.binding.requestSchema === SEEDREAM_FLASH_REQUEST_SCHEMA)) {
       const { seedreamFlashImageAdapter } = await import(
         '../../services/model-adapters/seedream-flash-adapter'
       );
@@ -412,7 +429,7 @@ export async function generateImageDirect(
     }
 
     // size 参数可选，不传则由 API 自动决定（对应 auto）
-    if (options.size && options.size !== 'auto') {
+    if (validatedConfig.binding?.requestSchema !== 'openai.chat.image' && options.size && options.size !== 'auto') {
       data.size = resolveGeminiImageRequestSize(
         options.size,
         imageQuality,
@@ -446,7 +463,14 @@ export async function generateImageDirect(
         baseUrlStrategy: validatedConfig.binding?.baseUrlStrategy,
         method: 'POST',
         headers,
-        body: JSON.stringify(data),
+        body: JSON.stringify(validatedConfig.binding?.requestSchema === 'openai.chat.image' ? {
+          model: modelName,
+          messages: [{ role: 'user', content: [
+            { type: 'text', text: enhancedPrompt },
+            ...(referenceImages || []).map(url => ({ type: 'image_url', image_url: { url } })),
+          ] }],
+          stream: false,
+        } : data),
         signal: options.signal,
         fetcher: options.fetcher,
         timeoutMs: IMAGE_GENERATION_TIMEOUT_MS,
@@ -473,9 +497,11 @@ export async function generateImageDirect(
       throw error;
     }
 
-    const result = await readProviderResponseJson<Record<string, any>>(
+    const payload = await readProviderResponseJson<Record<string, any>>(
       response
     );
+    const result = validatedConfig.binding?.requestSchema === 'openai.chat.image'
+      ? chatImageResult(payload.choices?.[0]?.message) : payload;
     const duration = Date.now() - startTime;
 
     // 提取结果 URL

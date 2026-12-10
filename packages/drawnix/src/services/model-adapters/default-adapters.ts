@@ -166,6 +166,7 @@ export const geminiImageAdapter: ImageModelAdapter = {
   ],
   matchRequestSchemas: [
     'openai.image.basic-json',
+    'openai.chat.image',
     'openai.async.image.form',
     'google.generate-content.image-inline',
   ],
@@ -181,7 +182,7 @@ export const geminiImageAdapter: ImageModelAdapter = {
     const model = request.model || DEFAULT_IMAGE_MODEL_ID;
     // Use the native-compatible contract for format and image controls that the
     // basic client cannot forward, preserving the selected provider.
-    if (context.binding?.protocol !== 'google.generateContent' && isGPTImage26ModelId(model) && (
+    if (context.binding?.protocol !== 'google.generateContent' && context.binding?.requestSchema !== 'openai.chat.image' && isGPTImage26ModelId(model) && (
       request.params?.output_format || request.background || request.inputFidelity ||
       request.params?.quality || request.params?.moderation || request.params?.user
     )) {

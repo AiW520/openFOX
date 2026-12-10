@@ -33,6 +33,7 @@ const refresh = async (version = '1.1.37') => (await load()).refreshAfterAppUpda
 
 beforeEach(() => {
   vi.resetModules();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: true, data: [] })));
   localStorage.clear();
   mock.config = { baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test-only-key' };
   mock.catalogs = [];
@@ -63,6 +64,17 @@ describe('model refresh after application update', () => {
     await refresh();
     expect(mock.fetch).not.toHaveBeenCalled();
     expect(localStorage.getItem(marker)).toBeNull();
+  });
+
+  it('refreshes a catalog saved before endpoint discovery once on the same version', async () => {
+    await refresh();
+    const oldMarker = JSON.parse(localStorage.getItem(marker)!);
+    delete oldMarker.mediaEndpoints;
+    localStorage.setItem(marker, JSON.stringify(oldMarker));
+    vi.resetModules();
+    await refresh();
+    await refresh();
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
   });
 
   it.each(['network', 'invalid-json', 'empty'])('retains cached models after %s failure and retries at the next startup', async failure => {
