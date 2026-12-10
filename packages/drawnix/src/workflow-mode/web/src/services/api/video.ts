@@ -2,6 +2,8 @@ import { readWorkflowTask, runLocalWorkflowTask, recoverWorkflowTask, WorkflowTa
 import axios from "axios";
 import { geminiSettings } from "../../../../../utils/settings-manager";
 import { isSavedOpenFoxBaseUrl } from "../../../../../utils/provider-base-url";
+import { openFoxModelEndpoint } from "../../../../../constants/openfox-media-endpoints";
+import { getModelConfig } from "../../../../../constants/model-config";
 import { openFoxVideoEndpointBinding } from "../../../../../services/provider-routing/binding-inference";
 import { submitVideoGeneration, queryVideoStatus } from "../../../../../services/media-api/video-api";
 import { isMiniMaxH3Model, normalizeMiniMaxH3VideoResponse, resolveVideoSubmission, extractInlineVideoUrl } from "../../../../../services/video-binding-utils";
@@ -125,9 +127,10 @@ async function createVideoGenerationTaskInternal(config: AiConfig, prompt: strin
         return { id: taskId, provider: "native", model: selectedModel };
     }
     assertVideoConfig(requestConfig, requestConfig.model);
-    const endpoint = isSavedOpenFoxBaseUrl(requestConfig.baseUrl)
-        ? geminiSettings.get().mediaEndpoints?.find(choice => choice.modelId === requestConfig.model)?.endpoint : undefined;
-    const binding = openFoxVideoEndpointBinding("workflow-local", requestConfig.model, endpoint);
+    const route = isSavedOpenFoxBaseUrl(requestConfig.baseUrl)
+        ? openFoxModelEndpoint({ id: requestConfig.model, type: 'video', supportedEndpointTypes: getModelConfig(requestConfig.model)?.supportedEndpointTypes }, geminiSettings.get().mediaEndpoints)
+        : undefined;
+    const binding = openFoxVideoEndpointBinding("workflow-local", requestConfig.model, route?.path, route?.source);
     if (binding) {
         const entry = nativeModel(config, "video", selectedModel);
         const params = entry && !entry.unavailableReason ? getNativeParameterValues(config, selectedModel, "video") : {};
@@ -144,7 +147,7 @@ async function createVideoGenerationTaskInternal(config: AiConfig, prompt: strin
                 ...(options?.audios?.length ? { input_audios: await mediaUrls(options.audios, true) } : {}),
             },
         }, { ...requestConfig, binding }, options?.signal);
-        return { id, provider: "openai", model: selectedModel, protocol: endpoint === "/v1/video/generations" ? "openfox-video-generations" : undefined };
+        return { id, provider: "openai", model: selectedModel, protocol: binding.submitPath === "/v1/video/generations" ? "openfox-video-generations" : undefined };
     }
     if (requestConfig.apiFormat === "gemini") return createGeminiVideoTask(requestConfig, selectedModel, prompt, references, options);
     const contract = nativeModel(config, "video", selectedModel);

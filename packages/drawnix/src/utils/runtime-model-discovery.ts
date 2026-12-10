@@ -20,7 +20,8 @@ import {
   setRuntimeModelConfigs,
   type ModelVisibilitySettings,
 } from '../constants/model-config';
-import { DEFAULT_MODEL_API_BASE_URL, normalizeModelApiBaseUrl } from './provider-base-url';
+import { DEFAULT_MODEL_API_BASE_URL, normalizeModelApiBaseUrl, isSavedOpenFoxBaseUrl } from './provider-base-url';
+import { resolveOpenFoxMediaEndpoint } from '../constants/openfox-media-endpoints';
 import { isTuziCompatibleBaseUrl } from '../services/provider-routing/tuzi-api-endpoints';
 import {
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
@@ -68,6 +69,36 @@ export interface RemoteModelListItem {
   category?: string;
   tags?: string;
   supported_endpoint_types?: string[];
+  endpointPaths?: Record<string, string>;
+}
+
+async function fetchOpenFoxModelMetadata(baseUrl: string, signal?: AbortSignal): Promise<RemoteModelListItem[]> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, MODEL_DISCOVERY_TIMEOUT_MS);
+  signal?.addEventListener('abort', abort, { once: true });
+  let catalog;
+  try {
+    if (signal?.aborted) return [];
+    const response = await fetch(new URL('/api/pricing', baseUrl).href, { signal: controller.signal, credentials: 'omit' });
+    if (!response.ok) throw new Error(`OpenFox model metadata: HTTP ${response.status}`);
+    catalog = await response.json();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+  if (!Array.isArray(catalog?.data)) throw new Error('OpenFox model metadata is unavailable');
+  const endpointPaths: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(catalog.supported_endpoint || {})) {
+    if (typeof entry === 'string') endpointPaths[key] = entry;
+    else if (entry && typeof entry === 'object' && 'path' in entry && typeof entry.path === 'string'
+        && (!('method' in entry) || String(entry.method).toUpperCase() === 'POST')) endpointPaths[key] = entry.path;
+  }
+  return catalog.data.flatMap((row: { model_name?: string; category?: string; tags?: string; supported_endpoint_types?: string[] }) =>
+    typeof row?.model_name === 'string' ? [{
+      id: row.model_name, tags: row.tags, category: row.category,
+      supported_endpoint_types: row.supported_endpoint_types, endpointPaths,
+    }] : []);
 }
 
 export interface RuntimeModelDiscoveryState {
@@ -445,6 +476,9 @@ function inferModelTypeFromCategory(category?: unknown): ModelType | null {
 function inferDeclaredModelType(model: RemoteModelListItem): ModelType | null {
   const categoryType = inferModelTypeFromCategory(model.category);
   if (categoryType) return categoryType;
+  const endpoints = model.supported_endpoint_types;
+  if (resolveOpenFoxMediaEndpoint('video', endpoints)) return 'video';
+  if (resolveOpenFoxMediaEndpoint('image', endpoints) === '/v1/images/generations') return 'image';
   if (typeof model.tags !== 'string' || !model.tags.trim()) return null;
 
   // Marketplace tags are exact labels, not substrings or output categories.
@@ -1407,7 +1441,7 @@ function refreshPersistedModelConfig(
   }
   const staticConfig = getStaticModelConfig(model.id);
   if (staticConfig) {
-    const refreshed = cloneModelConfig(staticConfig);
+    const refreshed = { ...cloneModelConfig(staticConfig), supportedEndpointTypes: model.supportedEndpointTypes };
     if (useRemoteDisplayName) {
       refreshed.label = model.id;
       refreshed.shortLabel = model.id;
@@ -1834,7 +1868,7 @@ class RuntimeModelDiscoveryStore {
       const cached = this.getState(profileId);
       const saved = JSON.parse(localStorage.getItem(markerKey) || 'null');
       if (saved?.version === version && saved.signature === signature && cached.discoveredAt &&
-          cached.signature === signature && saved.discoveredAt === cached.discoveredAt) return;
+          cached.signature === signature && saved.discoveredAt === cached.discoveredAt && saved.mediaEndpoints === true) return;
     } catch { /* Storage restrictions must not block discovery. */ }
     const controller = new AbortController();
     const checkCredentials = () => {
@@ -1854,7 +1888,7 @@ class RuntimeModelDiscoveryStore {
       await discovery;
       checkCredentials();
       if (!controller.signal.aborted && this.discoveryRevisions.get(profileId) === sequence && this.getState(profileId).signature === signature) {
-        const marker = JSON.stringify({ version, signature, discoveredAt: this.getState(profileId).discoveredAt });
+        const marker = JSON.stringify({ version, signature, discoveredAt: this.getState(profileId).discoveredAt, mediaEndpoints: true });
         try { localStorage.setItem(markerKey, marker); } catch { /* Retry on the next startup if the marker cannot be saved. */ }
       }
     } catch (error) {
@@ -2400,13 +2434,20 @@ class RuntimeModelDiscoveryStore {
       assertCurrent();
       let metadata: readonly RemoteModelListItem[] =
         options.modelMetadata || [];
+      let catalogUnavailable = false;
       try {
-        metadata = (await options.loadModelMetadata?.()) || metadata;
+        if (options.loadModelMetadata) metadata = await options.loadModelMetadata();
+        else if (!options.modelMetadata && isSavedOpenFoxBaseUrl(normalizedBaseUrl) &&
+            parsedData.some(item => typeof item?.id === 'string' && (!item.category || !item.supported_endpoint_types))) {
+          metadata = await fetchOpenFoxModelMetadata(normalizedBaseUrl, options.signal);
+        }
       } catch {
         // Pricing and classification are optional; they cannot grant model access.
+        catalogUnavailable = true;
       }
       assertCurrent();
       const metadataById = new Map(metadata.map((model) => [model.id, model]));
+      const previousById = new Map(retainedModels.map(model => [model.id, model]));
 
       const adaptedModels: ModelConfig[] = [];
       const seen = new Set<string>();
@@ -2414,15 +2455,23 @@ class RuntimeModelDiscoveryStore {
       for (const item of parsedData) {
         if (!item || typeof item !== 'object' || typeof item.id !== 'string')
           continue;
+        const supplemental = metadataById.get(item.id);
+        const previous = catalogUnavailable ? previousById.get(item.id) : undefined;
         const remoteModel = {
-          ...metadataById.get(item.id),
+          category: previous?.type,
+          ...supplemental,
           ...item,
           id: item.id,
         } as RemoteModelListItem;
+        const types = item.supported_endpoint_types ?? supplemental?.supported_endpoint_types ?? previous?.supportedEndpointTypes;
+        remoteModel.supported_endpoint_types = Array.isArray(types)
+          ? types.filter((value): value is string => typeof value === 'string')
+            .map(type => supplemental?.endpointPaths?.[type] ?? type) : undefined;
         const adapted = adaptRuntimeModel(remoteModel);
         if (!adapted || seen.has(adapted.id)) {
           continue;
         }
+        if (remoteModel.supported_endpoint_types?.length) adapted.supportedEndpointTypes = remoteModel.supported_endpoint_types;
         if (useRemoteDisplayName) {
           adapted.label = remoteModel.id;
           adapted.shortLabel = remoteModel.id;

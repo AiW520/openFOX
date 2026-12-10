@@ -3,6 +3,7 @@ import { inferBindingsForProviderModel } from '../../services/provider-routing/b
 import { getEffectiveVideoCompatibleParams } from '../../services/video-binding-utils';
 import { resolveAdapterForModel } from '../../services/model-adapters';
 import { isSeedance2ModelId } from '../../utils/seedance-model';
+import { isSavedOpenFoxBaseUrl } from '../../utils/provider-base-url';
 import {
   describeNativeModel,
   applyNativeAdapterContract,
@@ -12,7 +13,7 @@ import {
 /** Resolve the same registered adapters as OpenTu without importing its channels. */
 export function localVideoContract(model: string, baseUrl = '') {
   const adapter = resolveAdapterForModel(model, 'video');
-  const adapterId = isSeedance2ModelId(model)
+  const adapterId = isSavedOpenFoxBaseUrl(baseUrl) ? 'gemini-video-adapter' : isSeedance2ModelId(model)
     ? 'seedance-2-video-adapter'
     : /^doubao-seedance-(1-5-pro|1-0-pro(?:-fast)?|1-0-lite)_(480p|720p|1080p)$/i.test(
         model

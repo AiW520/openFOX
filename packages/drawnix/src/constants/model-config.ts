@@ -261,6 +261,8 @@ export interface VideoModelDefaults {
  * 模型配置接口
  */
 export interface ModelConfig {
+  /** Endpoints advertised for this model by the gateway during discovery. */
+  supportedEndpointTypes?: string[];
   /** 模型 ID（用于 API 调用） */
   id: string;
   /** 完整显示名称（用于设置弹窗等） */

@@ -64,7 +64,7 @@ export function resolveAdapterForBinding(
   binding: ProviderModelBinding,
   kind: ModelKind
 ): ModelAdapter | undefined {
-  if (kind === 'image' && binding.modelId === SEEDREAM_FLASH_MODEL_ID && !(binding.source === 'manual' && binding.submitPath === '/v1/images/generations') &&
+  if (kind === 'image' && binding.modelId === SEEDREAM_FLASH_MODEL_ID && binding.submitPath !== '/v1/images/generations' &&
       ['openai.images.generations', 'openai.images.edits', 'openai.async.media'].includes(binding.protocol)) {
     return findImageAdapterBySchema(SEEDREAM_FLASH_REQUEST_SCHEMA);
   }

@@ -1,4 +1,5 @@
 import { isSavedOpenFoxBaseUrl } from '../../utils/provider-base-url';
+import { openFoxModelEndpoint } from '../../constants/openfox-media-endpoints';
 import { NANO_BANANA_3_MODEL_ID, usesNanoBananaImageBinding } from '../../constants/nano-banana';
 import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
 import { getSunoNativeAction, isSunoNativeModel } from '../suno-native';
@@ -942,7 +943,7 @@ function getDiscoveredEndpointPriority(
   return 140;
 }
 
-export function openFoxVideoEndpointBinding(profileId: string, modelId: string, endpoint?: string) {
+export function openFoxVideoEndpointBinding(profileId: string, modelId: string, endpoint?: string, source: ProviderModelBinding['source'] = 'manual') {
   if (endpoint !== '/v1/videos' && endpoint !== '/v1/video/generations') return undefined;
   const standard = endpoint === '/v1/videos';
   return buildBinding({ id: profileId }, { id: modelId, type: 'video' }, {
@@ -951,7 +952,7 @@ export function openFoxVideoEndpointBinding(profileId: string, modelId: string, 
     responseSchema: standard ? 'openai.async.task' : 'openfox.video.task',
     submitPath: endpoint, pollPathTemplate: endpoint + '/{taskId}', baseUrlStrategy: 'trim-v1',
     metadata: { video: { downloadPathTemplate: '/v1/videos/{taskId}/content' } },
-    source: 'manual', priority: 900, confidence: 'high',
+    source, priority: 900, confidence: 'high',
   });
 }
 
@@ -961,8 +962,16 @@ export function inferBindingsForProviderModel(
   endpointHints?: Record<string, PricingEndpointInfo> | null
 ): ProviderModelBinding[] {
   let bindings: ProviderModelBinding[];
-  const endpoint = isSavedOpenFoxBaseUrl(profile.baseUrl) && Array.isArray(profile.mediaEndpoints)
-    ? profile.mediaEndpoints.find(choice => choice?.modelId === model.id)?.endpoint : undefined;
+  const openFox = isSavedOpenFoxBaseUrl(profile.baseUrl);
+  const route = openFox ? openFoxModelEndpoint(model, profile.mediaEndpoints) : undefined;
+  const endpoint = route?.path;
+  const source = route?.source ?? 'template';
+  if (model.type === 'image' && endpoint === '/v1/chat/completions') {
+    return [buildBinding(profile, model, {
+      protocol: 'openai.chat.completions', requestSchema: 'openai.chat.image', responseSchema: 'openai.chat.choices',
+      submitPath: endpoint, baseUrlStrategy: 'trim-v1', source, priority: 900, confidence: 'high',
+    })];
+  }
   if (model.type === 'image' && (endpoint === '/v1/images/generations' || endpoint === '/v1beta/models/{model}:generateContent')) {
     const google = endpoint.endsWith(':generateContent');
     if (!google && isGptImageModel(model)) {
@@ -972,11 +981,12 @@ export function inferBindingsForProviderModel(
       protocol: google ? 'google.generateContent' : 'openai.images.generations',
       requestSchema: google ? 'google.generate-content.image-inline' : 'openai.image.basic-json',
       responseSchema: google ? 'google.generate-content.parts' : 'openai.image.data',
-      submitPath: endpoint, baseUrlStrategy: 'trim-v1', source: 'manual', priority: 900, confidence: 'high',
+      ...(google && usesNanoBananaImageBinding(model.id) ? { metadata: { image: { maxImageCount: 14 } } } : {}),
+      submitPath: endpoint, baseUrlStrategy: 'trim-v1', source, priority: 900, confidence: 'high',
     })];
   }
   if (model.type === 'video') {
-    const binding = openFoxVideoEndpointBinding(profile.id, model.id, endpoint);
+    const binding = openFoxVideoEndpointBinding(profile.id, model.id, endpoint, source);
     if (binding) return [binding];
   }
   // Native Suno IDs remain audio even in stale catalogs marked as chat models.
