@@ -470,6 +470,7 @@ export function getResolvedVideoBindingMetadata(
   binding?: ProviderModelBinding | null,
   params?: Record<string, unknown> | null
 ): ProviderVideoBindingMetadata | null {
+  if (isOpenFoxVideoBinding(binding)) return binding?.metadata?.video || null;
   const staticMetadata = buildStaticSoraMetadata(modelId);
   const bindingMetadata = binding?.metadata?.video || null;
   const frontendMetadata = buildFrontendSoraMetadata(modelId, binding, params);
@@ -744,10 +745,33 @@ export function resolveVideoPollPathForModel(
   binding?: ProviderModelBinding | null,
   params?: Record<string, unknown> | null
 ): string {
-  if (isMiniMaxH3Model(modelId)) {
+  if (!isOpenFoxVideoBinding(binding) && isMiniMaxH3Model(modelId)) {
     return resolveTemplatePath(MINIMAX_H3_VIDEO_POLL_PATH, videoId);
   }
   return resolveVideoPollPath(videoId, binding, params);
+}
+
+export function isOpenFoxVideoBinding(binding?: ProviderModelBinding | null) {
+  return binding?.requestSchema === 'openfox.video.create' || binding?.requestSchema === 'openfox.video.generations';
+}
+
+/** OpenFox returns a TaskDto envelope on the generations route and an OpenAI video on /videos. */
+export function parseVideoTaskResponse(raw: Record<string, any>, binding?: ProviderModelBinding | null, model?: string | null, id?: string) {
+  if (binding?.requestSchema === 'openfox.video.generations') {
+    if (raw.code && raw.code !== 'success' && raw.code !== 200) {
+      return { id, status: 'failed', error: raw.message || raw.error || String(raw.code) };
+    }
+    const task = raw?.data ?? raw;
+    const status = String(task?.status || '').toLowerCase();
+    const progress = Number.parseInt(task?.progress, 10);
+    return {
+      ...task, id: task?.task_id || task?.id || id,
+      status: ['success', 'succeeded'].includes(status) ? 'completed' : ['failure', 'cancelled', 'canceled'].includes(status) ? 'failed' : status,
+      url: task?.result_url || task?.url, error: task?.fail_reason || task?.error,
+      progress: Number.isFinite(progress) ? progress : undefined,
+    };
+  }
+  return !isOpenFoxVideoBinding(binding) && isMiniMaxH3Model(model) ? normalizeMiniMaxH3VideoResponse(raw, id) : raw;
 }
 
 export function shouldDownloadVideoContent(
@@ -808,7 +832,7 @@ export async function downloadVideoContentToLocalUrl(params: {
       params.modelId,
       params.binding
     ),
-    baseUrlStrategy: params.modelId && getTuziVideoModelConfig(params.modelId) ? 'ensure-v1' : params.binding?.baseUrlStrategy,
+    baseUrlStrategy: !isOpenFoxVideoBinding(params.binding) && params.modelId && getTuziVideoModelConfig(params.modelId) ? 'ensure-v1' : params.binding?.baseUrlStrategy,
     method: 'GET',
     headers: {
       Accept: 'video/*,application/octet-stream',

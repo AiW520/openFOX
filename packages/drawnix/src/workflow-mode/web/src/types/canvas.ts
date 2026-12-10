@@ -94,7 +94,7 @@ export type CanvasNodeMetadata = {
     durationMs?: number;
     videoTaskId?: string;
     videoTaskProvider?: "openai" | "gemini" | "native" | "plugin";
-    videoTaskProtocol?: "minimax-h3-v2" | "kling-text2video" | "kling-image2video";
+    videoTaskProtocol?: import("../services/api/video").VideoGenerationTask["protocol"];
     videoTaskTuziCredential?: { channelId: string; credentialId: string };
     groupId?: string;
     interactive?: boolean; // Plugin node interaction/move state; see CanvasNodeDefinition.interactionToggle.

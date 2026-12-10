@@ -34,6 +34,8 @@ import {
   extractInlineVideoUrl,
   isMiniMaxH3Model,
   normalizeMiniMaxH3VideoResponse,
+  isOpenFoxVideoBinding,
+  parseVideoTaskResponse,
   resolveVideoPollPathForModel,
   resolveVideoSubmission,
   shouldDownloadVideoContent,
@@ -451,7 +453,8 @@ class VideoAPIService {
         binding,
         params
       ),
-      baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : routeModelId && getTuziVideoModelConfig(routeModelId) ? 'ensure-v1' : binding?.baseUrlStrategy,
+      baseUrlStrategy: isOpenFoxVideoBinding(binding) ? binding?.baseUrlStrategy :
+        isMiniMaxH3 ? 'trim-v1' : routeModelId && getTuziVideoModelConfig(routeModelId) ? 'ensure-v1' : binding?.baseUrlStrategy,
       method: 'GET',
     });
 
@@ -468,9 +471,7 @@ class VideoAPIService {
     }
 
     const rawResult = await response.json();
-    const result = isMiniMaxH3
-      ? normalizeMiniMaxH3VideoResponse(rawResult, videoId)
-      : rawResult;
+    const result = parseVideoTaskResponse(rawResult, binding, routeModelId, videoId);
     // console.log('[VideoAPI] Query response:', JSON.stringify(result, null, 2));
     return result;
   }

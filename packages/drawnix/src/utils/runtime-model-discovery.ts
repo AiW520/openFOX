@@ -1,4 +1,4 @@
-import { NANO_BANANA_3_MODEL_ID, usesNanoBananaImageBinding } from '../constants/nano-banana';
+import { usesNanoBananaImageBinding } from '../constants/nano-banana';
 import { isSunoNativeModel } from '../services/suno-native';
 import {
   type ModelConfig,
@@ -1447,7 +1447,7 @@ function decorateRuntimeModels(
   return models.map((model) => {
     // Refresh known image metadata even when an older catalog classified
     // the model as text. Explicit manual configurations remain authoritative.
-    if ((isGPTImage26ModelId(model.id) || model.id === NANO_BANANA_3_MODEL_ID) && !(model.tags || []).includes('manual')) {
+    if ((isGPTImage26ModelId(model.id) || usesNanoBananaImageBinding(model.id)) && !(model.tags || []).includes('manual')) {
       return attachRuntimeSource(
         profileId,
         refreshPersistedModelConfig(model, useRemoteDisplayName)

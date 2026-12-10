@@ -1,5 +1,9 @@
 import { readWorkflowTask, runLocalWorkflowTask, recoverWorkflowTask, WorkflowTaskFailed } from "../workflow-local-task";
 import axios from "axios";
+import { geminiSettings } from "../../../../../utils/settings-manager";
+import { isSavedOpenFoxBaseUrl } from "../../../../../utils/provider-base-url";
+import { openFoxVideoEndpointBinding } from "../../../../../services/provider-routing/binding-inference";
+import { submitVideoGeneration, queryVideoStatus } from "../../../../../services/media-api/video-api";
 import { isMiniMaxH3Model, normalizeMiniMaxH3VideoResponse, resolveVideoSubmission, extractInlineVideoUrl } from "../../../../../services/video-binding-utils";
 import { prepareMiniMaxH3Submission } from "../../../../../services/minimax-h3-video-workflow";
 import localforage from "localforage";
@@ -31,7 +35,7 @@ type VideoMediaOptions = RequestOptions & { videos?: ReferenceVideo[]; audios?: 
 const apiText = (key: string, options?: Record<string, unknown>) => i18n.t(`apiErrors.${key}`, options);
 
 export type VideoGenerationResult = { blob?: Blob; url?: string; mimeType?: string };
-export type VideoGenerationTask = { id: string; provider: "openai" | "gemini" | "plugin" | "native"; protocol?: "minimax-h3-v2" | "kling-text2video" | "kling-image2video"; model: string };
+export type VideoGenerationTask = { id: string; provider: "openai" | "gemini" | "plugin" | "native"; protocol?: "minimax-h3-v2" | "kling-text2video" | "kling-image2video" | "openfox-video-generations"; model: string };
 type GeminiInlineData = { bytesBase64Encoded: string; mimeType: string };
 type GeminiVideoOperation = {
     name?: string;
@@ -121,6 +125,27 @@ async function createVideoGenerationTaskInternal(config: AiConfig, prompt: strin
         return { id: taskId, provider: "native", model: selectedModel };
     }
     assertVideoConfig(requestConfig, requestConfig.model);
+    const endpoint = isSavedOpenFoxBaseUrl(requestConfig.baseUrl)
+        ? geminiSettings.get().mediaEndpoints?.find(choice => choice.modelId === requestConfig.model)?.endpoint : undefined;
+    const binding = openFoxVideoEndpointBinding("workflow-local", requestConfig.model, endpoint);
+    if (binding) {
+        const entry = nativeModel(config, "video", selectedModel);
+        const params = entry && !entry.unavailableReason ? getNativeParameterValues(config, selectedModel, "video") : {};
+        const mediaUrls = async (items: (ReferenceVideo | ReferenceAudio)[], audio: boolean) =>
+            Promise.all(items.map(async item => item.url.startsWith("blob:") || (!item.url && item.storageKey)
+                ? readFileAsDataUrl(await referenceMediaToFile(item, audio ? "ref.mp3" : "ref.mp4", audio ? "invalidReferenceAudio" : "invalidReferenceVideo", options))
+                : item.url));
+        const id = await submitVideoGeneration({
+            model: requestConfig.model, prompt, duration: String(params.duration ?? config.videoSeconds),
+            size: String(params.size || normalizeVideoSize(config.size, config.vquality) || ''),
+            referenceImages: await Promise.all(references.map(image => imageToDataUrl(image))),
+            params: { ...params,
+                ...(options?.videos?.length ? { input_videos: await mediaUrls(options.videos, false) } : {}),
+                ...(options?.audios?.length ? { input_audios: await mediaUrls(options.audios, true) } : {}),
+            },
+        }, { ...requestConfig, binding }, options?.signal);
+        return { id, provider: "openai", model: selectedModel, protocol: endpoint === "/v1/video/generations" ? "openfox-video-generations" : undefined };
+    }
     if (requestConfig.apiFormat === "gemini") return createGeminiVideoTask(requestConfig, selectedModel, prompt, references, options);
     const contract = nativeModel(config, "video", selectedModel);
     const params = contract ? getNativeParameterValues(config, selectedModel, "video") : undefined;
@@ -328,15 +353,19 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
 
 async function pollOpenAIVideoTask(config: AiConfig, task: VideoGenerationTask, options?: RequestOptions): Promise<VideoGenerationTaskState> {
     try {
-        const video = unwrapVideoResponse((await axios.get<ApiVideoResponse>(aiApiUrl(config, `/videos/${task.id}`), { headers: aiHeaders(config), signal: options?.signal })).data);
-        const url = extractInlineVideoUrl(video) || videoResultUrl(video);
+        const generic = task.protocol === "openfox-video-generations";
+        const video = generic
+            ? await queryVideoStatus(task.id, { ...config, binding: openFoxVideoEndpointBinding("workflow-local", config.model, "/v1/video/generations") }, options?.signal)
+            : unwrapVideoResponse((await axios.get<ApiVideoResponse>(aiApiUrl(config, `/videos/${encodeURIComponent(task.id)}`), { headers: aiHeaders(config), signal: options?.signal })).data);
+        if (generic && (video.status === "failed" || video.status === "error")) return { status: "failed", error: readApiErrorMessage(video.error) || apiText("videoGenerationFailed") };
+        const url = extractInlineVideoUrl(video) || videoResultUrl(video as VideoResponse);
         if (url) return { status: "completed", result: await videoResultFromUrl(url, options) };
         if (["completed", "complete", "succeeded", "succeed", "success", "done"].includes(String(video.status || "").toLowerCase())) {
             const content = await axios.get<Blob>(aiApiUrl(config, `/videos/${task.id}/content`), { headers: aiHeaders(config), responseType: "blob", signal: options?.signal });
             await assertVideoBlob(content.data);
             return { status: "completed", result: { blob: content.data } };
         }
-        if (["failed", "failure", "error", "cancelled", "canceled"].includes(String(video.status || "").toLowerCase())) return { status: "failed", error: readApiErrorMessage(video.error?.message) || apiText("videoGenerationFailed") };
+        if (["failed", "failure", "error", "cancelled", "canceled"].includes(String(video.status || "").toLowerCase())) return { status: "failed", error: readApiErrorMessage(typeof video.error === "string" ? video.error : video.error?.message) || apiText("videoGenerationFailed") };
         return { status: "pending" };
     } catch (error) {
         throw new Error(readAxiosError(error, apiText("videoTaskQueryFailed")));

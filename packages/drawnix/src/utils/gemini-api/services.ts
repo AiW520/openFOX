@@ -293,7 +293,7 @@ export async function generateImageDirect(
 
   try {
     const validatedConfig = await validateAndEnsureConfig(runtimeConfig);
-    if (modelName === SEEDREAM_FLASH_MODEL_ID) {
+    if (modelName === SEEDREAM_FLASH_MODEL_ID && validatedConfig.binding?.source !== 'manual') {
       const { seedreamFlashImageAdapter } = await import(
         '../../services/model-adapters/seedream-flash-adapter'
       );

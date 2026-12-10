@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL_API_BASE_URL } from '../../utils/provider-base-url';
+import { isSavedOpenFoxBaseUrl } from '../../utils/provider-base-url';
 import { NANO_BANANA_3_MODEL_ID, usesNanoBananaImageBinding } from '../../constants/nano-banana';
 import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
 import { getSunoNativeAction, isSunoNativeModel } from '../suno-native';
@@ -48,8 +48,8 @@ function buildBindingId(
 }
 
 function buildBinding(
-  profile: ProviderProfileSnapshot,
-  model: ModelConfig,
+  profile: Pick<ProviderProfileSnapshot, 'id'>,
+  model: Pick<ModelConfig, 'id' | 'type'>,
   binding: Omit<
     ProviderModelBinding,
     'id' | 'profileId' | 'modelId' | 'operation'
@@ -414,7 +414,7 @@ function inferImageBindings(
     isGptImageModel(model) ||
     (isTuziProfile(profile) && isTuziGPTImageAlias(model.id));
   const nativeNanoBanana = usesNanoBananaImageBinding(model.id);
-  const openFoxBanana3 = model.id === NANO_BANANA_3_MODEL_ID && profile.baseUrl.replace(/\/+$/, '') === DEFAULT_MODEL_API_BASE_URL;
+  const useNativeBanana = nativeNanoBanana && (isTuziProfile(profile) || isSavedOpenFoxBaseUrl(profile.baseUrl));
 
   if (model.id === SEEDREAM_FLASH_MODEL_ID) {
     return [buildBinding(profile, model, {
@@ -494,7 +494,7 @@ function inferImageBindings(
 
   if (
     (profile.providerType === 'gemini-compatible' && isGeminiImageModel) ||
-    ((isTuziProfile(profile) && nativeNanoBanana) || openFoxBanana3)
+    useNativeBanana
   ) {
     bindings.push(
       buildBinding(profile, model, {
@@ -516,7 +516,7 @@ function inferImageBindings(
   if (
     (profile.providerType === 'openai-compatible' ||
       profile.providerType === 'custom') &&
-    !((isTuziProfile(profile) && nativeNanoBanana) || openFoxBanana3)
+    !useNativeBanana
   ) {
     const genericPriority =
       profile.providerType === 'openai-compatible' ? 320 : 160;
@@ -900,7 +900,8 @@ function shouldUseDiscoveredEndpointHintForModel(
   profile: ProviderProfileSnapshot,
   model: ModelConfig
 ): boolean {
-  if (model.id === NANO_BANANA_3_MODEL_ID && (isTuziProfile(profile) || profile.baseUrl.replace(/\/+$/, '') === DEFAULT_MODEL_API_BASE_URL)) return hint.protocol === 'google.generateContent';
+  if ((usesNanoBananaImageBinding(model.id) && isSavedOpenFoxBaseUrl(profile.baseUrl)) ||
+      (model.id === NANO_BANANA_3_MODEL_ID && isTuziProfile(profile))) return hint.protocol === 'google.generateContent';
   if (model.id === SEEDREAM_FLASH_MODEL_ID) return false;
   if (isSunoNativeModel(model.id)) return false;
   if (isSunoV2Model(model.id)) {
@@ -941,12 +942,43 @@ function getDiscoveredEndpointPriority(
   return 140;
 }
 
+export function openFoxVideoEndpointBinding(profileId: string, modelId: string, endpoint?: string) {
+  if (endpoint !== '/v1/videos' && endpoint !== '/v1/video/generations') return undefined;
+  const standard = endpoint === '/v1/videos';
+  return buildBinding({ id: profileId }, { id: modelId, type: 'video' }, {
+    protocol: 'openai.async.video',
+    requestSchema: standard ? 'openfox.video.create' : 'openfox.video.generations',
+    responseSchema: standard ? 'openai.async.task' : 'openfox.video.task',
+    submitPath: endpoint, pollPathTemplate: endpoint + '/{taskId}', baseUrlStrategy: 'trim-v1',
+    metadata: { video: { downloadPathTemplate: '/v1/videos/{taskId}/content' } },
+    source: 'manual', priority: 900, confidence: 'high',
+  });
+}
+
 export function inferBindingsForProviderModel(
   profile: ProviderProfileSnapshot,
   model: ModelConfig,
   endpointHints?: Record<string, PricingEndpointInfo> | null
 ): ProviderModelBinding[] {
   let bindings: ProviderModelBinding[];
+  const endpoint = isSavedOpenFoxBaseUrl(profile.baseUrl) && Array.isArray(profile.mediaEndpoints)
+    ? profile.mediaEndpoints.find(choice => choice?.modelId === model.id)?.endpoint : undefined;
+  if (model.type === 'image' && (endpoint === '/v1/images/generations' || endpoint === '/v1beta/models/{model}:generateContent')) {
+    const google = endpoint.endsWith(':generateContent');
+    if (!google && isGptImageModel(model)) {
+      return inferImageBindings({ ...profile, providerType: 'openai-compatible', imageApiCompatibility: 'openai-gpt-image', preferAsyncImageEndpoint: false }, model);
+    }
+    return [buildBinding(profile, model, {
+      protocol: google ? 'google.generateContent' : 'openai.images.generations',
+      requestSchema: google ? 'google.generate-content.image-inline' : 'openai.image.basic-json',
+      responseSchema: google ? 'google.generate-content.parts' : 'openai.image.data',
+      submitPath: endpoint, baseUrlStrategy: 'trim-v1', source: 'manual', priority: 900, confidence: 'high',
+    })];
+  }
+  if (model.type === 'video') {
+    const binding = openFoxVideoEndpointBinding(profile.id, model.id, endpoint);
+    if (binding) return [binding];
+  }
   // Native Suno IDs remain audio even in stale catalogs marked as chat models.
   if (isSunoNativeModel(model.id) || isSunoV2Model(model.id)) model = { ...model, type: 'audio' };
   switch (model.type) {

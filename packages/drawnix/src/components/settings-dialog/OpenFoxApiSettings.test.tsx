@@ -1,0 +1,64 @@
+import 'fake-indexeddb/auto';
+import React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { OpenFoxApiSettings } from './OpenFoxApiSettings';
+import { geminiSettings, settingsManager } from '../../utils/settings-manager';
+import { runtimeModelDiscovery } from '../../utils/runtime-model-discovery';
+import { getModelConfig } from '../../constants/model-config';
+import { resolveInvocationPlanFromRoute } from '../../services/provider-routing';
+import { generateVideo } from '../../services/media-api/video-api';
+import { DRAWNIX_SETTINGS_KEY } from '../../constants/storage';
+
+it('saves independent media routes and uses the video route for submission and polling', async () => {
+  await settingsManager.waitForInitialization();
+  const image = getModelConfig('gemini-nano-banana-2.1')!;
+  const video = getModelConfig('MiniMax-H3')!;
+  const state = runtimeModelDiscovery.getState();
+  vi.spyOn(runtimeModelDiscovery, 'getState').mockReturnValue({ ...state, models: [image, video] });
+  await geminiSettings.update({ apiKey: 'test-key', mediaEndpoints: [] });
+  render(<OpenFoxApiSettings />);
+  const panel = within(screen.getByRole('group', { name: '模型生成接口' }));
+  const select = panel.getByLabelText('生成接口') as HTMLSelectElement;
+  await waitFor(() => expect(select.closest('fieldset')?.disabled).toBe(false));
+  const imagePath = () => resolveInvocationPlanFromRoute('image', image.id)?.binding.submitPath;
+  expect(imagePath()).toContain(':generateContent');
+  const choose = async (path: string) => {
+    fireEvent.change(select, { target: { value: path } });
+    await waitFor(() => {
+      expect(select.value).toBe(path);
+      expect(select.closest('fieldset')?.disabled).toBe(false);
+    });
+  };
+  await choose('/v1/images/generations');
+  await waitFor(() => expect(imagePath()).toBe('/v1/images/generations'));
+  fireEvent.change(panel.getByLabelText('模型'), { target: { value: video.id } });
+  expect(select.value).toBe('');
+  for (const path of ['/v1/videos', '/v1/video/generations']) {
+    await choose(path);
+    const plan = resolveInvocationPlanFromRoute('video', video.id)!;
+    const standard = path === '/v1/videos';
+    const fetchImpl = vi.fn().mockResolvedValueOnce(Response.json(standard ? { id: 'remote' } : { task_id: 'remote' }))
+      .mockResolvedValueOnce(Response.json(standard ? { id: 'remote', status: 'completed', video_url: 'https://cdn.example/movie.mp4' }
+        : { code: 'success', data: { task_id: 'remote', status: 'SUCCESS', result_url: 'https://cdn.example/movie.mp4' } }));
+    const result = await generateVideo({ model: video.id, prompt: 'test', duration: 5 }, { ...plan.provider, binding: plan.binding, fetchImpl });
+    expect(result.url).toBe('https://cdn.example/movie.mp4');
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([`https://api.aiw520.com${path}`, `https://api.aiw520.com${path}/remote`]);
+    const { body } = fetchImpl.mock.calls[0][1];
+    if (standard) expect(body.get('model')).toBe(video.id);
+    else expect(JSON.parse(body)).toMatchObject({ model: video.id, prompt: 'test', duration: 5 });
+  }
+  fireEvent.change(panel.getByLabelText('模型'), { target: { value: image.id } });
+  expect(select.value).toBe('/v1/images/generations');
+  await choose('');
+  await waitFor(() => expect(imagePath()).toContain(':generateContent'));
+  expect(geminiSettings.get().mediaEndpoints).toEqual([{ modelId: video.id, endpoint: '/v1/video/generations' }]);
+  expect(JSON.parse(localStorage.getItem(DRAWNIX_SETTINGS_KEY)!).gemini.mediaEndpoints).toEqual(geminiSettings.get().mediaEndpoints);
+  const binding = resolveInvocationPlanFromRoute('video', video.id)!.binding;
+  const fetchImpl = vi.fn().mockResolvedValueOnce(Response.json({ task_id: 'failed-task' }))
+    .mockResolvedValueOnce(Response.json({ code: 'success', data: { status: 'FAILURE', fail_reason: 'provider rejected video' } }));
+  await expect(generateVideo({ model: video.id, prompt: 'test' }, {
+    baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test-key', binding, fetchImpl,
+  })).rejects.toThrow('provider rejected video');
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});

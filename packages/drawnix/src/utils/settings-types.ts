@@ -6,6 +6,7 @@ import type {
 import type { ProviderPricingCache } from './model-pricing-types';
 
 export interface GeminiSettings {
+  mediaEndpoints?: import('../constants/openfox-media-endpoints').ModelEndpointChoice[];
   apiKey: string;
   baseUrl: string;
   chatModel?: string;

@@ -2486,8 +2486,7 @@ describe('provider routing', () => {
     );
   });
 
-  it('routes Nano Banana 3 on OpenFox through native image generation', () => {
-    const modelId = 'gemini-nano-banana-3';
+  it.each(['gemini-nano-banana-3', 'gemini-nano-banana-2.1'])('routes %s on OpenFox through native image generation', (modelId) => {
     const profile = {
       id: 'openfox',
       name: 'OpenFox',

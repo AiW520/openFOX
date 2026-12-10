@@ -180,6 +180,7 @@ export interface ProviderProfileSnapshot
     | 'extraHeaders'
   > {
   authType: ProviderAuthStrategy;
+  mediaEndpoints?: import('../../constants/openfox-media-endpoints').ModelEndpointChoice[];
 }
 
 export interface ResolvedProviderContext {

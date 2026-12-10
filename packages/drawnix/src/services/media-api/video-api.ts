@@ -35,7 +35,8 @@ import {
   downloadVideoContentToLocalUrl,
   extractInlineVideoUrl,
   isMiniMaxH3Model,
-  normalizeMiniMaxH3VideoResponse,
+  isOpenFoxVideoBinding,
+  parseVideoTaskResponse,
   resolveVideoPollPathForModel,
   resolveVideoSubmission,
   shouldDownloadVideoContent,
@@ -208,8 +209,10 @@ export async function submitVideoGeneration(
     config.binding,
     params.params as Record<string, string> | undefined
   );
-  const isMiniMaxH3 = isMiniMaxH3Model(model);
-  const tuziBody = await buildTuziVideoRequest({
+  const explicitEndpoint = isOpenFoxVideoBinding(config.binding);
+  const generations = config.binding?.requestSchema === 'openfox.video.generations';
+  const isMiniMaxH3 = !explicitEndpoint && isMiniMaxH3Model(model);
+  const tuziBody = explicitEndpoint ? undefined : await buildTuziVideoRequest({
     ...params, model, duration: secondsParam,
   }, async (url) => {
     const response = await fetchFn(url, { signal });
@@ -222,21 +225,26 @@ export async function submitVideoGeneration(
   formData.append('model', submission.model);
   formData.append('prompt', params.prompt);
 
-  if (submission.duration && !durationEncodedInModel(submission.model)) {
+  if (submission.duration && (explicitEndpoint || !durationEncodedInModel(submission.model))) {
     formData.append(submission.durationField, String(submission.duration));
   }
 
-  appendVideoOutputParams(formData, model, params.size, params.params);
-  appendVeoAdvancedMetadata(
+  if (explicitEndpoint) {
+    if (params.size) formData.append('size', params.size);
+    if (params.params && Object.keys(params.params).length) formData.append('metadata', JSON.stringify(params.params));
+  } else {
+    appendVideoOutputParams(formData, model, params.size, params.params);
+    appendVeoAdvancedMetadata(
     formData,
     model,
     params.params,
     config.binding?.metadata?.video
-  );
+    );
+  }
 
   // 处理参考图片（体积控制在 1MB 内，与图片生成一致）
   if (
-    !isMiniMaxH3 && !tuziBody &&
+    !generations && !isMiniMaxH3 && !tuziBody &&
     params.referenceImages &&
     params.referenceImages.length > 0
   ) {
@@ -275,14 +283,18 @@ export async function submitVideoGeneration(
       )
     : null;
   const submitPath =
-    miniMaxSubmission?.path || (getTuziVideoModelConfig(model) ? '/videos' : config.binding?.submitPath || '/v1/videos');
+    miniMaxSubmission?.path || (!explicitEndpoint && getTuziVideoModelConfig(model) ? '/videos' : config.binding?.submitPath || '/v1/videos');
+  const jsonBody = generations ? {
+    model, prompt: params.prompt, duration: secondsParam, size: params.size,
+    images: params.referenceImages, metadata: params.params,
+  } : tuziBody || miniMaxSubmission?.body;
 
   const response = await providerTransport.send(providerContext, {
     path: submitPath,
-    baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : getTuziVideoModelConfig(model) ? 'ensure-v1' : config.binding?.baseUrlStrategy,
+    baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : !explicitEndpoint && getTuziVideoModelConfig(model) ? 'ensure-v1' : config.binding?.baseUrlStrategy,
     method: 'POST',
-    headers: isMiniMaxH3 || tuziBody ? { 'Content-Type': 'application/json' } : undefined,
-    body: tuziBody ? JSON.stringify(tuziBody) : isMiniMaxH3 ? JSON.stringify(miniMaxSubmission!.body) : formData,
+    headers: jsonBody ? { 'Content-Type': 'application/json' } : undefined,
+    body: jsonBody ? JSON.stringify(jsonBody) : formData,
     signal,
     fetcher: fetchFn,
   });
@@ -301,7 +313,7 @@ export async function submitVideoGeneration(
   }
 
   const rawData = await response.json();
-  const data = isMiniMaxH3 ? normalizeMiniMaxH3VideoResponse(rawData) : rawData;
+  const data = parseVideoTaskResponse(rawData, config.binding, model);
   const apiRequestId = readVideoSubmissionRequestId(response, rawData);
 
   if (data.status === 'failed') {
@@ -345,7 +357,6 @@ export async function queryVideoStatus(
   const fetchFn = config.fetchImpl || fetch;
   const baseUrl = normalizeApiBase(config.baseUrl);
   const providerContext = buildProviderContextFromApiConfig(config, baseUrl);
-  const isMiniMaxH3 = isMiniMaxH3Model(config.defaultModel);
 
   const response = await providerTransport.send(providerContext, {
     path: resolveVideoPollPathForModel(
@@ -354,7 +365,7 @@ export async function queryVideoStatus(
       config.binding,
       config.params
     ),
-    baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : config.defaultModel && getTuziVideoModelConfig(config.defaultModel) ? 'ensure-v1' : config.binding?.baseUrlStrategy,
+    baseUrlStrategy: videoQueryBaseStrategy(config),
     method: 'GET',
     signal,
     fetcher: fetchFn,
@@ -368,9 +379,13 @@ export async function queryVideoStatus(
   }
 
   const data = await response.json();
-  return isMiniMaxH3
-    ? (normalizeMiniMaxH3VideoResponse(data, videoId) as VideoStatusResponse)
-    : data;
+  return parseVideoTaskResponse(data, config.binding, config.defaultModel, videoId);
+}
+
+function videoQueryBaseStrategy(config: VideoApiConfig) {
+  if (isOpenFoxVideoBinding(config.binding)) return config.binding?.baseUrlStrategy;
+  if (isMiniMaxH3Model(config.defaultModel)) return 'trim-v1';
+  return config.defaultModel && getTuziVideoModelConfig(config.defaultModel) ? 'ensure-v1' : config.binding?.baseUrlStrategy;
 }
 
 /**
@@ -390,7 +405,6 @@ export async function pollVideoUntilComplete(
   const fetchFn = config.fetchImpl || fetch;
   const baseUrl = normalizeApiBase(config.baseUrl);
   const providerContext = buildProviderContextFromApiConfig(config, baseUrl);
-  const isMiniMaxH3 = isMiniMaxH3Model(config.defaultModel);
 
   let attempts = 0;
   let consecutiveErrors = 0;
@@ -409,9 +423,7 @@ export async function pollVideoUntilComplete(
           config.binding,
           config.params
         ),
-        baseUrlStrategy: isMiniMaxH3
-          ? 'trim-v1'
-          : config.defaultModel && getTuziVideoModelConfig(config.defaultModel) ? 'ensure-v1' : config.binding?.baseUrlStrategy,
+        baseUrlStrategy: videoQueryBaseStrategy(config),
         signal,
         fetcher: fetchFn,
       });
@@ -445,12 +457,7 @@ export async function pollVideoUntilComplete(
       consecutiveErrors = 0;
 
       const rawData = await response.json();
-      const data: VideoStatusResponse = isMiniMaxH3
-        ? (normalizeMiniMaxH3VideoResponse(
-            rawData,
-            videoId
-          ) as VideoStatusResponse)
-        : rawData;
+      const data: VideoStatusResponse = parseVideoTaskResponse(rawData, config.binding, config.defaultModel, videoId);
       const status =
         data.status?.toLowerCase() as VideoStatusResponse['status'];
 
@@ -530,7 +537,7 @@ export async function generateVideo(
   params: VideoGenerationParams,
   config: VideoApiConfig,
   options: PollingOptions = {},
-  onRemoteId?: (remoteId: string, apiRequestId?: string) => void
+  onRemoteId?: (remoteId: string, apiRequestId?: string) => void | Promise<void>
 ): Promise<VideoGenerationResult> {
   const { signal } = options;
 
@@ -540,7 +547,7 @@ export async function generateVideo(
   const remoteId = await submitVideoGeneration(params, config, signal, (id) => {
     apiRequestId = id;
   });
-  onRemoteId?.(remoteId, apiRequestId);
+  await onRemoteId?.(remoteId, apiRequestId);
 
   // 轮询等待完成
   const result = await pollVideoUntilComplete(
@@ -570,6 +577,8 @@ export async function generateVideo(
           binding: config.binding,
           modelId: result.model || params.model,
           cacheKey: remoteId,
+          fetcher: config.fetchImpl,
+          signal: options.signal,
         })
       : undefined);
   if (!videoUrl) {
@@ -616,6 +625,8 @@ export async function resumeVideoPolling(
           binding: config.binding,
           modelId: result.model || config.defaultModel,
           cacheKey: remoteId,
+          fetcher: config.fetchImpl,
+          signal: options.signal,
         })
       : undefined);
   if (!videoUrl) {
