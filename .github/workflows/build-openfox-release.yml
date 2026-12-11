@@ -1,0 +1,48 @@
+name: Build OpenFox 1.1.48
+on:
+  push:
+    branches: [build/openfox-1.1.48]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: e1fc49e3028ebde33701b5c7456d5f52bfa2f67a
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 10.21.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --max-old-space-size=6144 node_modules/typescript/bin/tsc -p apps/web/tsconfig.app.json --noEmit
+      - run: >-
+          pnpm exec vitest run --config packages/drawnix/vite.config.ts
+          openfox-gateway-routes.test.ts openfox-media-endpoints.test.ts
+          OpenFoxApiSettings.test.tsx ModelDropdown.test.tsx
+          --pool=forks --poolOptions.forks.singleFork
+      - run: pnpm publisher:build
+        env:
+          CI: 'true'
+          NX_DAEMON: 'false'
+          NODE_OPTIONS: --max-old-space-size=6144
+          GITHUB_SHA: e1fc49e3028ebde33701b5c7456d5f52bfa2f67a
+      - run: pnpm verify:startup
+      - run: |
+          test -s dist/apps/web/sw.js
+          node -e "const fs = require('node:fs'); const path = 'dist/apps/web/version.json'; const info = JSON.parse(fs.readFileSync(path, 'utf8')); info.gitCommit = process.argv[1]; fs.writeFileSync(path, JSON.stringify(info, null, 2))" e1fc49e3028ebde33701b5c7456d5f52bfa2f67a
+          node -e "const v = require('./dist/apps/web/version.json'); if (v.version !== '1.1.48' || v.changelog.length !== 2) process.exit(1)"
+          tar -czf openfox-web-1.1.48.tar.gz dist/apps/web
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: openfox-web-1.1.48
+          path: openfox-web-1.1.48.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
