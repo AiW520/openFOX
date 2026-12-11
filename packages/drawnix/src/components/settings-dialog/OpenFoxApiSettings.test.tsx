@@ -1,14 +1,16 @@
 import 'fake-indexeddb/auto';
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { OpenFoxApiSettings } from './OpenFoxApiSettings';
-import { geminiSettings, settingsManager } from '../../utils/settings-manager';
+import { geminiSettings, providerProfilesSettings, resolveInvocationRoute, settingsManager } from '../../utils/settings-manager';
 import { runtimeModelDiscovery } from '../../utils/runtime-model-discovery';
 import { getModelConfig } from '../../constants/model-config';
 import { resolveInvocationPlanFromRoute } from '../../services/provider-routing';
 import { generateVideo } from '../../services/media-api/video-api';
 import { DRAWNIX_SETTINGS_KEY } from '../../constants/storage';
+
+afterEach(() => vi.restoreAllMocks());
 
 it('saves independent media routes and uses the video route for submission and polling', async () => {
   await settingsManager.waitForInitialization();
@@ -61,4 +63,46 @@ it('saves independent media routes and uses the video route for submission and p
     baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test-key', binding, fetchImpl,
   })).rejects.toThrow('provider rejected video');
   expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+it('persists independent suppliers and switches requests to the selected credentials', async () => {
+  const previous = settingsManager.getSettings();
+  vi.spyOn(runtimeModelDiscovery, 'discover').mockResolvedValue([
+    getModelConfig('gemini-nano-banana-2.1')!,
+  ]);
+  render(<OpenFoxApiSettings />);
+  try {
+    for (const suffix of ['one', 'two']) {
+      await waitFor(() => {
+        expect((screen.getByRole('button', { name: /新增配置/ }) as HTMLButtonElement).disabled).toBe(false);
+      });
+      fireEvent.click(screen.getByRole('button', { name: /新增配置/ }));
+      await waitFor(() => expect((screen.getByLabelText('API 地址') as HTMLInputElement).value).toBe(''));
+      fireEvent.change(screen.getByLabelText('配置名称'), { target: { value: `Supplier ${suffix}` } });
+      fireEvent.change(screen.getByLabelText('API 地址'), { target: { value: `https://${suffix}.example.com/v1` } });
+      fireEvent.change(screen.getByLabelText('API Key'), { target: { value: `test-${suffix}` } });
+      fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+      await screen.findByText('配置已保存。');
+    }
+    const profiles = providerProfilesSettings.get();
+    for (const suffix of ['one', 'two']) {
+      const profile = profiles.find(({ name }) => name === `Supplier ${suffix}`)!;
+      expect(profile).toMatchObject({ baseUrl: `https://${suffix}.example.com/v1`, apiKey: `test-${suffix}` });
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`Supplier ${suffix}`) }));
+      fireEvent.click(screen.getByRole('button', { name: '设为当前供应商' }));
+      await screen.findByText(`已切换到「Supplier ${suffix}」。`);
+      expect(resolveInvocationRoute('image')).toMatchObject({
+        profileId: profile.id,
+        modelId: 'gemini-nano-banana-2.1',
+        baseUrl: profile.baseUrl,
+        apiKey: profile.apiKey,
+      });
+    }
+    expect(resolveInvocationRoute('image', { profileId: 'missing', modelId: 'gemini-nano-banana-2.1' })).toMatchObject({
+      apiKey: '',
+      baseUrl: '',
+    });
+  } finally {
+    await settingsManager.updateSettings(previous);
+  }
 });

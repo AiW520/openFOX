@@ -41,6 +41,8 @@ export interface RetryImageProps
   onLoadSuccess?: () => void;
   /** Callback when all retries fail */
   onLoadFailure?: (error: Error) => void;
+  /** Callback for the first image decode or request failure, before retries */
+  onFirstLoadError?: (error: Error) => void;
   /** Optional fallback element to display on failure */
   fallback?: React.ReactNode;
   /** Show skeleton loading state (default: true) */
@@ -187,6 +189,7 @@ export const RetryImage = forwardRef<HTMLImageElement, RetryImageProps>(
       initialRetryDelay = 1000,
       onLoadSuccess,
       onLoadFailure,
+      onFirstLoadError,
       fallback,
       showSkeleton = true,
       bypassSWAfterRetries = 2,
@@ -228,6 +231,9 @@ export const RetryImage = forwardRef<HTMLImageElement, RetryImageProps>(
     const cacheFallbackTriedRef = useRef(false);
     const failureCallbackRef = useRef(onLoadFailure);
     failureCallbackRef.current = onLoadFailure;
+    const firstLoadErrorCallbackRef = useRef(onFirstLoadError);
+    firstLoadErrorCallbackRef.current = onFirstLoadError;
+    const firstLoadErrorNotifiedRef = useRef(false);
     const currentSourceRef = useRef(normalizedSrc);
     const mountedRef = useRef(true);
     const sourceVersionRef = useRef(0);
@@ -401,6 +407,13 @@ export const RetryImage = forwardRef<HTMLImageElement, RetryImageProps>(
           return;
         }
 
+        if (!firstLoadErrorNotifiedRef.current) {
+          firstLoadErrorNotifiedRef.current = true;
+          firstLoadErrorCallbackRef.current?.(
+            new Error('Image request or decoding failed')
+          );
+        }
+
         if (sourceAtError.startsWith('data:')) {
           settledRef.current = true;
           sourceVersionRef.current += 1;
@@ -528,6 +541,7 @@ export const RetryImage = forwardRef<HTMLImageElement, RetryImageProps>(
       settledRef.current = false;
       externalRecoveryRef.current = null;
       cacheFallbackTriedRef.current = skipCacheFallback;
+      firstLoadErrorNotifiedRef.current = false;
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current);
         blobUrlRef.current = null;

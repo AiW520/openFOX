@@ -281,6 +281,9 @@ if (shouldUseServiceWorker) {
       return;
     }
     lastPendingVersionNotified = version;
+    (
+      window as Window & { __OPENTU_PENDING_UPDATE_VERSION__?: string }
+    ).__OPENTU_PENDING_UPDATE_VERSION__ = version;
     window.dispatchEvent(
       new CustomEvent('sw-update-available', {
         detail: { version },
@@ -300,6 +303,8 @@ if (shouldUseServiceWorker) {
 
     if (!state.pendingVersion) {
       lastPendingVersionNotified = null;
+      delete (window as Window & { __OPENTU_PENDING_UPDATE_VERSION__?: string })
+        .__OPENTU_PENDING_UPDATE_VERSION__;
     }
   };
 

@@ -56,6 +56,14 @@ export const VersionUpdatePrompt: React.FC = () => {
 
     window.addEventListener('sw-update-available', handleUpdateAvailable);
 
+    const pendingVersion = (window as Window & { __OPENTU_PENDING_UPDATE_VERSION__?: string })
+      .__OPENTU_PENDING_UPDATE_VERSION__;
+    if (pendingVersion) {
+      void handleUpdateAvailable(new CustomEvent('sw-update-available', {
+        detail: { version: pendingVersion },
+      }));
+    }
+
     // 调试辅助：在开发环境下挂载手动触发方法
     if (process.env.NODE_ENV === 'development') {
       (window as any).__debugTriggerUpdate = (version = '9.9.9') => {

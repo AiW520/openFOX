@@ -1,37 +1,350 @@
 .openfox-api-settings {
+  --openfox-border: var(--color-border, #e6e3dc);
+  --openfox-surface: var(--color-surface, #fff);
+  --openfox-subtle: var(--color-surface-hover, #f7f6f2);
+  --openfox-text: var(--color-text, #292823);
+  --openfox-muted: var(--color-text-secondary, #77746c);
+  --openfox-accent: var(--color-primary, #c17b32);
   box-sizing: border-box;
   width: 100%;
-  h3 { font-weight: 650; font-size: 20px; letter-spacing: -.02em; }
-  p { color: var(--color-text-secondary, #68665f); line-height: 1.65; }
-  label { font-size: 14px; font-weight: 550; }
-  input, select {
-    box-sizing: border-box;
-    border: 1px solid var(--color-border, #dedbd4);
-    border-radius: 10px;
-    background: var(--color-surface, #fff);
-    color: inherit;
-    font-weight: 400;
-    min-height: 46px;
-    outline-offset: 3px;
-    &:focus-visible { outline: 2px solid #a97a39; }
-    &[readonly] { background: var(--color-surface-hover, #f7f6f2); color: #77736a; }
+  padding: 24px;
+  color: var(--openfox-text);
+
+  h3,
+  h4,
+  p {
+    margin: 0;
   }
-  button { border: 1px solid #dedbd4; border-radius: 10px; min-height: 44px; cursor: pointer; font-weight: 550; }
-  button.openfox-primary-action { color: #fff; background: #292d29; border-color: #292d29; }
-  button:disabled { opacity: .45; cursor: not-allowed; }
-  button:not(:disabled):hover { filter: brightness(.92); }
-  [role=status]:empty { display: none; }
-}
-.openfox-settings-dialog {
-  nav { margin-top: 18px; padding-bottom: 16px; border-bottom: 1px solid #ece9e3; }
-  nav button { border-radius: 8px; color: #77736a; cursor: pointer; }
-  nav button[aria-pressed=true] { background: #f2eee5; color: #302c25; font-weight: 600; }
-  @media (max-width: 600px) { .openfox-api-settings { padding: 18px 0 !important; } }
+  h3 {
+    margin-top: 5px;
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  p {
+    color: var(--openfox-muted);
+    line-height: 1.6;
+  }
+  label {
+    display: grid;
+    gap: 7px;
+    color: var(--openfox-text);
+    font-size: 13px;
+    font-weight: 550;
+  }
+
+  input,
+  select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 11px;
+    border: 1px solid var(--openfox-border);
+    border-radius: 9px;
+    outline-offset: 2px;
+    background: var(--openfox-surface);
+    color: inherit;
+    font: inherit;
+    font-weight: 400;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    &:focus {
+      border-color: var(--openfox-accent);
+      box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--openfox-accent) 15%, transparent);
+    }
+    &:disabled {
+      opacity: 0.6;
+    }
+  }
+
+  button {
+    min-height: 38px;
+    padding: 8px 13px;
+    border: 1px solid var(--openfox-border);
+    border-radius: 9px;
+    background: var(--openfox-surface);
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 0.15s ease, border-color 0.15s ease,
+      transform 0.15s ease;
+    &:hover:not(:disabled) {
+      background: var(--openfox-subtle);
+      border-color: color-mix(
+        in srgb,
+        var(--openfox-accent) 40%,
+        var(--openfox-border)
+      );
+    }
+    &:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  }
+
+  .openfox-api-settings__header,
+  .openfox-profile-editor__title,
+  .openfox-section-heading,
+  .openfox-api-settings__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .openfox-api-settings__header {
+    margin-bottom: 20px;
+    p {
+      margin-top: 5px;
+      font-size: 13px;
+    }
+  }
+  .openfox-api-settings__eyebrow,
+  .openfox-profile-editor__title > div > span,
+  .openfox-section-heading > div > span {
+    color: var(--openfox-accent);
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .openfox-api-settings__layout {
+    display: grid;
+    grid-template-columns: minmax(190px, 250px) minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+  }
+  .openfox-profile-list {
+    display: grid;
+    gap: 7px;
+    padding: 8px;
+    border: 1px solid var(--openfox-border);
+    border-radius: 13px;
+    background: var(--openfox-subtle);
+  }
+  .openfox-profile-list > button {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 60px;
+    padding: 9px;
+    border-color: transparent;
+    background: transparent;
+    text-align: left;
+  }
+  .openfox-profile-list > button.is-active {
+    border-color: var(--openfox-border);
+    background: var(--openfox-surface);
+    box-shadow: 0 2px 8px rgb(30 25 15 / 5%);
+  }
+  .openfox-profile-list__icon {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border-radius: 10px;
+    background: color-mix(
+      in srgb,
+      var(--openfox-accent) 13%,
+      var(--openfox-surface)
+    );
+    color: var(--openfox-accent);
+    font-size: 13px;
+    font-weight: 750;
+  }
+  .openfox-profile-list > button > span:nth-child(2) {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+  }
+  .openfox-profile-list strong {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .openfox-profile-list small {
+    overflow: hidden;
+    color: var(--openfox-muted);
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .openfox-profile-list em {
+    color: var(--openfox-accent);
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 700;
+  }
+
+  .openfox-profile-editor {
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid var(--openfox-border);
+    border-radius: 13px;
+    background: var(--openfox-surface);
+  }
+  .openfox-profile-editor__title h4 {
+    margin-top: 4px;
+    font-size: 17px;
+    font-weight: 650;
+  }
+  .openfox-api-settings__fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .openfox-api-settings__wide {
+    grid-column: 1 / -1;
+  }
+  .openfox-api-settings__actions {
+    justify-content: flex-start;
+  }
+  button.openfox-primary-action {
+    border-color: var(--openfox-text);
+    background: var(--openfox-text);
+    color: var(--openfox-surface);
+  }
+  button.openfox-primary-action:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--openfox-text) 88%, transparent);
+    background: color-mix(in srgb, var(--openfox-text) 88%, transparent);
+  }
+  button.openfox-danger-action {
+    color: #a14d3e;
+  }
+  .openfox-api-settings__guide {
+    padding: 14px 15px;
+    border: 1px solid
+      color-mix(in srgb, var(--openfox-accent) 25%, var(--openfox-border));
+    border-radius: 11px;
+    background: color-mix(
+      in srgb,
+      var(--openfox-accent) 5%,
+      var(--openfox-surface)
+    );
+  }
+  .openfox-api-settings__guide strong {
+    font-size: 12px;
+  }
+  .openfox-api-settings__guide p {
+    margin: 4px 0 8px;
+    font-size: 12px;
+  }
+  .openfox-api-settings__guide a {
+    display: inline-flex;
+    margin-right: 18px;
+    color: var(--openfox-accent);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  .openfox-model-section,
+  .openfox-endpoint-section {
+    display: grid;
+    gap: 13px;
+    padding: 16px;
+    border: 1px solid var(--openfox-border);
+    border-radius: 11px;
+  }
+  .openfox-section-heading > div > p {
+    margin-top: 4px;
+    font-size: 12px;
+  }
+  .openfox-model-count {
+    padding: 5px 8px;
+    border-radius: 20px;
+    background: var(--openfox-subtle);
+    color: var(--openfox-muted);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .openfox-model-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+  }
+  .openfox-endpoint-section {
+    min-width: 0;
+    margin: 0;
+  }
+  .openfox-endpoint-section legend {
+    padding: 0 6px;
+    color: var(--openfox-text);
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .openfox-api-settings__status {
+    min-height: 20px;
+    color: var(--openfox-muted);
+    font-size: 12px;
+  }
+  .openfox-api-settings__status:empty {
+    display: none;
+  }
 }
 
-.openfox-api-settings__guide {
-  padding: 16px; border: 1px solid #e5ded0; border-radius: 12px; background: #faf7ef;
-  color: #403b30;
-  p { margin: 8px 0 12px; font-size: 13px; }
-  a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 20px; color: #755323; text-decoration: underline; text-underline-offset: 4px; }
+.openfox-settings-dialog {
+  nav {
+    margin-top: 18px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #ece9e3;
+  }
+  nav button {
+    border-radius: 8px;
+    color: #77736a;
+    cursor: pointer;
+  }
+  nav button[aria-pressed='true'] {
+    background: #f2eee5;
+    color: #302c25;
+    font-weight: 600;
+  }
+}
+
+@media (max-width: 760px) {
+  .openfox-api-settings {
+    padding: 16px;
+  }
+  .openfox-api-settings .openfox-api-settings__layout {
+    grid-template-columns: 1fr;
+  }
+  .openfox-api-settings .openfox-profile-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .openfox-api-settings .openfox-api-settings__header {
+    align-items: flex-start;
+  }
+  .openfox-api-settings .openfox-api-settings__fields,
+  .openfox-api-settings .openfox-model-grid {
+    grid-template-columns: 1fr;
+  }
+  .openfox-api-settings .openfox-api-settings__wide {
+    grid-column: auto;
+  }
+  .openfox-api-settings .openfox-profile-editor {
+    padding: 15px;
+  }
+  .openfox-api-settings .openfox-profile-list {
+    grid-template-columns: 1fr;
+  }
+  .openfox-settings-dialog .openfox-api-settings {
+    padding: 12px 0;
+  }
 }

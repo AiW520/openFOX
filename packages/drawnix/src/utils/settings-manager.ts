@@ -1,4 +1,8 @@
-import { DEFAULT_MODEL_API_BASE_URL, isSavedOpenFoxBaseUrl } from './provider-base-url';
+import {
+  DEFAULT_MODEL_API_BASE_URL,
+  isSavedOpenFoxBaseUrl,
+  normalizeModelApiBaseUrl,
+} from './provider-base-url';
 import { openFoxMediaEndpoints } from '../constants/openfox-media-endpoints';
 import {
   isCurrentTuziEndpoint,
@@ -413,7 +417,8 @@ class SettingsManager {
       legacyDefaultImageApiCompatibilityV1:
         migrations.legacyDefaultImageApiCompatibilityV1 === true,
       legacyDefaultImageModelV1: migrations.legacyDefaultImageModelV1 === true,
-      compatibilityDefaultModelsV2: migrations.compatibilityDefaultModelsV2 === true,
+      compatibilityDefaultModelsV2:
+        migrations.compatibilityDefaultModelsV2 === true,
     };
   }
 
@@ -501,19 +506,30 @@ class SettingsManager {
     };
   }
 
-  private migrateCompatibilityDefaultModels(gemini: GeminiSettings): GeminiSettings {
+  private migrateCompatibilityDefaultModels(
+    gemini: GeminiSettings
+  ): GeminiSettings {
     if (!this.isTuziProviderBaseUrl(gemini.baseUrl || '')) return gemini;
 
     return {
       ...gemini,
-      imageModelName: ['gpt-image-2', 'gpt-image-2-vip'].includes(gemini.imageModelName || '')
-        ? getDefaultImageModel() : gemini.imageModelName,
-      videoModelName: gemini.videoModelName === 'seedance-1.5-pro'
-        ? getDefaultVideoModel() : gemini.videoModelName,
-      textModelName: gemini.textModelName === 'gpt-5.5'
-        ? getDefaultTextModel() : gemini.textModelName,
-      chatModel: gemini.chatModel === 'gpt-5.5'
-        ? getDefaultTextModel() : gemini.chatModel,
+      imageModelName: ['gpt-image-2', 'gpt-image-2-vip'].includes(
+        gemini.imageModelName || ''
+      )
+        ? getDefaultImageModel()
+        : gemini.imageModelName,
+      videoModelName:
+        gemini.videoModelName === 'seedance-1.5-pro'
+          ? getDefaultVideoModel()
+          : gemini.videoModelName,
+      textModelName:
+        gemini.textModelName === 'gpt-5.5'
+          ? getDefaultTextModel()
+          : gemini.textModelName,
+      chatModel:
+        gemini.chatModel === 'gpt-5.5'
+          ? getDefaultTextModel()
+          : gemini.chatModel,
     };
   }
 
@@ -763,10 +779,33 @@ class SettingsManager {
             profile.authType
           ),
           imageApiCompatibility: this.normalizeStoredImageApiCompatibility(
-            profile.imageApiCompatibility
+            profile.imageApiCompatibility,
+            rawId === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
+              ? this.getLegacyDefaultImageApiCompatibilityFallback(baseUrl)
+              : DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY
           ),
           preferAsyncImageEndpoint: profile.preferAsyncImageEndpoint === true,
           extraHeaders: this.normalizeStringRecord(profile.extraHeaders),
+          mediaEndpoints: Array.isArray(profile.mediaEndpoints)
+            ? profile.mediaEndpoints.filter(
+                (choice) =>
+                  Object.values(openFoxMediaEndpoints).some((paths) =>
+                    paths.some((path) => path === choice?.endpoint)
+                  ) && typeof choice?.modelId === 'string'
+              )
+            : [],
+          defaultModels:
+            profile.defaultModels && typeof profile.defaultModels === 'object'
+              ? Object.fromEntries(
+                  (['image', 'text', 'video', 'audio'] as const)
+                    .filter(
+                      (type) =>
+                        typeof profile.defaultModels?.[type] === 'string' &&
+                        profile.defaultModels[type]?.trim()
+                    )
+                    .map((type) => [type, profile.defaultModels![type]!.trim()])
+                )
+              : {},
           enabled: profile.enabled !== false,
           capabilities: this.normalizeCapabilities(profile.capabilities),
           pricingUrl: normalizeNullableString(profile.pricingUrl) || undefined,
@@ -820,7 +859,8 @@ class SettingsManager {
           draft.manualBindings
         ),
         discoverySource:
-          draft.discoverySource === 'marketplace' || draft.discoverySource === 'models-endpoint'
+          draft.discoverySource === 'marketplace' ||
+          draft.discoverySource === 'models-endpoint'
             ? draft.discoverySource
             : undefined,
         sourceBaseUrl:
@@ -919,8 +959,13 @@ class SettingsManager {
         ...DEFAULT_SETTINGS.gemini,
         ...(mergedSettings.gemini || {}),
         mediaEndpoints: Array.isArray(mergedSettings.gemini?.mediaEndpoints)
-          ? mergedSettings.gemini.mediaEndpoints.filter(choice => typeof choice?.modelId === 'string' &&
-              Object.values(openFoxMediaEndpoints).some(paths => paths.some(path => path === choice.endpoint)))
+          ? mergedSettings.gemini.mediaEndpoints.filter(
+              (choice) =>
+                typeof choice?.modelId === 'string' &&
+                Object.values(openFoxMediaEndpoints).some((paths) =>
+                  paths.some((path) => path === choice.endpoint)
+                )
+            )
           : [],
       },
       tts: {
@@ -950,29 +995,121 @@ class SettingsManager {
           : DEFAULT_INVOCATION_PRESET_ID,
     };
 
+    if (!normalizedSettings.migrations.legacyDefaultImageApiCompatibilityV1) {
+      const legacyProfile = normalizedSettings.providerProfiles.find(
+        (profile) => profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
+      );
+      if (
+        this.shouldMigrateLegacyDefaultImageApiCompatibility(
+          legacyProfile,
+          legacyProfile?.baseUrl || normalizedSettings.gemini.baseUrl
+        )
+      ) {
+        normalizedSettings.providerProfiles = normalizedSettings.providerProfiles.map(
+          (profile) =>
+            profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
+              ? {
+                  ...profile,
+                  imageApiCompatibility:
+                    LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
+                }
+              : profile
+        );
+      }
+      normalizedSettings.migrations = {
+        ...normalizedSettings.migrations,
+        legacyDefaultImageApiCompatibilityV1: true,
+      };
+    }
+
     return this.ensureLegacyCompatibility(normalizedSettings);
   }
 
   private ensureLegacyCompatibility(settings: AppSettings): AppSettings {
-    // Never transfer a key from another provider to the new API origin.
-    if (settings.gemini.baseUrl !== DEFAULT_MODEL_API_BASE_URL || settings.providerProfiles.some(p => p.baseUrl !== DEFAULT_MODEL_API_BASE_URL)) {
+    const existing = settings.providerProfiles.find(
+      (profile) => profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
+    );
+    const geminiBaseUrl = settings.gemini.baseUrl?.trim();
+    const existingBaseUrl = existing?.baseUrl?.trim();
+    const baseUrl = geminiBaseUrl || existingBaseUrl || DEFAULT_MODEL_API_BASE_URL;
+    const normalizedBaseUrl = isSavedOpenFoxBaseUrl(baseUrl)
+      ? DEFAULT_MODEL_API_BASE_URL
+      : baseUrl;
+    const matchingProfile =
+      existingBaseUrl &&
+      normalizeModelApiBaseUrl(existingBaseUrl) === normalizeModelApiBaseUrl(baseUrl)
+        ? existing
+        : undefined;
+    const apiKey = geminiBaseUrl
+      ? settings.gemini.apiKey || ''
+      : matchingProfile?.apiKey || '';
+
+    if (settings.gemini.baseUrl !== normalizedBaseUrl) {
       this.shouldPersistSettingsAfterInitialization = true;
     }
-    const existing = settings.providerProfiles.find(p => p.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID && isSavedOpenFoxBaseUrl(p.baseUrl));
-    const gemini = { ...settings.gemini, baseUrl: DEFAULT_MODEL_API_BASE_URL,
-      apiKey: isSavedOpenFoxBaseUrl(settings.gemini.baseUrl) ? settings.gemini.apiKey : existing?.apiKey || '' };
-    const profile: ProviderProfile = {
-      id: LEGACY_DEFAULT_PROVIDER_PROFILE_ID, name: 'OpenFox API',
-      providerType: 'openai-compatible', baseUrl: gemini.baseUrl, apiKey: gemini.apiKey,
-      authType: 'bearer', enabled: true, imageApiCompatibility: 'openai-gpt-image',
-      capabilities: { ...DEFAULT_PROVIDER_CAPABILITIES },
+    const gemini = {
+      ...settings.gemini,
+      baseUrl: normalizedBaseUrl,
+      apiKey,
     };
-    return { ...settings, gemini, providerProfiles: [profile],
-      providerCatalogs: settings.providerCatalogs.filter(c => c.profileId === profile.id && isSavedOpenFoxBaseUrl(c.sourceBaseUrl)).map(c => ({ ...c, sourceBaseUrl: DEFAULT_MODEL_API_BASE_URL,
-          signature: c.signature?.replace(/^https:\/\/api\.openfox\.vip\/v1::/, DEFAULT_MODEL_API_BASE_URL + '::'),
-        })),
-      providerPricingCache: [], invocationPresets: [this.buildLegacyDefaultPreset(gemini)],
-      activePresetId: DEFAULT_INVOCATION_PRESET_ID };
+    const profile: ProviderProfile = {
+      ...matchingProfile,
+      id: LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
+      name: existing?.name || 'OpenFox API',
+      providerType: matchingProfile?.providerType || 'openai-compatible',
+      baseUrl: normalizedBaseUrl,
+      apiKey,
+      authType: matchingProfile?.authType || 'bearer',
+      enabled: matchingProfile?.enabled !== false,
+      imageApiCompatibility:
+        matchingProfile?.imageApiCompatibility || 'openai-gpt-image',
+      mediaEndpoints: gemini.mediaEndpoints,
+      defaultModels: existing?.defaultModels || {
+        text: gemini.textModelName || gemini.chatModel,
+        image: gemini.imageModelName,
+        video: gemini.videoModelName,
+        audio: gemini.audioModelName,
+      },
+      capabilities: matchingProfile?.capabilities || {
+        ...DEFAULT_PROVIDER_CAPABILITIES,
+      },
+    };
+    const hasLegacyProfile = settings.providerProfiles.some(
+      (p) => p.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
+    );
+    const providerProfiles = hasLegacyProfile
+      ? settings.providerProfiles.map((p) =>
+          p.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID ? profile : p
+        )
+      : [...settings.providerProfiles, profile];
+    const otherCatalogs = settings.providerCatalogs.filter(
+      (c) => c.profileId !== LEGACY_DEFAULT_PROVIDER_PROFILE_ID
+    );
+    const legacyCatalogs = settings.providerCatalogs
+      .filter((c) => c.profileId === profile.id && (
+        !c.sourceBaseUrl ||
+        normalizeModelApiBaseUrl(c.sourceBaseUrl) === normalizeModelApiBaseUrl(normalizedBaseUrl)
+      ))
+      .map((c) => ({
+        ...c,
+        sourceBaseUrl: c.sourceBaseUrl ? normalizedBaseUrl : undefined,
+        signature: c.signature?.replace(
+          /^https:\/\/api\.openfox\.vip\/v1::/,
+          normalizedBaseUrl + '::'
+        ),
+      }));
+    const invocationPresets = settings.invocationPresets.length
+      ? settings.invocationPresets
+      : [this.buildLegacyDefaultPreset(gemini)];
+    return {
+      ...settings,
+      gemini,
+      providerProfiles,
+      providerCatalogs: [...legacyCatalogs, ...otherCatalogs],
+      providerPricingCache: settings.providerPricingCache,
+      invocationPresets,
+      activePresetId: settings.activePresetId || DEFAULT_INVOCATION_PRESET_ID,
+    };
   }
 
   /**
@@ -1735,12 +1872,12 @@ class SettingsManager {
       Boolean(requestedModelRef?.profileId) ||
       normalizedRequestedModelId === normalizedPresetModelId ||
       !requestedStaticModel;
-    let profile = this.getProviderProfileById(
+    const routedProfileId =
       requestedModelRef?.profileId ||
-        manualBindingProfileId ||
-        (shouldInheritPresetProfile ? presetModelRef?.profileId : null) ||
-        null
-    );
+      manualBindingProfileId ||
+      (shouldInheritPresetProfile ? presetModelRef?.profileId : null) ||
+      null;
+    let profile = this.getProviderProfileById(routedProfileId);
     const hasExplicitProfile = Boolean(requestedModelRef?.profileId);
     const profileIsManaged = profile?.id.startsWith('tuzi-managed-') === true;
     const embedded = isTuziEmbeddedMode();
@@ -1757,6 +1894,7 @@ class SettingsManager {
       ].includes(profile.id);
     if (
       embedded &&
+      (!routedProfileId || Boolean(profile)) &&
       !(
         profile?.apiKey?.trim() &&
         !profileIsManaged &&
@@ -1771,7 +1909,7 @@ class SettingsManager {
         profile &&
         isCurrentTuziEndpoint(profile.baseUrl)) ||
         (builtInOpenFox && !(hasExplicitProfile && profile?.apiKey)) ||
-        (!hasExplicitProfile && (!profile || !profile.apiKey?.trim())) ||
+        !routedProfileId ||
         profileIsManaged)
     ) {
       profile = this.getEmbeddedManagedProvider();
@@ -1796,9 +1934,16 @@ class SettingsManager {
       profileId: profile?.id || null,
       profileName: profile?.name || null,
       providerType: profile?.providerType || null,
-      baseUrl: normalizedProfileBaseUrl || normalizedLegacyBaseUrl,
-      apiKey:
-        normalizedProfileApiKey || (embedded ? '' : normalizedLegacyApiKey),
+      baseUrl: profile
+        ? normalizedProfileBaseUrl
+        : routedProfileId
+        ? ''
+        : normalizedLegacyBaseUrl,
+      apiKey: profile
+        ? normalizedProfileApiKey
+        : embedded || routedProfileId
+        ? ''
+        : normalizedLegacyApiKey,
       source: profile ? 'preset' : 'legacy',
     };
   }

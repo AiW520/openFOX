@@ -103,6 +103,7 @@ function toProviderProfileSnapshot(
     | 'authType'
     | 'imageApiCompatibility'
     | 'preferAsyncImageEndpoint'
+    | 'mediaEndpoints'
     | 'extraHeaders'
   >
 ): ProviderProfileSnapshot {
@@ -120,7 +121,11 @@ function toProviderProfileSnapshot(
     imageApiCompatibility:
       profile.imageApiCompatibility || DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
     preferAsyncImageEndpoint: profile.preferAsyncImageEndpoint ?? false,
-    mediaEndpoints: profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID ? geminiSettings.get().mediaEndpoints : undefined,
+    mediaEndpoints:
+      profile.mediaEndpoints ||
+      (profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
+        ? geminiSettings.get().mediaEndpoints
+        : undefined),
     extraHeaders: profile.extraHeaders,
   };
 }
@@ -263,7 +268,9 @@ function inheritUniqueCustomHttpBinding(
   operation: ModelType,
   catalogs: ProviderCatalog[]
 ): ProviderModelBinding | null {
-  const catalog = catalogs.find((item) => item.profileId === modelRef.profileId);
+  const catalog = catalogs.find(
+    (item) => item.profileId === modelRef.profileId
+  );
   const isSelectedModel =
     catalog?.selectedModelIds.includes(modelRef.modelId) &&
     catalog.discoveredModels.some(

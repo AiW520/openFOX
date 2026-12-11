@@ -17,7 +17,7 @@ export const SettingsDialog = ({ container }: { container: HTMLElement | null; i
   const [cards, setCards] = useState(() => localStorage.getItem(LS_KEYS.WORKZONE_CARD_VISIBLE) !== 'false');
   const close = () => setAppState(s => ({ ...s, openSettings: false }));
   return <Dialog open={appState.openSettings} onOpenChange={open => { if (!open) close(); }}>
-    <DialogContent className="openfox-settings-dialog" container={container} style={{ background: 'var(--color-surface, #fff)', color: 'var(--color-text, #242424)', borderRadius: 20, padding: 24, width: 'min(760px, calc(100vw - 32px))', maxHeight: '85dvh', overflowY: 'auto', boxShadow: '0 18px 80px #0003' }}>
+    <DialogContent className="openfox-settings-dialog" container={container} style={{ background: 'var(--color-surface, #fff)', color: 'var(--color-text, #242424)', borderRadius: 20, padding: 24, width: 'min(1020px, calc(100vw - 32px))', maxHeight: '85dvh', overflowY: 'auto', boxShadow: '0 18px 80px #0003' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><DialogHeading>OpenFox 设置</DialogHeading><button onClick={close} aria-label="关闭设置">关闭</button></div>
       <nav aria-label="设置分类" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>{[['api','API 与模型'],['canvas','画布显示'],['speech','语音播放']].map(([value,label]) => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)} style={{ padding: '8px 14px' }}>{label}</button>)}</nav>
       {tab === 'api' && <><OpenFoxApiSettings /><label style={{ display: 'block', padding: '12px 0' }}><input type="checkbox" checked={hideModels} onChange={async e => {

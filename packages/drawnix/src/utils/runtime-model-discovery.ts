@@ -40,7 +40,10 @@ import {
   isSunoLikeModelId,
 } from './suno-model-aliases';
 import { sortModelsByDisplayPriority } from './model-sort';
-import { publisherAwareFetch } from '../services/publisher-transport';
+import {
+  publisherAwareFetch,
+  PUBLISHER_CREDENTIAL_MARKER,
+} from '../services/publisher-transport';
 import { isTuziEmbeddedMode } from '../services/tuzi-embedded-config';
 import { hasTuziSystemToken } from '../services/tuzi-token-auth';
 import { isSunoV2Model } from '../services/suno-v2';
@@ -243,8 +246,7 @@ function extractDiscoveryErrorMessage(
 async function fetchRemoteModelList(
   baseUrl: string,
   apiKey: string,
-  signal?: AbortSignal,
-  accountManaged = false
+  signal?: AbortSignal
 ): Promise<string> {
   const controller =
     typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -255,13 +257,17 @@ async function fetchRemoteModelList(
   if (signal?.aborted) abortFromCaller();
   signal?.addEventListener('abort', abortFromCaller, { once: true });
   try {
-    const requestUrl = getModelListRequestUrl(baseUrl, accountManaged);
+    const requestUrl = getModelListRequestUrl(baseUrl);
+    if (apiKey === PUBLISHER_CREDENTIAL_MARKER && !isSavedOpenFoxBaseUrl(baseUrl)) {
+      throw new Error('共享凭据仅适用于 OpenFox API');
+    }
     const response = await publisherAwareFetch(apiKey, requestUrl, {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Cache-Control': 'no-cache',
       },
       cache: 'no-store',
+      redirect: 'error',
       ...(controller ? { signal: controller.signal } : {}),
     });
 
@@ -287,35 +293,36 @@ async function fetchRemoteModelList(
   }
 }
 
-function getModelListRequestUrl(baseUrl: string, _accountManaged: boolean): string {
-  if (baseUrl.replace(/\/+$/, '') !== DEFAULT_MODEL_API_BASE_URL) {
-    throw new Error('仅支持 OpenFox API 模型请求');
+function getModelListRequestUrl(baseUrl: string): string {
+  const upstream = new URL(baseUrl);
+  if (upstream.protocol !== 'https:' || upstream.username || upstream.password || upstream.search || upstream.hash) {
+    throw new Error('请填写有效的 HTTPS API 地址');
   }
-  return `${DEFAULT_MODEL_API_BASE_URL}/models`;
+  const modelPath = `${upstream.pathname.replace(/\/+$/, '')}/models`;
+  return new URL(modelPath, upstream.origin).href;
 }
 
 function buildModelDiscoveryBaseUrls(
   primaryBaseUrl: string,
   fallbackBaseUrls: string[] = []
 ): string[] {
-  const urls = new Map<string, string>();
-
-  [primaryBaseUrl, ...fallbackBaseUrls].forEach((url) => {
-    const normalized = normalizeModelApiBaseUrl(url);
-    if (normalized && !urls.has(normalized)) {
-      urls.set(normalized, normalized);
+  const primary = normalizeModelApiBaseUrl(primaryBaseUrl);
+  const { origin } = new URL(primary);
+  const candidates = fallbackBaseUrls.map(normalizeModelApiBaseUrl).filter((url) => {
+    try {
+      return new URL(url).origin === origin;
+    } catch {
+      return false;
     }
   });
-
-  return Array.from(urls.values());
+  return [...new Set([primary, ...candidates])];
 }
 
 async function fetchRemoteModelListWithFallback(
   primaryBaseUrl: string,
   apiKey: string,
   fallbackBaseUrls: string[] = [],
-  signal?: AbortSignal,
-  accountManaged = false
+  signal?: AbortSignal
 ): Promise<string> {
   const baseUrls = buildModelDiscoveryBaseUrls(
     primaryBaseUrl,
@@ -328,8 +335,7 @@ async function fetchRemoteModelListWithFallback(
       return await fetchRemoteModelList(
         baseUrls[index],
         apiKey,
-        signal,
-        accountManaged
+        signal
       );
     } catch (error) {
       if (error instanceof Error && !/failed to fetch/i.test(error.message)) {
@@ -2415,9 +2421,7 @@ class RuntimeModelDiscoveryStore {
         normalizedBaseUrl,
         trimmedApiKey,
         fallbackBaseUrls,
-        options.signal,
-        profileId.startsWith('tuzi-managed-') ||
-          profileId.startsWith('tuzi-token-')
+        options.signal
       );
 
       let parsed: unknown;

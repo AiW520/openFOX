@@ -27,7 +27,7 @@ import {
   ImageGenerationProgressDisplay,
   type ImageGenerationProgressTone,
 } from '../shared/ImageGenerationProgressDisplay';
-import { RetryImage } from '../retry-image';
+import { ImageGenerationAnchorPreview } from './ImageGenerationAnchorPreview';
 import { getImageTaskProgressStatusText } from '../../utils/image-task-progress';
 import { buildImageGenerationAnchorPresentationPatch } from '../../utils/image-generation-anchor-state';
 import { retryImageGenerationResultLoads } from '../../utils/image-generation-anchor-readiness';
@@ -320,12 +320,10 @@ export const ImageGenerationAnchorContent: React.FC<
           >
             <span className="image-generation-anchor__stack-slot-noise" />
             {slot.previewImageUrl ? (
-              <RetryImage
+              <ImageGenerationAnchorPreview
                 className="image-generation-anchor__stack-slot-image"
                 src={slot.previewImageUrl}
                 alt={`生成预览 ${index + 1}`}
-                showSkeleton={false}
-                eager
               />
             ) : null}
             <span className="image-generation-anchor__stack-slot-meta">
@@ -378,12 +376,10 @@ export const ImageGenerationAnchorContent: React.FC<
         >
           <span className="image-generation-anchor__surface-image-noise" />
           {viewModel.previewImageUrl ? (
-            <RetryImage
+            <ImageGenerationAnchorPreview
               className="image-generation-anchor__surface-image-actual"
               src={viewModel.previewImageUrl}
               alt="图片生成预览"
-              showSkeleton={false}
-              eager
             />
           ) : null}
           <span className="image-generation-anchor__surface-image-sheen" />

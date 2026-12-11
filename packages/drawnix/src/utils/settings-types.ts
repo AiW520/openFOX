@@ -50,6 +50,8 @@ export interface ProviderProfile {
   imageApiCompatibility?: ImageApiCompatibility;
   preferAsyncImageEndpoint?: boolean;
   extraHeaders?: Record<string, string>;
+  mediaEndpoints?: import('../constants/openfox-media-endpoints').ModelEndpointChoice[];
+  defaultModels?: Partial<Record<ModelType, string>>;
   enabled: boolean;
   capabilities: ProviderCapabilities;
   pricingUrl?: string;
@@ -59,7 +61,9 @@ export interface ProviderProfile {
 
 export type ProviderCatalogManualBindingConfidence = 'high' | 'medium' | 'low';
 export type ProviderCatalogManualBindingSource = 'manual';
-export type ProviderCatalogManualBindingBaseUrlStrategy = 'preserve' | 'trim-v1';
+export type ProviderCatalogManualBindingBaseUrlStrategy =
+  | 'preserve'
+  | 'trim-v1';
 export type ManualHttpResponseKind = 'text' | 'image' | 'task' | 'audio';
 export type ManualHttpBodyType = 'json' | 'form-data' | 'raw' | 'none';
 export type ManualHttpFormFieldKind = 'text' | 'file' | 'file-list';
