@@ -36,7 +36,7 @@ import {
 import { runtimeModelDiscovery } from '../../utils/runtime-model-discovery';
 import {
   openFoxMediaEndpoints,
-  resolveOpenFoxMediaEndpoint,
+  openFoxModelEndpoint,
 } from '../../constants/openfox-media-endpoints';
 import './openfox-settings.scss';
 
@@ -182,10 +182,7 @@ export function OpenFoxApiSettings() {
   const advertisedEndpoint =
     selectedMedia &&
     (selectedMedia.type === 'image' || selectedMedia.type === 'video')
-      ? resolveOpenFoxMediaEndpoint(
-          selectedMedia.type,
-          selectedMedia.supportedEndpointTypes
-        )
+      ? openFoxModelEndpoint(selectedMedia)?.path
       : undefined;
 
   useEffect(() => {

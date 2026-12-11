@@ -3,7 +3,7 @@ import {
   getDefaultImageModel,
   getDefaultTextModel,
   getDefaultVideoModel,
-  getModelConfig,
+  getStaticModelConfig,
   ModelVendor,
   type ModelConfig,
   type ModelType,
@@ -171,12 +171,14 @@ function buildFallbackModelConfig(
   };
 }
 
-function getLegacyModelConfig(modelId: string, type: ModelType): ModelConfig {
-  const staticModel = getModelConfig(modelId);
-  if (staticModel) {
-    return staticModel;
-  }
-  return buildFallbackModelConfig(modelId, type);
+function getLegacyModelConfig(
+  modelId: string,
+  type: ModelType,
+  catalog?: ProviderCatalog
+): ModelConfig {
+  return catalog?.discoveredModels.find((model) => model.id === modelId && model.type === type) ||
+    getStaticModelConfig(modelId) ||
+    buildFallbackModelConfig(modelId, type);
 }
 
 function buildLegacyProfileSnapshot(): ProviderProfileSnapshot {
@@ -216,7 +218,8 @@ function buildLegacyProfileSnapshot(): ProviderProfileSnapshot {
 }
 
 function buildLegacyBindings(
-  profile: ProviderProfileSnapshot
+  profile: ProviderProfileSnapshot,
+  catalog?: ProviderCatalog
 ): ProviderModelBinding[] {
   const gemini = geminiSettings.get();
   const legacyModels: Array<{ modelId: string; type: ModelType }> = [
@@ -243,7 +246,7 @@ function buildLegacyBindings(
 
   return inferBindingsForProviderCatalog(
     profile,
-    legacyModels.map((entry) => getLegacyModelConfig(entry.modelId, entry.type))
+    legacyModels.map((entry) => getLegacyModelConfig(entry.modelId, entry.type, catalog))
   );
 }
 
@@ -380,7 +383,8 @@ function buildSettingsModelBindings(
       ? []
       : buildLegacyBindings(
           profileById.get(LEGACY_DEFAULT_PROVIDER_PROFILE_ID) ||
-            buildLegacyProfileSnapshot()
+            buildLegacyProfileSnapshot(),
+          catalogs.find((catalog) => catalog.profileId === LEGACY_DEFAULT_PROVIDER_PROFILE_ID)
         );
 
   const deduped = new Map<string, ProviderModelBinding>();
@@ -524,7 +528,11 @@ function resolveInvocationPlanWithPlanner(
       manualBindings: [
         ...(options.manualBindings || []),
         ...inferBindingsForProviderCatalog(legacyProfile, [
-          getLegacyModelConfig(route.modelId, operation),
+          getLegacyModelConfig(
+            route.modelId,
+            operation,
+            providerCatalogsSettings.get().find((catalog) => catalog.profileId === legacyProfile.id)
+          ),
         ]),
       ],
     };

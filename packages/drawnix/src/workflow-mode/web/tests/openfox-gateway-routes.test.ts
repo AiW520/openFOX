@@ -88,3 +88,71 @@ it('uses authenticated gateway models and selects image and video contracts for 
   expect(retained.map(model => model.id)).toEqual([ref.modelId]);
   expect(resolveInvocationPlanFromRoute('image', ref)?.binding.submitPath).toBe(endpoints.gemini);
 });
+
+it('uses the correct Gemini image protocol for discovered models and older catalogs', async () => {
+  await settingsManager.waitForInitialization();
+  const preview = 'gemini-3.1-flash-image-preview';
+  const chatAlias = 'nano-banana-2';
+  const legacyPro = 'gemini-3-pro-image';
+  const original = geminiSettings.get();
+  await geminiSettings.update({ baseUrl: origin + '/v1', apiKey: 'test-key', imageModelName: chatAlias, mediaEndpoints: [] });
+  const modelsResponse = {
+    data: [
+      { id: preview, category: 'image', supported_endpoint_types: [] },
+      { id: chatAlias, supported_endpoint_types: ['openai'] },
+      { id: legacyPro },
+    ],
+  };
+  const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(url)).pathname;
+    if (path === '/v1/models') return json(modelsResponse);
+    if (path === '/api/pricing') return json({
+      success: true,
+      data: [{ model_name: preview, supported_endpoint_types: ['image-generation', 'openai', 'gemini'] }],
+      supported_endpoint: endpoints,
+    });
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-key');
+    const body = JSON.parse(init?.body as string);
+    if (path === '/v1/chat/completions') {
+      expect(body).toMatchObject({ model: chatAlias, messages: [{ role: 'user' }] });
+      return json({ choices: [{ message: { content: '![output](https://cdn.example/c.png)' } }] });
+    }
+    expect([preview, legacyPro].map((model) => endpoints.gemini.replace('{model}', model))).toContain(path);
+    expect(body).toMatchObject({ contents: [{ role: 'user' }], generationConfig: { responseModalities: ['IMAGE'] } });
+    return json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'AAAA' } }] } }] });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    const models = await runtimeModelDiscovery.discover('legacy-default', origin + '/v1', 'test-key', [], { selectAll: true });
+    expect(models.find((model) => model.id === preview)?.supportedEndpointTypes).toEqual([
+      endpoints['image-generation'], endpoints.openai, endpoints.gemini,
+    ]);
+    for (const [id, endpoint, result] of [
+      [preview, endpoints.gemini, 'data:image/png;base64,AAAA'],
+      [chatAlias, endpoints.openai, 'https://cdn.example/c.png'],
+      [legacyPro, endpoints.gemini, 'data:image/png;base64,AAAA'],
+    ]) {
+      const ref = { profileId: 'legacy-default', modelId: id };
+      const submitUrl = origin + endpoint.replace('{model}', id);
+      expect(resolveInvocationPlanFromRoute('image', ref)?.binding.submitPath).toBe(endpoint);
+      const config: AiConfig = { ...defaultConfig, model: 'local::' + id,
+        channels: [{ id: 'local', name: 'OpenFox', apiFormat: 'openai', baseUrl: origin + '/v1',
+          apiKey: 'test-key', models: [{ name: id, capability: 'image' }] }] };
+      const start = fetcher.mock.calls.length;
+      const images = await requestGeneration(config, 'draw');
+      expect(images.map((image) => image.dataUrl)).toEqual([result]);
+      const native = await generateNative({
+        channelId: 'opentu-native-legacy-default', model: id, capability: 'image', prompt: 'draw', images: [],
+      }, new AbortController().signal);
+      expect(native.urls).toEqual([result]);
+      expect(fetcher.mock.calls.slice(start).map(([url]) => url)).toEqual([submitUrl, submitUrl]);
+    }
+    const ref = { profileId: 'legacy-default', modelId: preview };
+    await geminiSettings.update({ mediaEndpoints: [{ modelId: preview, endpoint: '/v1/images/generations' }] });
+    expect(resolveInvocationPlanFromRoute('image', ref)?.binding).toMatchObject({
+      submitPath: '/v1/images/generations', source: 'manual',
+    });
+  } finally {
+    await geminiSettings.update(original);
+  }
+});

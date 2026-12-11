@@ -4,8 +4,8 @@ import {
   resolveAdapterForModel,
   resolveAdapterForBinding,
 } from '../../services/model-adapters';
-import { getModelConfig, isGPTImage26ModelId } from '../../constants/model-config';
-import { geminiSettings } from '../../utils/settings-manager';
+import { getModelConfig, getStaticModelConfig, isGPTImage26ModelId } from '../../constants/model-config';
+import { geminiSettings, providerCatalogsSettings, LEGACY_DEFAULT_PROVIDER_PROFILE_ID } from '../../utils/settings-manager';
 import { isSavedOpenFoxBaseUrl } from '../../utils/provider-base-url';
 import {
   getSunoModelAlias,
@@ -34,7 +34,15 @@ export function localModelContract(
   }
   const alias = capability === 'audio' ? getSunoModelAlias(model) : null;
   const contractModel = alias?.entryModelId || model;
-  const known = getModelConfig(contractModel);
+  const openFox = isSavedOpenFoxBaseUrl(baseUrl);
+  const legacyOpenFox = openFox && isSavedOpenFoxBaseUrl(geminiSettings.get().baseUrl);
+  const legacyCatalog = legacyOpenFox
+    ? providerCatalogsSettings.get().find((catalog) => catalog.profileId === LEGACY_DEFAULT_PROVIDER_PROFILE_ID)
+    : undefined;
+  const known = openFox && capability === 'image'
+    ? legacyCatalog?.discoveredModels.find((entry) => entry.id === model && entry.type === 'image') ||
+      getStaticModelConfig(model)
+    : getModelConfig(contractModel);
   if (capability === 'text') {
     // Discovered/custom OpenAI-compatible text models are not necessarily in
     // the built-in catalog, but they still share the standard sampling fields.
@@ -58,7 +66,7 @@ export function localModelContract(
       name: 'Workflow',
       baseUrl,
       apiKey: '',
-      mediaEndpoints: isSavedOpenFoxBaseUrl(baseUrl) ? geminiSettings.get().mediaEndpoints : undefined,
+      mediaEndpoints: legacyOpenFox ? geminiSettings.get().mediaEndpoints : undefined,
       providerType:
         apiFormat === 'gemini' ? 'gemini-compatible' : 'openai-compatible',
       authType: 'bearer',
@@ -81,7 +89,7 @@ export function localModelContract(
     : undefined;
   if (imageAction === 'edit' && !binding && bindings[0]?.metadata?.image?.action === 'generation')
     unavailableReason = '当前渠道未提供此模型的参考图编辑接口';
-  if (apiFormat === 'gemini' && adapterId !== 'gemini-image-adapter' && !isSavedOpenFoxBaseUrl(baseUrl))
+  if (apiFormat === 'gemini' && adapterId !== 'gemini-image-adapter' && !openFox)
     unavailableReason = '此模型的 OpenTu 适配器需要 OpenAI 兼容渠道';
   const parameters = applyNativeAdapterContract(
     extendAdapterParameters(contract.parameters || [], adapterId, contractModel),

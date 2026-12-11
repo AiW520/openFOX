@@ -512,6 +512,12 @@ function inferDeclaredModelType(model: RemoteModelListItem): ModelType | null {
   return null;
 }
 
+function readEndpointTypes(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const types = value.filter((item): item is string => typeof item === 'string' && !!item.trim());
+  return types.length ? types : undefined;
+}
+
 function inferVendorByKeywords(modelId: string): ModelVendor {
   const lowerId = modelId.toLowerCase();
   const openAIPattern =
@@ -2442,7 +2448,7 @@ class RuntimeModelDiscoveryStore {
       try {
         if (options.loadModelMetadata) metadata = await options.loadModelMetadata();
         else if (!options.modelMetadata && isSavedOpenFoxBaseUrl(normalizedBaseUrl) &&
-            parsedData.some(item => typeof item?.id === 'string' && (!item.category || !item.supported_endpoint_types))) {
+            parsedData.some(item => typeof item?.id === 'string' && (!item.category || !readEndpointTypes(item.supported_endpoint_types)))) {
           metadata = await fetchOpenFoxModelMetadata(normalizedBaseUrl, options.signal);
         }
       } catch {
@@ -2467,10 +2473,10 @@ class RuntimeModelDiscoveryStore {
           ...item,
           id: item.id,
         } as RemoteModelListItem;
-        const types = item.supported_endpoint_types ?? supplemental?.supported_endpoint_types ?? previous?.supportedEndpointTypes;
-        remoteModel.supported_endpoint_types = Array.isArray(types)
-          ? types.filter((value): value is string => typeof value === 'string')
-            .map(type => supplemental?.endpointPaths?.[type] ?? type) : undefined;
+        const types = readEndpointTypes(item.supported_endpoint_types) ??
+          readEndpointTypes(supplemental?.supported_endpoint_types) ??
+          readEndpointTypes(previous?.supportedEndpointTypes);
+        remoteModel.supported_endpoint_types = types?.map(type => supplemental?.endpointPaths?.[type] ?? type);
         const adapted = adaptRuntimeModel(remoteModel);
         if (!adapted || seen.has(adapted.id)) {
           continue;
