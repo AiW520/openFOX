@@ -511,6 +511,7 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
   const hasUnselectedModels =
     !isSearching &&
     !isLoadingModels &&
+    !activeProvider?.requiresCredentials &&
     activeProvider?.totalCount === 0 &&
     discoveredTypeModels.length > 0;
   const emptyMessage = isSearching
@@ -521,6 +522,10 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
     ? language === 'zh'
       ? '正在加载模型...'
       : 'Loading models...'
+    : activeProvider?.requiresCredentials
+    ? language === 'zh'
+      ? '该供应商还没有配置 API Key'
+      : 'This provider needs an API key'
     : activeDiscovery?.status === 'error'
     ? language === 'zh'
       ? `模型获取失败：${activeDiscovery.error || '请稍后重试'}`
@@ -710,17 +715,17 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
     [openContextMenuAt]
   );
 
-  const handleOpenProviderSettings = useCallback(async () => {
+  const handleOpenProviderSettings = useCallback(async (profileId?: string) => {
     let openTuziGroups = tuziMode;
-    if (!openTuziGroups && window.parent !== window) {
+    if (!profileId && !openTuziGroups && window.parent !== window) {
       openTuziGroups = Boolean(await requestTuziParentContext());
     }
     queueProviderSettingsNavigation(
-      openTuziGroups
+      !profileId && openTuziGroups
         ? { action: 'tuzi-groups', returnTo: navigationId }
         : {
             action: 'select',
-            profileId: LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
+            profileId: profileId || LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
           }
     );
     setIsOpen(false);
@@ -1216,6 +1221,15 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
           placement === 'down' ||
           placement === 'up' ||
           placement === 'auto';
+        const viewportWidth =
+          typeof window === 'undefined' ? 736 : window.innerWidth;
+        const viewportPadding = 8;
+        const menuWidth = Math.min(
+          Math.max(0, viewportWidth - viewportPadding * 2),
+          variant === 'form'
+            ? Math.max(providerGroups.length > 1 ? 620 : 520, portalPosition.width)
+            : 720
+        );
 
         const menu = (
           <div
@@ -1234,13 +1248,11 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
                 ? {
                     ...menuStyle,
                     zIndex: Z_INDEX.DROPDOWN_PORTAL,
-                    width:
-                      variant === 'form'
-                        ? Math.max(
-                            portalPosition.width,
-                            providerGroups.length > 1 ? 620 : 520
-                          )
-                        : 'auto',
+                    width: menuWidth,
+                    left: Math.max(
+                      viewportPadding,
+                      Math.min(portalPosition.left, viewportWidth - menuWidth - viewportPadding)
+                    ),
                     visibility:
                       portalPosition.width === 0 ? 'hidden' : 'visible',
                   }
@@ -1314,20 +1326,23 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
               onMiddleTabChange={handleVendorChange}
               searchQuery={searchQuery}
               compact
+              middleTabsLayout="top"
+              tabsLabel={language === 'zh' ? '供应商' : 'Providers'}
+              middleTabsLabel={language === 'zh' ? '模型分类' : 'Model categories'}
               tabsFooter={
                 showProviderAction && drawnix ? (
                   <button
                     type="button"
                     className="model-dropdown__provider-action"
-                    onClick={handleOpenProviderSettings}
+                    onClick={() => void handleOpenProviderSettings()}
                     aria-label={
                       tuziMode
                         ? language === 'zh'
                           ? '添加 OpenFox 令牌'
                           : 'Add group'
                         : language === 'zh'
-                        ? '新增供应商或打开供应商设置'
-                        : 'Add provider or open provider settings'
+                        ? '管理供应商'
+                        : 'Manage providers'
                     }
                   >
                     <Plus size={16} />
@@ -1337,8 +1352,8 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
                           ? '添加 OpenFox 令牌'
                           : 'Add group'
                         : language === 'zh'
-                        ? '新增供应商'
-                        : 'Add provider'}
+                        ? '管理供应商'
+                        : 'Manage providers'}
                     </span>
                   </button>
                 ) : null
@@ -1456,6 +1471,16 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
                   ) : (
                     <div className="model-dropdown__empty">
                       <div role="status">{emptyMessage}</div>
+                      {activeProvider?.requiresCredentials &&
+                        !isSearching && !isLoadingModels && showProviderAction && drawnix && (
+                        <button
+                          type="button"
+                          className="model-dropdown__empty-action"
+                          onClick={() => void handleOpenProviderSettings(activeProvider.providerId)}
+                        >
+                          {language === 'zh' ? '打开供应商配置' : 'Open provider settings'}
+                        </button>
+                      )}
                       {hasUnselectedModels && (
                         <button
                           type="button"

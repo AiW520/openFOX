@@ -12,7 +12,9 @@ export function normalizeModelApiBaseUrl(baseUrl: string): string {
   const trimmed = (baseUrl || '').trim();
   if (!trimmed || isSavedOpenFoxBaseUrl(trimmed)) return DEFAULT_MODEL_API_BASE_URL;
 
-  let normalized = trimmed.replace(/\/+$/, '');
+  let normalized = trimmed
+    .replace(/^http:\/\/(?=api(?:us)?\.tu-zi\.com(?:[/:]|$))/i, 'https://')
+    .replace(/\/+$/, '');
   normalized = normalized.replace(/\/models$/i, '');
   if (!/\/v1$/i.test(normalized)) {
     normalized = `${normalized}/v1`;
