@@ -1,9 +1,10 @@
 /**
  * VendorTabPanel - 厂商标签面板
  *
- * 支持两列或三列布局：
+ * 支持两列、三列和顶部分类布局：
  * - 两列：左侧标签栏 | 右侧内容区
  * - 三列：左侧标签栏 | 中间分类栏 | 右侧内容区
+ * - 顶部分类：左侧标签栏 | 右侧分类栏与内容区
  *
  * 用于 ModelDropdown、ModelSelector 等组件的厂商分类展示
  */
@@ -38,6 +39,10 @@ export interface VendorTabPanelProps {
   children: React.ReactNode;
   /** 紧凑模式（标签宽度缩小） */
   compact?: boolean;
+  /** 中间分类的展示位置 */
+  middleTabsLayout?: 'sidebar' | 'top';
+  tabsLabel?: string;
+  middleTabsLabel?: string;
   /** 第一列底部扩展区 */
   tabsFooter?: React.ReactNode;
 }
@@ -52,6 +57,9 @@ export const VendorTabPanel: React.FC<VendorTabPanelProps> = ({
   searchQuery,
   children,
   compact = false,
+  middleTabsLayout = 'sidebar',
+  tabsLabel,
+  middleTabsLabel,
   tabsFooter,
 }) => {
   const isSearching = !!searchQuery?.trim();
@@ -71,15 +79,32 @@ export const VendorTabPanel: React.FC<VendorTabPanelProps> = ({
     [onMiddleTabChange]
   );
 
+  const categoriesOnTop = middleTabsLayout === 'top';
+
   return (
     <div
       className={`vendor-tab-panel ${
         compact ? 'vendor-tab-panel--compact' : ''
-      } ${hasMiddle ? 'vendor-tab-panel--three-col' : ''}`}
+      } ${
+        categoriesOnTop
+          ? 'vendor-tab-panel--middle-top'
+          : hasMiddle
+            ? 'vendor-tab-panel--three-col'
+            : ''
+      } ${
+        categoriesOnTop && isSearching ? 'vendor-tab-panel--middle-top-searching' : ''
+      }`}
     >
       {!isSearching && (
         <div className="vendor-tab-panel__tabs">
-          <div className="vendor-tab-panel__tabs-list">
+          <div
+            className="vendor-tab-panel__tabs-list"
+            role={tabsLabel ? 'group' : undefined}
+            aria-label={tabsLabel}
+          >
+            {tabsLabel && (
+              <div className="vendor-tab-panel__tabs-heading">{tabsLabel}</div>
+            )}
             {tabs.map(({ id, label, count, icon }) => {
               const isActive = activeTab === id;
               return (
@@ -90,6 +115,7 @@ export const VendorTabPanel: React.FC<VendorTabPanelProps> = ({
                     }`}
                     onClick={() => handleTabClick(id)}
                     type="button"
+                    aria-pressed={isActive}
                   >
                     {icon ? (
                       <span className="vendor-tab-panel__tab-icon">{icon}</span>
@@ -107,7 +133,11 @@ export const VendorTabPanel: React.FC<VendorTabPanelProps> = ({
         </div>
       )}
       {hasMiddle && (
-        <div className="vendor-tab-panel__middle-tabs">
+        <div
+          className="vendor-tab-panel__middle-tabs"
+          role={middleTabsLabel ? 'group' : undefined}
+          aria-label={middleTabsLabel}
+        >
           {middleTabs.map(({ id, label, count, icon }) => {
             const isActive = activeMiddleTab === id;
             return (
@@ -118,6 +148,7 @@ export const VendorTabPanel: React.FC<VendorTabPanelProps> = ({
                   }`}
                   onClick={() => handleMiddleTabClick(id)}
                   type="button"
+                  aria-pressed={isActive}
                 >
                   {icon ? (
                     <span className="vendor-tab-panel__tab-icon">{icon}</span>
@@ -130,7 +161,9 @@ export const VendorTabPanel: React.FC<VendorTabPanelProps> = ({
           })}
         </div>
       )}
-      <div className="vendor-tab-panel__content">{children}</div>
+      <div className="vendor-tab-panel__content">
+        {children}
+      </div>
     </div>
   );
 };

@@ -169,6 +169,38 @@ describe('model-grouping', () => {
     expect(groups[0]?.vendorCategories).toHaveLength(0);
   });
 
+  it('shows each enabled provider with a URL before its API key is entered', () => {
+    const groups = groupModelsByProvider(
+      [],
+      [
+        {
+          id: 'first-provider',
+          name: 'Supplier One',
+          baseUrl: 'https://one.example/v1',
+          apiKey: 'sk-one',
+          enabled: true,
+        },
+        {
+          id: 'second-provider',
+          name: 'Supplier Two',
+          baseUrl: 'https://two.example/v1',
+          apiKey: '',
+          enabled: true,
+        },
+      ]
+    );
+
+    expect(groups.map((group) => group.providerName)).toEqual([
+      'Supplier One',
+      'Supplier Two',
+    ]);
+    expect(groups[1]).toMatchObject({
+      providerId: 'second-provider',
+      totalCount: 0,
+      requiresCredentials: true,
+    });
+  });
+
   it('Tuzi managed default 会合并旧默认模型，不重复显示同名分组', () => {
     const groups = groupModelsByProvider(
       [
