@@ -30,6 +30,7 @@ export interface ProviderGroup {
   providerIconUrl?: string;
   vendorCategories: VendorCategory[];
   totalCount: number;
+  requiresCredentials?: boolean;
 }
 
 /** 内置模型的默认供应商 ID */
@@ -50,12 +51,16 @@ const VIDEO_VENDOR_PRIORITY = new Map(
   VIDEO_VENDOR_ORDER.map((vendor, index) => [vendor, index])
 );
 
-function hasRunnableProviderConfig(profile: ProviderProfile): boolean {
+function hasProviderBaseUrl(profile: ProviderProfile): boolean {
   const baseUrl = typeof profile.baseUrl === 'string' ? profile.baseUrl : '';
-  const apiKey = typeof profile.apiKey === 'string' ? profile.apiKey : '';
+  return profile.enabled !== false && baseUrl.trim().length > 0;
+}
 
+function hasRunnableProviderConfig(profile: ProviderProfile): boolean {
   return (
-    profile.enabled && baseUrl.trim().length > 0 && apiKey.trim().length > 0
+    hasProviderBaseUrl(profile) &&
+    typeof profile.apiKey === 'string' &&
+    profile.apiKey.trim().length > 0
   );
 }
 
@@ -157,12 +162,15 @@ export function groupModelsByProvider(
         : profile?.iconUrl,
       vendorCategories,
       totalCount: bucket.length,
+      requiresCredentials: Boolean(
+        profile && (!profile.apiKey || !profile.apiKey.trim())
+      ),
     });
   }
 
   for (const profile of providerProfiles) {
     if (
-      !hasRunnableProviderConfig(profile) ||
+      !hasProviderBaseUrl(profile) ||
       buckets.has(profile.id) ||
       (managedDefaultProviderId && profile.id === DEFAULT_PROVIDER_ID)
     ) {
@@ -181,6 +189,7 @@ export function groupModelsByProvider(
           : profile.iconUrl,
       vendorCategories: [],
       totalCount: 0,
+      requiresCredentials: !profile.apiKey || !profile.apiKey.trim(),
     });
   }
 
