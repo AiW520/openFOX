@@ -395,7 +395,7 @@ describe('ModelDropdown', () => {
       const button = document.querySelector(
         '.model-dropdown__provider-action'
       ) as HTMLButtonElement | null;
-      expect(button?.textContent).toContain('添加 Tuzi 令牌');
+      expect(button?.textContent).toContain('添加 OpenFox 令牌');
       return button as HTMLButtonElement;
     });
     fireEvent.click(addGroupButton);
@@ -423,6 +423,107 @@ describe('ModelDropdown', () => {
       );
     });
     expect(document.querySelector('.model-dropdown__menu')).not.toBeNull();
+  });
+
+  it('shows a saved provider without an API key and opens that provider settings', async () => {
+    enableMenuLayout();
+    const profile = {
+      id: 'configured-without-key',
+      name: 'OpenFox Image',
+      baseUrl: 'https://api.example.com/v1',
+      apiKey: '',
+      enabled: true,
+    };
+
+    render(
+      <ModelDropdown
+        selectedModel=""
+        models={[]}
+        providerProfilesOverride={[profile]}
+        onSelect={vi.fn()}
+        isOpen
+      />
+    );
+
+    expect(screen.getByRole('button', { name: /OpenFox Image/ })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('还没有配置 API Key');
+    fireEvent.click(screen.getByRole('button', { name: '打开供应商配置' }));
+
+    expect(queueNavigationMock).toHaveBeenCalledWith({
+      action: 'select',
+      profileId: 'configured-without-key',
+    });
+  });
+
+  it('shows provider categories across the model workspace and keeps search results wide', () => {
+    enableMenuLayout();
+    const geminiModel: ModelConfig = {
+      ...baseModel,
+      id: 'gemini-image-preview',
+      label: 'Gemini Image Preview',
+      shortCode: 'gemini-image',
+      vendor: ModelVendor.GEMINI,
+      selectionKey: 'tuzi-provider::gemini-image-preview',
+    };
+    render(
+      <ModelDropdown
+        selectedModel={baseModel.id}
+        selectedSelectionKey={baseModel.selectionKey}
+        models={[baseModel, geminiModel]}
+        isOpen
+        onSelect={vi.fn()}
+      />
+    );
+
+    const workspace = document.querySelector(
+      '.vendor-tab-panel--middle-top'
+    ) as HTMLElement;
+    const categoryBar = screen.getByRole('group', { name: '模型分类' });
+    const modelList = workspace.querySelector(
+      '.model-dropdown__list-pane'
+    ) as HTMLElement;
+
+    expect(workspace).toBeTruthy();
+    expect(categoryBar.compareDocumentPosition(modelList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const geminiCategory = screen.getByRole('button', { name: /Gemini/ });
+    fireEvent.click(geminiCategory);
+    expect(geminiCategory.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('option', { name: /Gemini Image Preview/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /GPT Image 2/ })).toBeNull();
+
+    fireEvent.change(screen.getByPlaceholderText('搜索模型名 / 展示名 / 供应商'), {
+      target: { value: 'Gemini Image' },
+    });
+    expect(workspace.classList.contains('vendor-tab-panel--middle-top-searching')).toBe(true);
+    expect(screen.queryByRole('group', { name: '模型分类' })).toBeNull();
+    expect(screen.getByRole('option', { name: /Gemini Image Preview/ })).toBeTruthy();
+  });
+
+  it('keeps the workspace inside a narrow viewport near the right edge', () => {
+    vi.stubGlobal('innerWidth', 360);
+    try {
+      const { container } = render(
+        <ModelDropdown
+          selectedModel={baseModel.id}
+          models={[baseModel]}
+          onSelect={vi.fn()}
+        />
+      );
+      mockRect(screen.getByTestId('model-selector'), {
+        top: 160,
+        bottom: 192,
+        left: 270,
+        width: 76,
+      });
+      fireEvent.mouseDown(
+        container.querySelector('.model-dropdown__trigger--minimal') as HTMLElement
+      );
+      const menu = document.body.querySelector<HTMLElement>('.model-dropdown__menu');
+      expect(menu?.style.width).toBe('344px');
+      expect(menu?.style.left).toBe('8px');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('switches the remembered active group when selecting its model', async () => {

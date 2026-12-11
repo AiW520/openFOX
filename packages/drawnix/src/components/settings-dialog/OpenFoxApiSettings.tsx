@@ -29,6 +29,10 @@ import {
   type ProviderProfile,
 } from '../../utils/settings-manager';
 import { isManagedProviderProfile } from './provider-toggle-utils';
+import {
+  consumeProviderSettingsNavigation,
+  SETTINGS_PROVIDER_NAV_EVENT,
+} from './provider-settings-navigation';
 import { runtimeModelDiscovery } from '../../utils/runtime-model-discovery';
 import {
   openFoxMediaEndpoints,
@@ -52,7 +56,7 @@ function createProfile(index: number): ProviderProfile {
     id: `provider-${nanoid(10)}`,
     name: `供应商 ${index}`,
     providerType: 'openai-compatible',
-    baseUrl: '',
+    baseUrl: OPENFOX_API_URL,
     apiKey: '',
     authType: 'bearer',
     enabled: true,
@@ -101,6 +105,17 @@ export function OpenFoxApiSettings() {
     (listener) => runtimeModelDiscovery.subscribe(listener),
     () => runtimeModelDiscovery.getRevision()
   );
+
+  useEffect(() => {
+    const handleNavigation = () => {
+      const intent = consumeProviderSettingsNavigation();
+      if (intent?.action === 'select') setSelectedId(intent.profileId);
+    };
+    window.addEventListener(SETTINGS_PROVIDER_NAV_EVENT, handleNavigation);
+    handleNavigation();
+    return () =>
+      window.removeEventListener(SETTINGS_PROVIDER_NAV_EVENT, handleNavigation);
+  }, []);
 
   useEffect(() => {
     const sync = (next: ProviderProfile[] = providerProfilesSettings.get()) => {
@@ -349,7 +364,7 @@ export function OpenFoxApiSettings() {
     const nextProfiles = [...providerProfilesSettings.get(), profile];
     await providerProfilesSettings.update(nextProfiles);
     setSelectedId(profile.id);
-    setStatus('已新增配置，请填写供应商地址和 API Key。');
+    setStatus('已预填 OpenFox API 地址，可按供应商修改。请填写 API Key。');
   };
 
   const removeProfile = async () => {

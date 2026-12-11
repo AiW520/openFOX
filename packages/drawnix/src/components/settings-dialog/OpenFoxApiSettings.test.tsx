@@ -1,14 +1,15 @@
 import 'fake-indexeddb/auto';
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { OpenFoxApiSettings } from './OpenFoxApiSettings';
+import { OPENFOX_API_URL, OpenFoxApiSettings } from './OpenFoxApiSettings';
 import { geminiSettings, providerProfilesSettings, resolveInvocationRoute, settingsManager } from '../../utils/settings-manager';
 import { runtimeModelDiscovery } from '../../utils/runtime-model-discovery';
 import { getModelConfig } from '../../constants/model-config';
 import { resolveInvocationPlanFromRoute } from '../../services/provider-routing';
 import { generateVideo } from '../../services/media-api/video-api';
 import { DRAWNIX_SETTINGS_KEY } from '../../constants/storage';
+import { queueProviderSettingsNavigation } from './provider-settings-navigation';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -71,23 +72,41 @@ it('persists independent suppliers and switches requests to the selected credent
     getModelConfig('gemini-nano-banana-2.1')!,
   ]);
   render(<OpenFoxApiSettings />);
+  const suppliers = [
+    { suffix: 'one', baseUrl: OPENFOX_API_URL },
+    { suffix: 'two', baseUrl: 'https://two.example.com/v1' },
+  ];
   try {
-    for (const suffix of ['one', 'two']) {
+    for (const [index, { suffix, baseUrl }] of suppliers.entries()) {
       await waitFor(() => {
         expect((screen.getByRole('button', { name: /新增配置/ }) as HTMLButtonElement).disabled).toBe(false);
       });
       fireEvent.click(screen.getByRole('button', { name: /新增配置/ }));
-      await waitFor(() => expect((screen.getByLabelText('API 地址') as HTMLInputElement).value).toBe(''));
+      await waitFor(() => {
+        expect((screen.getByLabelText('配置名称') as HTMLInputElement).value).toBe(`供应商 ${index + 2}`);
+        expect((screen.getByLabelText('API 地址') as HTMLInputElement).value).toBe(OPENFOX_API_URL);
+        expect((screen.getByLabelText('API Key') as HTMLInputElement).value).toBe('');
+      });
       fireEvent.change(screen.getByLabelText('配置名称'), { target: { value: `Supplier ${suffix}` } });
-      fireEvent.change(screen.getByLabelText('API 地址'), { target: { value: `https://${suffix}.example.com/v1` } });
+      if (baseUrl !== OPENFOX_API_URL) {
+        fireEvent.change(screen.getByLabelText('API 地址'), { target: { value: baseUrl } });
+      }
       fireEvent.change(screen.getByLabelText('API Key'), { target: { value: `test-${suffix}` } });
       fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
       await screen.findByText('配置已保存。');
     }
     const profiles = providerProfilesSettings.get();
-    for (const suffix of ['one', 'two']) {
+    const secondProfile = profiles.find(({ name }) => name === 'Supplier two')!;
+    fireEvent.click(screen.getByRole('button', { name: /Supplier one/ }));
+    const currentPanel = screen.getByLabelText('配置名称') as HTMLInputElement;
+    await waitFor(() => expect(currentPanel.value).toBe('Supplier one'));
+    act(() =>
+      queueProviderSettingsNavigation({ action: 'select', profileId: secondProfile.id })
+    );
+    await waitFor(() => expect(currentPanel.value).toBe('Supplier two'));
+    for (const { suffix, baseUrl } of suppliers) {
       const profile = profiles.find(({ name }) => name === `Supplier ${suffix}`)!;
-      expect(profile).toMatchObject({ baseUrl: `https://${suffix}.example.com/v1`, apiKey: `test-${suffix}` });
+      expect(profile).toMatchObject({ baseUrl, apiKey: `test-${suffix}` });
       fireEvent.click(screen.getByRole('button', { name: new RegExp(`Supplier ${suffix}`) }));
       fireEvent.click(screen.getByRole('button', { name: '设为当前供应商' }));
       await screen.findByText(`已切换到「Supplier ${suffix}」。`);
@@ -105,4 +124,4 @@ it('persists independent suppliers and switches requests to the selected credent
   } finally {
     await settingsManager.updateSettings(previous);
   }
-});
+}, 15_000);

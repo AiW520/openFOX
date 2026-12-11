@@ -1,10 +1,15 @@
 import { settingsManager } from '../../utils/settings-manager';
 import { getModelVisibilitySettings } from '../../utils/runtime-model-discovery';
 import { ImageToolbarSettings } from './image-toolbar-settings';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDrawnix } from '../../hooks/use-drawnix';
 import { Dialog, DialogContent, DialogHeading } from '../dialog/dialog';
 import { OpenFoxApiSettings } from './OpenFoxApiSettings';
+import {
+  hasPendingProviderSelection,
+  SETTINGS_PROVIDER_NAV_EVENT,
+  type ProviderNavigationIntent,
+} from './provider-settings-navigation';
 const TtsSettingsPanel = lazy(() => import('../project-drawer/TtsSettingsPanel').then(module => ({ default: module.TtsSettingsPanel })));
 import { LS_KEYS } from '../../constants/storage-keys';
 export { IMAGE_MODEL_GROUPED_SELECT_OPTIONS as IMAGE_MODEL_GROUPED_OPTIONS, VIDEO_MODEL_SELECT_OPTIONS as VIDEO_MODEL_OPTIONS } from '../../constants/model-config';
@@ -15,6 +20,18 @@ export const SettingsDialog = ({ container }: { container: HTMLElement | null; i
   const [hideModels, setHideModels] = useState(() => getModelVisibilitySettings().hideConfiguredModels);
   const [preferenceError, setPreferenceError] = useState('');
   const [cards, setCards] = useState(() => localStorage.getItem(LS_KEYS.WORKZONE_CARD_VISIBLE) !== 'false');
+  useEffect(() => {
+    if (!appState.openSettings) return;
+    if (hasPendingProviderSelection()) setTab('api');
+    const openProviderTab = (event: Event) => {
+      if ((event as CustomEvent<ProviderNavigationIntent>).detail?.action === 'select') {
+        setTab('api');
+      }
+    };
+    window.addEventListener(SETTINGS_PROVIDER_NAV_EVENT, openProviderTab);
+    return () =>
+      window.removeEventListener(SETTINGS_PROVIDER_NAV_EVENT, openProviderTab);
+  }, [appState.openSettings]);
   const close = () => setAppState(s => ({ ...s, openSettings: false }));
   return <Dialog open={appState.openSettings} onOpenChange={open => { if (!open) close(); }}>
     <DialogContent className="openfox-settings-dialog" container={container} style={{ background: 'var(--color-surface, #fff)', color: 'var(--color-text, #242424)', borderRadius: 20, padding: 24, width: 'min(1020px, calc(100vw - 32px))', maxHeight: '85dvh', overflowY: 'auto', boxShadow: '0 18px 80px #0003' }}>
