@@ -10,6 +10,10 @@ permissions:
   actions: read
   contents: read
 
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+  NX_DAEMON: 'false'
+
 jobs:
   # PR 时运行：lint、test、build 和冒烟测试
   main:
@@ -46,6 +50,16 @@ jobs:
           if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
             base="$NX_BASE"
           fi
+          # Keep an unpublished release's entire delta under test on follow-up pushes.
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version=$(node -p "require('./package.json').version")
+            if ! git show-ref --verify --quiet "refs/tags/v$version"; then
+              last_release=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD 2>/dev/null || true)
+              if [[ -n "$last_release" ]]; then
+                base=$(git merge-base "$base" "$last_release")
+              fi
+            fi
+          fi
           git rev-parse --verify "$base^{commit}" >/dev/null
           echo "base=$base" >> "$GITHUB_OUTPUT"
       - name: Detect affected web app
@@ -58,7 +72,7 @@ jobs:
           else
             echo "affected=false" >> "$GITHUB_OUTPUT"
           fi
-      - run: npx nx affected -t test build --base=${{ steps.affected-base.outputs.base }} --verbose
+      - run: npx nx affected -t test build --parallel=1 --output-style=static --base=${{ steps.affected-base.outputs.base }} --verbose
       - run: npx nx affected -t lint --exclude=drawnix --base=${{ steps.affected-base.outputs.base }} --verbose
       - name: Verify startup bundle
         if: steps.affected-web.outputs.affected == 'true'
@@ -87,7 +101,7 @@ jobs:
           path: apps/web-e2e/playwright-report/
 
       - name: Check Bundle Size
-        if: always() && steps.affected-web.outputs.affected == 'true'
+        if: steps.affected-web.outputs.affected == 'true'
         run: pnpm run size
 
       - name: Upload Bundle Stats
