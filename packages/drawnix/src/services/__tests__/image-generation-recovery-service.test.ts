@@ -1,4 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// Exercise the transport independently of OpenFox's disabled legacy discovery.
+vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
+  const actual = await importOriginal<typeof import('../provider-routing/tuzi-api-endpoints')>();
+  const origins = new Set(['https://primary.provider.test', 'https://secondary.provider.test', 'https://fallback.provider.test']);
+  const accepts = (url?: string | null) => origins.has(actual.normalizeTuziApiEndpointUrl(url));
+  return { ...actual, isTrustedTuziApiBaseUrl: accepts, isTuziRequestRecoveryBaseUrl: accepts,
+    isTuziRequestIdCorsBaseUrl: accepts, isTuziCompatibleBaseUrl: accepts };
+});
 import {
   TaskExecutionPhase,
   TaskStatus,
@@ -9,8 +18,6 @@ import { IMAGE_GENERATION_TIMEOUT_MS } from '../../constants/TASK_CONSTANTS';
 import { registerDocumentBatchTaskGuard } from '../media-executor/task-storage-writer';
 import { seedreamImageAdapter } from '../model-adapters/seedream-adapter';
 import { SEEDREAM_55_MODEL_ID } from '../../constants/model-config';
-import { IMAGE_SUBMISSION_OUTCOME_UNKNOWN_CODE } from '../provider-routing';
-import { withTuziClientChannel } from '../tuzi-client-attribution';
 import {
   ImageGenerationRecoveryService,
   createImageSubmissionParams,
@@ -25,7 +32,7 @@ function createPlan() {
       profileId: 'tuzi-profile',
       profileName: 'Tuzi',
       providerType: 'openai-compatible',
-      baseUrl: 'https://bus.tu-zi.com/v1',
+      baseUrl: 'https://secondary.provider.test/v1',
       apiKey: 'secret-token',
       authType: 'bearer',
       extraHeaders: {
@@ -126,65 +133,23 @@ describe('image generation recovery service', () => {
     vi.unstubAllEnvs();
   });
 
-  it.each([false, true])('recovers a failed Seedream v3 submission without resubmitting (DEV=%s)', async (dev) => {
+  it.each([false, true])('keeps an interrupted Seedream POST on the original route without retrying (DEV=%s)', async dev => {
     vi.stubEnv('DEV', dev);
-    const requestId = 'seedream-v3-submission';
-    const imageUrl = 'https://images.example.com/seedream.png?signature=keep';
     const plan = createPlan();
-    plan.provider.baseUrl = 'https://api.tu-zi.com/v1';
-    plan.modelRef.modelId = SEEDREAM_55_MODEL_ID;
+    plan.provider.baseUrl = 'https://api.aiw520.com/v1';
     Object.assign(plan.binding, {
-      modelId: SEEDREAM_55_MODEL_ID,
-      requestSchema: 'openai.image.seedream-json',
-      submitPath: '/api/v3/images/generations',
-      baseUrlStrategy: 'trim-v1',
+      modelId: SEEDREAM_55_MODEL_ID, requestSchema: 'openai.image.seedream-json',
+      submitPath: '/api/v3/images/generations', baseUrlStrategy: 'trim-v1',
     });
-    const fetcher = vi.fn<typeof fetch>()
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce(Response.json({
-        status: 'succeeded', request_id: requestId, data: [{ url: imageUrl }],
-      }));
-
+    const failure = new TypeError('Failed to fetch');
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(failure);
     await expect(seedreamImageAdapter.generateImage({
-      baseUrl: plan.provider.baseUrl,
-      provider: plan.provider,
-      binding: plan.binding,
-      operation: 'image',
-      requestId,
-      fetcher,
-    }, {
-      model: SEEDREAM_55_MODEL_ID, prompt: 'landscape', size: '1.5K',
-    })).rejects.toMatchObject({ code: IMAGE_SUBMISSION_OUTCOME_UNKNOWN_CODE });
-
-    const task = createTask('seedream-task', requestId, Date.now(), plan);
-    task.params.model = SEEDREAM_55_MODEL_ID;
-    const route = task.invocationRoute;
-    if (!route?.modelRef) throw new Error('Expected a persisted model route');
-    route.modelId = SEEDREAM_55_MODEL_ID;
-    route.modelRef.modelId = SEEDREAM_55_MODEL_ID;
-    const onSucceeded = vi.fn();
-    const onFailed = vi.fn();
-    const service = new ImageGenerationRecoveryService({
-      fetcher, resolveInvocationPlan: vi.fn(() => plan), jitterRatio: 0,
-    });
-    try {
-      getStartedHandle(service.start(task, { onSucceeded, onFailed }));
-      await vi.waitFor(() => expect(onSucceeded).toHaveBeenCalledTimes(1));
-      expect(onSucceeded).toHaveBeenCalledWith(expect.objectContaining({
-        requestId, url: imageUrl, urls: [imageUrl],
-      }), expect.any(AbortSignal));
-      expect(onFailed).not.toHaveBeenCalled();
-      expect(fetcher).toHaveBeenCalledTimes(2);
-      expect(String(fetcher.mock.calls[0][0])).toBe(withTuziClientChannel(dev
-        ? `${window.location.origin}/__opentu_tuzi_proxy__/api/api/v3/images/generations${new URL(withTuziClientChannel("https://api.tu-zi.com/api/v3/images/generations")).search}`
-        : 'https://api.tu-zi.com/api/v3/images/generations'));
-      expect(fetcher.mock.calls[0][1]?.method).toBe('POST');
-      expect(String(fetcher.mock.calls[1][0])).toBe(withTuziClientChannel(`https://api.tu-zi.com/v1/images/generations/result?request_id=${requestId}`));
-      expect(fetcher.mock.calls[1][1]?.method).toBe('GET');
-      for (const [, init] of fetcher.mock.calls) {
-        expect(new Headers(init?.headers).get('X-Request-Id')).toBe(requestId);
-      }
-    } finally { service.stopAll(); }
+      baseUrl: plan.provider.baseUrl, provider: plan.provider, binding: plan.binding,
+      operation: 'image', requestId: 'seedream-attempt', fetcher,
+    }, { model: SEEDREAM_55_MODEL_ID, prompt: 'landscape', size: '1.5K' })).rejects.toBe(failure);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(String(fetcher.mock.calls[0][0])).toBe('https://api.aiw520.com/api/v3/images/generations');
+    expect(fetcher.mock.calls[0][1]?.method).toBe('POST');
   });
 
   it('does not query a document batch from an unbound or revoked account scope', async () => {
@@ -269,7 +234,7 @@ describe('image generation recovery service', () => {
 
     const [url, init] = fetcher.mock.calls[0] || [];
     expect(String(url)).toBe(
-      'https://bus.tu-zi.com/v1/images/generations/result?request_id=submission-1&ch=2'
+      'https://secondary.provider.test/v1/images/generations/result?request_id=submission-1'
     );
     const headers = new Headers(init?.headers);
     expect(headers.get('Authorization')).toBe('Bearer secret-token');
@@ -287,7 +252,7 @@ describe('image generation recovery service', () => {
   it('queries a main Tuzi task directly after page recovery', async () => {
     vi.stubGlobal('location', new URL('https://opentu.ai'));
     const plan = createPlan();
-    plan.provider.baseUrl = 'https://api.tu-zi.com/v1';
+    plan.provider.baseUrl = 'https://primary.provider.test/v1';
     const fetcher = vi.fn(async () =>
       Response.json({
         status: 'succeeded',
@@ -313,7 +278,7 @@ describe('image generation recovery service', () => {
 
     const [url, init] = fetcher.mock.calls[0] || [];
     expect(String(url)).toBe(
-      'https://api.tu-zi.com/v1/images/generations/result?request_id=submission-main&ch=1'
+      'https://primary.provider.test/v1/images/generations/result?request_id=submission-main'
     );
     const headers = new Headers(init?.headers);
     expect(headers.get('Authorization')).toBe('Bearer secret-token');
@@ -322,7 +287,7 @@ describe('image generation recovery service', () => {
 
   it('routes shared publisher credential recovery through the same-origin proxy', async () => {
     const plan = createPlan();
-    plan.provider.baseUrl = 'https://api.tu-zi.com/coding/v1';
+    plan.provider.baseUrl = 'https://primary.provider.test/coding/v1';
     plan.provider.apiKey = PUBLISHER_CREDENTIAL_MARKER;
     const fetcher = vi.fn(async () =>
       Response.json({
@@ -417,7 +382,7 @@ describe('image generation recovery service', () => {
       pollIntervalMs: 1,
       maxBackoffMs: 1,
       jitterRatio: 0,
-      loadEndpointBaseUrls: vi.fn(async () => ['https://api.tu-zi.com']),
+      loadEndpointBaseUrls: vi.fn(async () => ['https://primary.provider.test']),
     });
 
     service.start(createTask('task-2'), {
@@ -428,7 +393,7 @@ describe('image generation recovery service', () => {
 
     expect(
       fetcher.mock.calls.map(([url]) => new URL(String(url)).host)
-    ).toEqual(['bus.tu-zi.com', 'api.tu-zi.com']);
+    ).toEqual(['secondary.provider.test', 'primary.provider.test']);
   });
 
   it('releases an error response body before retrying the configured provider', async () => {
@@ -456,7 +421,7 @@ describe('image generation recovery service', () => {
       pollIntervalMs: 1,
       maxBackoffMs: 1,
       jitterRatio: 0,
-      loadEndpointBaseUrls: vi.fn(async () => ['https://apius.tu-zi.com']),
+      loadEndpointBaseUrls: vi.fn(async () => ['https://fallback.provider.test']),
     });
 
     service.start(createTask('task-release-body'), {
@@ -468,7 +433,7 @@ describe('image generation recovery service', () => {
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(
       fetcher.mock.calls.map(([url]) => new URL(String(url)).host)
-    ).toEqual(['bus.tu-zi.com', 'apius.tu-zi.com']);
+    ).toEqual(['secondary.provider.test', 'fallback.provider.test']);
   });
 
   it('does not wait indefinitely for an error response body to cancel', async () => {
@@ -1222,7 +1187,7 @@ describe('image generation recovery service', () => {
     ],
     [
       'non-CORS Tuzi absolute submission URL',
-      'https://api.tu-zi.com/v1/images/generations',
+      'https://primary.provider.test/v1/images/generations',
     ],
   ])('rejects a custom binding using a %s', (_label, submitPath) => {
     const plan = createPlan();

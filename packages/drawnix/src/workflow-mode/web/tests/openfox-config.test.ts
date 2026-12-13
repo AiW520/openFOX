@@ -18,16 +18,15 @@ describe('OpenFox configuration migration', () => {
   });
 
   beforeEach(() => { vi.resetModules(); localStorage.clear(); });
-  it('clears another provider key instead of sending it to the new host', async () => {
-    localStorage.setItem(DRAWNIX_SETTINGS_KEY, JSON.stringify({ gemini: { baseUrl: 'https://old.example/v1', apiKey: 'old-secret' }, providerProfiles: [{ id: 'old', baseUrl: 'https://old.example/v1', apiKey: 'old-secret' }] }));
+  it('preserves a custom provider URL and keeps its key paired with that provider', async () => {
+    const custom = { baseUrl: 'https://old.example/v1', apiKey: 'custom-test-key' };
+    localStorage.setItem(DRAWNIX_SETTINGS_KEY, JSON.stringify({ gemini: custom, providerProfiles: [{ id: 'old', ...custom }] }));
     const { settingsManager, providerProfilesSettings, geminiSettings } = await import('../../../utils/settings-manager');
     await settingsManager.waitForInitialization();
-    expect(geminiSettings.get()).toMatchObject({ baseUrl: 'https://api.aiw520.com/v1', apiKey: '' });
-    expect(providerProfilesSettings.get()).toHaveLength(1);
-    expect(providerProfilesSettings.get()[0]).toMatchObject({ name: 'OpenFox API', apiKey: '', authType: 'bearer' });
-    await geminiSettings.update({ apiKey: 'openfox-test-key' });
-    expect(providerProfilesSettings.get()[0].apiKey).toBe('openfox-test-key');
-    expect(localStorage.getItem(DRAWNIX_SETTINGS_KEY)).not.toContain('old-secret');
+    expect(geminiSettings.get()).toMatchObject(custom);
+    const profiles = providerProfilesSettings.get();
+    expect(profiles).toEqual(expect.arrayContaining([expect.objectContaining(custom)]));
+    expect(profiles.filter(profile => profile.apiKey === custom.apiKey).every(profile => profile.baseUrl === custom.baseUrl)).toBe(true);
   });
   it('retains an existing OpenFox key across initialization', async () => {
     localStorage.setItem(DRAWNIX_SETTINGS_KEY, JSON.stringify({ gemini: { baseUrl: 'https://api.openfox.vip/v1', apiKey: 'openfox-test-key' } }));

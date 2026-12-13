@@ -25,7 +25,7 @@ beforeEach(async () => {
     vi.spyOn(window, 'getComputedStyle').mockReturnValue(style);
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
-    useConfigStore.setState({ config: { ...defaultConfig, model: 'image', imageModel: 'image', channels: [], baseUrl: 'https://example.test', apiKey: 'test' }, isAiConfigReady: () => true });
+    useConfigStore.setState({ config: { ...defaultConfig, model: 'image', imageModel: 'image', channels: [], baseUrl: defaultConfig.baseUrl, apiKey: 'test' }, isAiConfigReady: () => true });
     vi.mocked(requestEdit).mockResolvedValue([]);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });

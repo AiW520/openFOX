@@ -2,9 +2,21 @@ import { defineConfig, devices } from '@playwright/test';
 import { nxE2EPreset } from '@nx/playwright/preset';
 
 import { workspaceRoot } from '@nx/devkit';
+import { EXPERIENCE_VERSION_STORAGE_KEY } from '../web/src/app/experience-version';
 
 // For CI, you may want to set BASE_URL to the deployed application.
 const baseURL = process.env['BASE_URL'] || 'http://localhost:7200';
+const legacyStorageState = {
+  cookies: [],
+  origins: [
+    {
+      origin: new URL(baseURL).origin,
+      localStorage: [
+        { name: EXPERIENCE_VERSION_STORAGE_KEY, value: 'legacy' },
+      ],
+    },
+  ],
+};
 
 /**
  * Read environment variables from file.
@@ -40,6 +52,7 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     baseURL,
+    storageState: legacyStorageState,
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
     /* 失败时截图 */
@@ -49,7 +62,7 @@ export default defineConfig({
   },
   
   /* Run your local dev server before starting the tests */
-  webServer: {
+  webServer: process.env['BASE_URL'] ? undefined : {
     command: 'npx nx serve web',
     url: 'http://localhost:7200',
     reuseExistingServer: !process.env.CI,

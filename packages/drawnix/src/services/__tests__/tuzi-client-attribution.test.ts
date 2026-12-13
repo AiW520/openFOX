@@ -1,5 +1,14 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// Exercise the transport independently of OpenFox's disabled legacy discovery.
+vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
+  const actual = await importOriginal<typeof import('../provider-routing/tuzi-api-endpoints')>();
+  const origins = new Set(['https://primary.provider.test', 'https://secondary.provider.test', 'http://127.0.0.1:3000']);
+  const accepts = (url?: string | null) => origins.has(actual.normalizeTuziApiEndpointUrl(url));
+  return { ...actual, isTrustedTuziApiBaseUrl: accepts, isTuziRequestRecoveryBaseUrl: accepts,
+    isTuziRequestIdCorsBaseUrl: accepts, isTuziCompatibleBaseUrl: accepts };
+});
 vi.mock('../tuzi-embedded-config', () => ({
   tuziEmbeddedConfig: { enabled: true, apiBaseUrl: 'http://127.0.0.1:3000' },
 }));
@@ -32,10 +41,10 @@ describe('per-request channel attribution', () => {
       expect(readTuziClientChannel(origin)).toBe(expected);
       expect(
         withTuziClientChannel(
-          'https://api.tu-zi.com/v1/responses?ch=2&%63h=4&sig=a%2Fb',
+          'https://primary.provider.test/v1/responses?ch=2&%63h=4&sig=a%2Fb',
           readTuziClientChannel(origin)
         )
-      ).toBe('https://api.tu-zi.com/v1/responses?sig=a%2Fb&ch=' + expected);
+      ).toBe('https://primary.provider.test/v1/responses?sig=a%2Fb&ch=' + expected);
     }
   });
   it.each([
@@ -53,10 +62,10 @@ describe('per-request channel attribution', () => {
   });
   it('replaces duplicate and encoded channel parameters while retaining every other query byte', () => {
     const url =
-      'https://api.tu-zi.com/v1/images/edits?x=a%20b&ch=2&%63h=3&sig=a+b%2F&bad=%zz#result';
+      'https://primary.provider.test/v1/images/edits?x=a%20b&ch=2&%63h=3&sig=a+b%2F&bad=%zz#result';
     const result = withTuziClientChannel(url, 1);
     expect(result).toBe(
-      'https://api.tu-zi.com/v1/images/edits?x=a%20b&sig=a+b%2F&bad=%zz&ch=1#result'
+      'https://primary.provider.test/v1/images/edits?x=a%20b&sig=a+b%2F&bad=%zz&ch=1#result'
     );
     expect(withTuziClientChannel(result, 1)).toBe(result);
     expect(
@@ -66,8 +75,8 @@ describe('per-request channel attribution', () => {
   it.each([
     'https://api.openai.com/v1/responses',
     'https://evil.tu-zi.com/v1/images/generations',
-    'https://api.tu-zi.com.evil.example/v1/responses',
-    'https://user@api.tu-zi.com/v1/responses',
+    'https://primary.provider.test.evil.example/v1/responses',
+    'https://user@primary.provider.test/v1/responses',
     '/local/path',
   ])('leaves foreign or ambiguous targets unchanged: %s', (url) => {
     expect(withTuziClientChannel(url, 1)).toBe(url);
@@ -82,7 +91,7 @@ describe('per-request channel attribution', () => {
       signal: new AbortController().signal,
     };
     await fetchWithTuziClientChannel(
-      'https://api.tu-zi.com/v1/responses',
+      'https://primary.provider.test/v1/responses',
       init
     );
     expect(fetcher.mock.calls[0][1]).toBe(init);
@@ -102,7 +111,7 @@ describe('per-request channel attribution', () => {
     body.append('unknown', 'false');
     const init = { method: 'POST', body };
     await fetchWithTuziClientChannel(
-      'https://api.tu-zi.com/v1/images/edits',
+      'https://primary.provider.test/v1/images/edits',
       init
     );
     expect(fetcher.mock.calls[0][1]).toBe(init);
@@ -111,7 +120,7 @@ describe('per-request channel attribution', () => {
   it('keeps Request bytes and headers without converting HTTP/1.1 uploads to streams', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', fetcher);
-    const request = new Request('https://api.tu-zi.com/v1/responses', {
+    const request = new Request('https://primary.provider.test/v1/responses', {
       method: 'POST',
       body: '{"n":0}',
       headers: { 'x-test': 'keep' },
@@ -134,7 +143,7 @@ describe('per-request channel attribution', () => {
       'input.png'
     );
     const controller = new AbortController();
-    const request = new Request('https://api.tu-zi.com/v1/images/edits', {
+    const request = new Request('https://primary.provider.test/v1/images/edits', {
       method: 'POST',
       body,
     });
@@ -155,7 +164,7 @@ describe('per-request channel attribution', () => {
     vi.stubGlobal('fetch', fetcher);
     const cancelled = vi.fn();
     const controller = new AbortController();
-    const request = new Request('https://api.tu-zi.com/v1/responses', {
+    const request = new Request('https://primary.provider.test/v1/responses', {
       method: 'POST',
       body: new ReadableStream({ cancel: cancelled }),
       signal: controller.signal,

@@ -8,6 +8,16 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     exclude: ['node_modules', 'dist'],
     setupFiles: ['./vitest.setup.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'drawnix',
+          exclude: ['node_modules', 'dist', 'src/workflow-mode/web/tests/**', 'src/workflow-mode/canvas-agent/**'],
+        },
+      },
+      path.resolve(__dirname, 'src/workflow-mode/web/vitest.config.ts'),
+    ],
   },
   resolve: {
     alias: {

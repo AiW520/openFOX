@@ -48,7 +48,7 @@ beforeEach(async () => {
     vi.spyOn(window, 'getComputedStyle').mockReturnValue(style);
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
-    useConfigStore.setState({ config: { ...defaultConfig, model: 'video', videoModel: 'video', channels: [], baseUrl: 'https://example.test', apiKey: 'test' }, isAiConfigReady: () => true });
+    useConfigStore.setState({ config: { ...defaultConfig, model: 'video', videoModel: 'video', channels: [], baseUrl: defaultConfig.baseUrl, apiKey: 'test' }, isAiConfigReady: () => true });
     vi.mocked(createVideoGenerationTask).mockImplementation(async (_config, prompt) => ({ id: prompt, model: 'video', provider: 'openai' }));
     vi.mocked(pollVideoGenerationTask).mockImplementation(async (_config, task) => new Promise(resolve => pending.set(task.id, resolve)));
     vi.mocked(storeGeneratedVideo).mockImplementation(async result => ({ url: result.url!, storageKey: result.url!, width: 1280, height: 720, bytes: 10, mimeType: 'video/mp4', durationMs: 0 }));

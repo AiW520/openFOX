@@ -8,7 +8,7 @@ import { defaultConfig } from '../src/stores/use-config-store';
 
 const scope = vi.hoisted(() => ({ id: 'owner' }));
 vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => scope.id }));
-const config = { ...defaultConfig, model: 'text-model', textModel: 'text-model', systemPrompt: '', baseUrl: 'https://example.test', apiKey: 'original-key', channels: [] };
+const config = { ...defaultConfig, model: 'text-model', textModel: 'text-model', systemPrompt: '', baseUrl: defaultConfig.baseUrl, apiKey: 'original-key', channels: [] };
 const messages = [{ role: 'user' as const, content: 'Write a story' }];
 const created = { type: 'response.created', response: { id: 'resp_original', status: 'in_progress' } };
 const delta = { type: 'response.output_text.delta', delta: 'Once upon a time' };
@@ -37,14 +37,14 @@ async function interruptedWithoutResponseId() {
 
 describe('text refresh recovery', () => {
     it.each(['MAX_TOKENS', 'SAFETY', 'RECITATION'])('does not mark a Gemini %s response successful and keeps the received prefix', async finishReason => {
-        const gemini = { ...config, apiFormat: 'gemini' as const };
+        const gemini = { ...config, channels: [{ id: 'gemini', name: 'Gemini', baseUrl: config.baseUrl, apiKey: config.apiKey, apiFormat: 'gemini' as const, models: [{ name: config.textModel, capability: 'text' as const }] }] };
         fetcher.mockResolvedValueOnce(sse({ candidates: [{ content: { parts: [{ text: 'Saved prefix' }] }, finishReason }] }));
         await expect(requestImageQuestion(gemini, messages, vi.fn(), { taskId: 'attempt' })).rejects.toThrow(finishReason);
         expect(await taskStorageWriter.getTask('attempt')).toMatchObject({ status: 'failed', params: { textProgress: 'Saved prefix' } });
         expect(fetcher).toHaveBeenCalledTimes(1);
     });
     it('accepts Gemini STOP as a completed text response', async () => {
-        const gemini = { ...config, apiFormat: 'gemini' as const };
+        const gemini = { ...config, channels: [{ id: 'gemini', name: 'Gemini', baseUrl: config.baseUrl, apiKey: config.apiKey, apiFormat: 'gemini' as const, models: [{ name: config.textModel, capability: 'text' as const }] }] };
         fetcher.mockResolvedValueOnce(sse({ candidates: [{ content: { parts: [{ text: 'Complete' }] }, finishReason: 'STOP' }] }));
         await expect(requestImageQuestion(gemini, messages, vi.fn(), { taskId: 'attempt' })).resolves.toBe('Complete');
         expect(await taskStorageWriter.getTask('attempt')).toMatchObject({ status: 'completed' });
@@ -59,7 +59,7 @@ describe('text refresh recovery', () => {
         taskStorageWriter.close();
         fetcher.mockResolvedValueOnce(json(payload()));
         expect(await recoverWorkflowTask('attempt', config)).toEqual({ resultKind: 'text', text: payload().output_text });
-        expect(fetcher.mock.calls[1]).toEqual(['https://example.test/v1/responses/resp_original', { headers: { Authorization: 'Bearer original-key' } }]);
+        expect(fetcher.mock.calls[1]).toEqual(['https://api.aiw520.com/v1/responses/resp_original', { headers: { Authorization: 'Bearer original-key' } }]);
         expect(fetcher.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
         expect(await recoverWorkflowTask('attempt', config)).toMatchObject({ text: payload().output_text });
         expect(fetcher).toHaveBeenCalledTimes(2);
@@ -164,7 +164,7 @@ describe('text refresh recovery', () => {
     });
 
     it('keeps Gemini partial text without claiming success or inventing a query endpoint', async () => {
-        const gemini = { ...config, apiFormat: 'gemini' as const };
+        const gemini = { ...config, channels: [{ id: 'gemini', name: 'Gemini', baseUrl: config.baseUrl, apiKey: config.apiKey, apiFormat: 'gemini' as const, models: [{ name: config.textModel, capability: 'text' as const }] }] };
         fetcher.mockResolvedValueOnce(sse({ candidates: [{ content: { parts: [{ text: 'Received prefix' }] } }] }));
         await expect(requestImageQuestion(gemini, messages, vi.fn(), { taskId: 'attempt' })).rejects.toThrow('连接中断');
         taskStorageWriter.close();

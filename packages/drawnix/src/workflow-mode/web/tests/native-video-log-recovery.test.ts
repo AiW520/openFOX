@@ -13,7 +13,7 @@ const scope = vi.hoisted(() => ({ id: 'owner' }));
 vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => scope.id, subscribeDocumentBatchScope: () => () => undefined }));
 vi.mock('../src/services/file-storage', () => ({ resolveMediaUrl: vi.fn(async (_key, url) => url), deleteStoredMedia: vi.fn(), uploadMediaFile: vi.fn() }));
 vi.mock('../src/services/image-storage', () => ({ resolveImageUrl: vi.fn(async (_key, url) => url), ensureImagePreview: vi.fn(), subscribeImagePreviews: vi.fn(() => () => {}), getImagePreviewRevision: vi.fn(() => 0), previewUrlFor: vi.fn(), uploadImage: vi.fn() }));
-const config = { ...defaultConfig, model: 'MiniMax-H3', videoModel: 'MiniMax-H3', baseUrl: 'https://example.test', apiKey: 'fictional-key', channels: [] };
+const config = { ...defaultConfig, model: 'MiniMax-H3', videoModel: 'MiniMax-H3', baseUrl: defaultConfig.baseUrl, apiKey: 'fictional-key', channels: [] };
 const remote: VideoGenerationTask = { id: 'upstream', provider: 'openai', protocol: 'minimax-h3-v2', model: config.model };
 const log = () => ({ ...buildLog({ prompt: 'video', model: config.model, config, references: [], durationMs: 0, status: 'pending' }), id: 'log', scopeId: 'owner' });
 beforeEach(() => { taskStorageWriter.close(); taskStorageWriter.resumeWrites(); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('crypto', webcrypto); scope.id = 'owner'; });
@@ -71,7 +71,7 @@ describe('video history reload with a durable task', () => {
         expect(restored.task).toEqual({ id: 'attempt', provider: 'native', model: config.model });
         const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: { task: { status: 'running' } } });
         expect(await pollVideoGenerationTask(config, restored.task!)).toEqual({ status: 'pending' });
-        expect(get).toHaveBeenCalledWith('https://example.test/v2/query/video_generation/upstream', expect.anything());
+        expect(get).toHaveBeenCalledWith('https://api.aiw520.com/v2/query/video_generation/upstream', expect.anything());
         expect(post).toHaveBeenCalledTimes(1);
     });
     it('reads a completed durable result without contacting the provider', async () => {

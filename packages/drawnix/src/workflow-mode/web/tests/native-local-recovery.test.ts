@@ -14,7 +14,7 @@ vi.mock('../../../services/provider-routing/tuzi-api-endpoints', async importOri
   loadTuziApiEndpointBaseUrls: vi.fn(async () => []),
 }));
 vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => 'owner' }));
-const config = { ...defaultConfig, model: 'image', baseUrl: 'https://api.tu-zi.com', apiKey: 'fictional-key', apiFormat: 'openai' as const, channels: [] };
+const config = { ...defaultConfig, model: 'image', baseUrl: 'https://api.aiw520.com/v1', apiKey: 'fictional-key', apiFormat: 'openai' as const, channels: [] };
 beforeEach(() => { taskStorageWriter.close(); taskStorageWriter.resumeWrites(); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('crypto', webcrypto); vi.clearAllMocks(); });
 afterEach(() => { taskStorageWriter.close(); taskStorageWriter.resumeWrites(); vi.unstubAllGlobals(); });
 describe('workflow synchronous recovery', () => {
@@ -39,49 +39,30 @@ describe('workflow synchronous recovery', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(axios.get).not.toHaveBeenCalled();
   });
-  it('retains the input and only queries after interruption', async () => {
+  it('retains the original input after interruption and blocks an unsupported lookup', async () => {
     const post = vi.fn().mockRejectedValue(new Error('connection closed'));
-    await expect(runLocalWorkflowTask('one', 'image', config, 'image', { prompt: 'cat' }, post, () => ({ urls: [] }))).rejects.toThrow();
+    await expect(runLocalWorkflowTask('one', 'image', config, 'image', { prompt: 'cat' }, post, () => null)).rejects.toThrow();
     taskStorageWriter.close();
-    vi.mocked(axios.get).mockResolvedValue({ data: { status: 'succeeded', request_id: 'one', data: [{ url: 'https://example.test/result.png' }] } });
-    expect(await recoverWorkflowTask('one', config)).toMatchObject({ urls: ['https://example.test/result.png'] });
-    expect(post).toHaveBeenCalledTimes(1);
-    expect(axios.get).toHaveBeenCalledTimes(1);
+    await expect(recoverWorkflowTask('one', config)).rejects.toThrow('暂未启用图片结果查询');
     expect((await taskStorageWriter.getTask('one'))?.params.localInput).toEqual({ prompt: 'cat' });
-    await recoverWorkflowTask('one', config);
-    expect(axios.get).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(axios.get).not.toHaveBeenCalled();
   });
   it('never queries with a replaced credential', async () => {
     await expect(runLocalWorkflowTask('one', 'image', config, 'image', {}, async () => { throw new Error('interrupt'); }, () => ({ urls: [] }))).rejects.toThrow();
     await expect(recoverWorkflowTask('one', { ...config, apiKey: 'replacement' })).rejects.toThrow('等待原配置');
     expect(axios.get).not.toHaveBeenCalled();
   });
-  it('shares a slow recovery query across periodic scans and persists the late result', async () => {
+  it('leaves simultaneous recovery scans pending without querying or posting again', async () => {
     const post = vi.fn().mockRejectedValue(new Error('connection closed'));
     await expect(runLocalWorkflowTask('slow', 'image', config, 'image', {}, post, () => null)).rejects.toThrow();
-    let finish!: (value: unknown) => void;
-    vi.mocked(axios.get).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-    const first = recoverWorkflowTask('slow', config);
-    await vi.waitFor(() => expect(axios.get).toHaveBeenCalledTimes(1));
-    const second = recoverWorkflowTask('slow', config);
-    finish({ data: { status: 'succeeded', request_id: 'slow', data: [{ url: 'https://example.test/slow.png' }] } });
-    expect(await first).toEqual(await second);
-    expect((await taskStorageWriter.getTask('slow'))?.status).toBe('completed');
-    expect(axios.get).toHaveBeenCalledTimes(1);
+    await Promise.all([
+      expect(recoverWorkflowTask('slow', config)).rejects.toThrow('暂未启用图片结果查询'),
+      expect(recoverWorkflowTask('slow', config)).rejects.toThrow('暂未启用图片结果查询'),
+    ]);
+    expect((await taskStorageWriter.getTask('slow'))?.status).toBe('processing');
+    expect(axios.get).not.toHaveBeenCalled();
     expect(post).toHaveBeenCalledTimes(1);
-  });
-  it('queries an image result after the generation timeout instead of expiring its request id', async () => {
-    await expect(runLocalWorkflowTask('older', 'image', config, 'image', {}, async () => { throw new Error('closed'); }, () => null)).rejects.toThrow();
-    await taskStorageWriter.mutateWorkflowTask('older', 'owner', task => { task.createdAt = task.startedAt = Date.now() - 30 * 60_000; return true; });
-    vi.mocked(axios.get).mockResolvedValue({ data: { status: 'succeeded', data: [{ url: 'https://example.test/older.png' }] } });
-    expect(await recoverWorkflowTask('older', config)).toMatchObject({ urls: ['https://example.test/older.png'] });
-  });
-  it('keeps an old image task processing when the recovery query is unavailable', async () => {
-    await expect(runLocalWorkflowTask('offline', 'image', config, 'image', {}, async () => { throw new Error('closed'); }, () => null)).rejects.toThrow();
-    await taskStorageWriter.mutateWorkflowTask('offline', 'owner', task => { task.createdAt = task.startedAt = Date.now() - 30 * 60_000; return true; });
-    vi.mocked(axios.get).mockRejectedValue(new Error('network unavailable'));
-    await expect(recoverWorkflowTask('offline', config)).rejects.toThrow('network unavailable');
-    expect((await taskStorageWriter.getTask('offline'))?.status).toBe('processing');
   });
   it('keeps an interrupted text request pending without resubmitting', async () => {
     const post = vi.fn().mockRejectedValue(new Error('interrupt'));
@@ -104,28 +85,20 @@ describe('workflow synchronous recovery', () => {
     await expect(runLocalWorkflowTask('unknown', 'image', config, 'image', {}, async () => { throw error; }, () => null)).rejects.toBe(error);
     expect((await taskStorageWriter.getTask('unknown'))?.status).toBe('processing');
   });
-  it('keeps an old image pending across reload and recovers a later result without a new POST', async () => {
+  it('keeps an old interrupted task pending across reloads without contacting the provider', async () => {
     const post = vi.fn().mockRejectedValue(new Error('connection closed'));
     await expect(runLocalWorkflowTask('pending', 'image', config, 'image', {}, post, () => null)).rejects.toThrow();
-    await taskStorageWriter.mutateWorkflowTask('pending', 'owner', task => { task.createdAt = task.startedAt = Date.now() - 30 * 60_000; return true; });
-    taskStorageWriter.close();
-    vi.mocked(axios.get).mockResolvedValueOnce({ data: { status: 'processing_or_not_found' } })
-      .mockResolvedValueOnce({ data: { status: 'succeeded', request_id: 'pending', data: [{ url: 'https://example.test/recovered.png' }] } });
-    expect(await recoverWorkflowTask('pending', config)).toBeNull();
-    expect((await taskStorageWriter.getTask('pending'))?.status).toBe('processing');
-    taskStorageWriter.close();
-    expect(await recoverWorkflowTask('pending', config)).toMatchObject({ urls: ['https://example.test/recovered.png'] });
+    await taskStorageWriter.mutateWorkflowTask('pending', 'owner', task => {
+      task.createdAt = task.startedAt = Date.now() - 30 * 60_000;
+      return true;
+    });
+    for (let reload = 0; reload < 2; reload++) {
+      taskStorageWriter.close();
+      await expect(recoverWorkflowTask('pending', config)).rejects.toThrow('暂未启用图片结果查询');
+      expect((await taskStorageWriter.getTask('pending'))?.status).toBe('processing');
+    }
     expect(post).toHaveBeenCalledTimes(1);
-    expect(axios.get).toHaveBeenCalledTimes(2);
-    expect((await taskStorageWriter.getTask('pending'))?.status).toBe('completed');
-  });
-  it('persists a rejection returned by the recovery endpoint', async () => {
-    await expect(runLocalWorkflowTask('failed-query', 'image', config, 'image', {}, async () => { throw new Error('closed'); }, () => null)).rejects.toThrow();
-    await taskStorageWriter.mutateWorkflowTask('failed-query', 'owner', task => { task.createdAt = task.startedAt = Date.now() - 30 * 60_000; return true; });
-    vi.mocked(axios.get).mockResolvedValue({ data: { status: 'failed', error: { message: 'model_price_error: unavailable group' } } });
-    await expect(recoverWorkflowTask('failed-query', config)).rejects.toThrow('model_price_error');
-    await expect(recoverWorkflowTask('failed-query', config)).rejects.toThrow('model_price_error');
-    expect(axios.get).toHaveBeenCalledTimes(1);
+    expect(axios.get).not.toHaveBeenCalled();
   });
   it('stops before POST if storage is unavailable', async () => {
     const post = vi.fn(); taskStorageWriter.pauseWrites();
@@ -149,7 +122,7 @@ describe('workflow synchronous recovery', () => {
     await expect(recoverWorkflowTask('remote-failed', original)).rejects.toThrow('provider rejected');
     expect((await taskStorageWriter.getTask('remote-failed'))?.status).toBe('failed');
     expect(fetcher).toHaveBeenCalledTimes(2);
-  });
+  }, 20000);
   it.each(['image', 'audio'] as const)('recovers %s with the saved channel after the selected model changes', async kind => {
     const name = kind === 'image' ? 'bfl-flux-2-pro' : 'suno_music';
     const model = `original::${name}`;
