@@ -3605,6 +3605,80 @@ describe('useAutoInsertToCanvas', () => {
     expect(mocks.markAsInserted).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['missing', 'before click', 'while buffered', 'board switched'])(
+    'rechecks the missing result on explicit retry: %s',
+    async (scenario) => {
+      const task = createCompletedImageTask({ insertedToCanvas: true });
+      const sibling = createCompletedImageTask({ id: 'sibling', insertedToCanvas: true });
+      const anchor = {
+        id: 'missing-anchor',
+        type: 'generation-anchor',
+        taskIds: [sibling.id, task.id],
+        resultElementId: 'sibling-image',
+        anchorType: 'stack',
+        phase: 'failed',
+        deliveryTimeout: 'missing',
+        points: [
+          [10, 20],
+          [310, 420],
+        ],
+        expectedInsertPosition: [10, 20],
+      };
+      const siblingImage = {
+        id: 'sibling-image', type: 'image', url: '/sibling.png',
+        generationAnchorId: anchor.id, generationTaskId: sibling.id,
+      };
+      mocks.board = { children: [anchor, siblingImage] };
+      mocks.imageAnchorByTask = anchor;
+      mocks.taskState.tasks = [sibling, task];
+      renderHook(() => useAutoInsertToCanvas({ enabled: true, groupTimeWindow: 10 }));
+      const lateImage = {
+        id: 'late',
+        type: 'image',
+        url: task.result!.url,
+        generationTaskId: task.id,
+      };
+      if (scenario === 'before click') mocks.board.children.push(lateImage);
+      act(() => {
+        for (let i = 0; i < 2; i++) {
+          window.dispatchEvent(
+            new CustomEvent(IMAGE_GENERATION_ANCHOR_RETRY_EVENT, {
+              detail: { taskId: task.id, anchorId: anchor.id, deliveryOnly: true },
+            })
+          );
+        }
+      });
+      if (scenario === 'while buffered') mocks.board.children.push(lateImage);
+      if (scenario === 'board switched') {
+        mocks.currentBoardId = mocks.boundBoardId = 'board-2';
+        mocks.board = { children: [] };
+        mocks.imageAnchorByTask = null;
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20);
+      });
+      expect(mocks.quickInsert).toHaveBeenCalledTimes(scenario === 'missing' ? 1 : 0);
+      if (scenario === 'missing') expect(mocks.quickInsert.mock.calls[0][1]).toBe(task.result!.url);
+      expect(mocks.retryTask).not.toHaveBeenCalled();
+    }
+  );
+
+  it('ignores a delivery-only retry if the task has since failed', () => {
+    const task = createCompletedImageTask({ status: TaskStatus.FAILED });
+    mocks.board = { children: [] };
+    mocks.taskState.tasks = [task];
+    renderHook(() => useAutoInsertToCanvas({ enabled: true }));
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(IMAGE_GENERATION_ANCHOR_RETRY_EVENT, {
+          detail: { taskId: task.id, anchorId: 'old', deliveryOnly: true },
+        })
+      );
+    });
+    expect(mocks.retryTask).not.toHaveBeenCalled();
+    expect(mocks.quickInsert).not.toHaveBeenCalled();
+  });
+
   it('does not retry a completed task that is already marked inserted', async () => {
     const task = createCompletedImageTask({ insertedToCanvas: true });
     mocks.board = { children: [] };

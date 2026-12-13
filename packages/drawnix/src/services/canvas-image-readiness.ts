@@ -9,6 +9,7 @@ interface ImageRender {
 
 interface BoardImageReadiness {
   images: Map<string, ImageRender>;
+  hosts: Map<string, (url: string) => boolean>;
   listeners: Set<() => void>;
 }
 
@@ -17,10 +18,23 @@ const boards = new WeakMap<PlaitBoard, BoardImageReadiness>();
 function getState(board: PlaitBoard): BoardImageReadiness {
   let state = boards.get(board);
   if (!state) {
-    state = { images: new Map(), listeners: new Set() };
+    state = { images: new Map(), hosts: new Map(), listeners: new Set() };
     boards.set(board, state);
   }
   return state;
+}
+
+// Plait creates the host before React mounts. Keep a way to restart a lost mount.
+export function registerCanvasImageHost(
+  board: PlaitBoard,
+  elementId: string,
+  remount: (url: string) => boolean
+) {
+  const { hosts } = getState(board);
+  hosts.set(elementId, remount);
+  return () => {
+    if (hosts.get(elementId) === remount) hosts.delete(elementId);
+  };
 }
 
 // Only the actual canvas renderer can acknowledge readiness, not task previews.
@@ -73,11 +87,17 @@ export function getCanvasImageError(
 export function retryCanvasImage(
   board: PlaitBoard,
   elementId: string,
-  url: string
+  url: string,
+  includePending = false
 ): boolean {
   const state = boards.get(board);
   const render = state?.images.get(elementId);
-  if (render?.url !== url || !render.error || !render.retry) return false;
+  if (render?.url !== url || !render.retry) {
+    return includePending && !isCanvasImageReady(board, elementId, url)
+      ? state?.hosts.get(elementId)?.(url) ?? false
+      : false;
+  }
+  if (render.ready || (!includePending && !render.error)) return false;
   render.error = undefined;
   render.retry();
   state?.listeners.forEach((listener) => listener());

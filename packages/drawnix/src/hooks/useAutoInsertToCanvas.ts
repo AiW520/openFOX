@@ -71,6 +71,7 @@ import { isCardElement } from '../types/card.types';
 import { isAudioNodeElement } from '../types/audio-node.types';
 import { isPlaitVideo } from '../interfaces/video';
 import { ImageGenerationAnchorTransforms } from '../plugins/with-image-generation-anchor';
+import { getRecoverableMissingImageTasks } from '../utils/image-generation-anchor-readiness';
 import { WorkZoneTransforms } from '../plugins/with-workzone';
 import {
   IMAGE_GENERATION_ANCHOR_RETRY_EVENT,
@@ -1392,6 +1393,18 @@ function updateWorkflowStepForTask(
 interface PendingInsert {
   task: Task;
   completedAt: number;
+  recoveryAnchorId?: string;
+}
+
+function canRestoreMissingImage(board: PlaitBoard, task: Task, anchorId: string) {
+  const anchor = findImageGenerationAnchorForTask(board, task);
+  return (
+    task.type === TaskType.IMAGE &&
+    task.status === TaskStatus.COMPLETED &&
+    anchor?.id === anchorId &&
+    anchor.taskIds.includes(task.id) &&
+    getRecoverableMissingImageTasks(board, anchor, [task]).length > 0
+  );
 }
 
 /**
@@ -1495,7 +1508,15 @@ export function useAutoInsertToCanvas(
           // Manual insertion can finish while this older completion snapshot
           // is waiting in the group buffer. Recheck the store before inserting.
           const latestTask = getTaskQueueService().getTask(pendingInsert.task.id);
-          if (latestTask?.insertedToCanvas) {
+          if (pendingInsert.recoveryAnchorId) {
+            if (
+              !latestTask ||
+              !canRestoreMissingImage(board, latestTask, pendingInsert.recoveryAnchorId)
+            ) {
+              releaseTaskInsertion(pendingInsert.task.id);
+              continue;
+            }
+          } else if (latestTask?.insertedToCanvas) {
             releaseTaskInsertion(latestTask.id);
             rememberInsertedTask(latestTask.id);
             continue;
@@ -2914,7 +2935,7 @@ export function useAutoInsertToCanvas(
         });
     };
 
-    const handleTaskCompleted = (task: Task) => {
+    const handleTaskCompleted = (task: Task, recoveryAnchorId?: string) => {
       if (!isUserVisibleTaskResult(task.result)) {
         return;
       }
@@ -2952,7 +2973,7 @@ export function useAutoInsertToCanvas(
       }
 
       // 检查是否已经插入过（持久化的标记）
-      if (task.insertedToCanvas) {
+      if (task.insertedToCanvas && !recoveryAnchorId) {
         // console.log(`[AutoInsert] Task ${task.id} skipped: insertedToCanvas flag is true (persisted)`);
         rememberInsertedTask(task.id);
         return;
@@ -3113,7 +3134,7 @@ export function useAutoInsertToCanvas(
 
       // 添加到待插入列表
       const pendingList = pendingInsertsRef.current.get(promptKey) || [];
-      pendingList.push({ task, completedAt: Date.now() });
+      pendingList.push({ task, completedAt: Date.now(), recoveryAnchorId });
       pendingInsertsRef.current.set(promptKey, pendingList);
 
       // 调度 flush
@@ -3286,6 +3307,7 @@ export function useAutoInsertToCanvas(
       const event = rawEvent as CustomEvent<{
         taskId?: string;
         anchorId?: string;
+        deliveryOnly?: boolean;
       }>;
       const taskId = event.detail?.taskId;
       const anchorId = event.detail?.anchorId;
@@ -3304,11 +3326,10 @@ export function useAutoInsertToCanvas(
         if (!board) {
           return;
         }
-        ImageGenerationAnchorTransforms.updateAnchor(
-          board,
-          anchorId,
-          buildImageGenerationAnchorPresentationPatch(state, options)
-        );
+        ImageGenerationAnchorTransforms.updateAnchor(board, anchorId, {
+          ...buildImageGenerationAnchorPresentationPatch(state, options),
+          deliveryTimeout: undefined,
+        });
       };
 
       if (!taskId) {
@@ -3325,20 +3346,24 @@ export function useAutoInsertToCanvas(
       const postProcessingStatus =
         workflowCompletionService.getPostProcessingStatus(taskId)?.status;
 
+      // A stale delivery action must never turn into a new paid generation.
+      if (event.detail.deliveryOnly && retryTask.status !== TaskStatus.COMPLETED) return;
+      let recoveryAnchorId: string | undefined;
       if (retryTask.status === TaskStatus.COMPLETED) {
+        if (activeInsertionTaskIds.has(taskId) || postProcessingStatus === 'processing') return;
         if (
           retryTask.insertedToCanvas ||
           postProcessingStatus === 'completed'
         ) {
-          rememberInsertedTask(taskId);
-          updateRetryAnchor('completed');
-          return;
-        }
-
-        if (
-          isTaskInsertionTracked(taskId) ||
-          postProcessingStatus === 'processing'
-        ) {
+          const board = getCanvasBoard();
+          if (
+            !event.detail.deliveryOnly ||
+            !anchorId ||
+            !board ||
+            !canRestoreMissingImage(board, retryTask, anchorId)
+          ) return;
+          recoveryAnchorId = anchorId;
+        } else if (isTaskInsertionTracked(taskId)) {
           return;
         }
       }
@@ -3374,7 +3399,7 @@ export function useAutoInsertToCanvas(
         updateRetryAnchor('inserting', { subtitle: '正在恢复已生成图片' });
         releaseTaskInsertion(taskId);
         workflowCompletionService.clearTask(taskId);
-        handleTaskCompleted(retryTask);
+        handleTaskCompleted(retryTask, recoveryAnchorId);
       }
     };
 

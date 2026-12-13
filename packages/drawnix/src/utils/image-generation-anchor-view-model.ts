@@ -322,7 +322,7 @@ export function deriveImageGenerationAnchorPhase(
 
   if (hasInserted || workflow?.postProcessingStatus === 'completed') {
     if (options.canvasReady === false) {
-      return 'inserting';
+      return anchor.deliveryTimeout ? 'failed' : 'inserting';
     }
     return 'completed';
   }
@@ -367,10 +367,12 @@ export function buildImageGenerationAnchorViewModel(
 ): ImageGenerationAnchorViewModel {
   const { anchor, task, tasks = [], taskDisplayProgress, workflow } = options;
   const phase = deriveImageGenerationAnchorPhase(options);
+  const loadFailed = anchor.deliveryTimeout !== 'missing' &&
+    (options.canvasError || anchor.deliveryTimeout === 'load');
   const relatedTasks = tasks.length > 0 ? tasks : task ? [task] : [];
   const failedAfterGeneration =
     phase === 'failed' &&
-    (Boolean(options.canvasError) ||
+    (Boolean(options.canvasError || anchor.deliveryTimeout) ||
       (!relatedTasks.some(
         (relatedTask) =>
           relatedTask.status === TaskStatus.FAILED ||
@@ -412,7 +414,7 @@ export function buildImageGenerationAnchorViewModel(
       : taskDisplayProgress ?? resolvedProgress
   );
   const subtitle =
-    options.canvasError
+    loadFailed
       ? '图片已生成，画布加载失败，可直接重试加载已有结果'
       : failedAfterGeneration
       ? '图片已生成，加载或插入失败，可重试插入已有结果'
@@ -442,7 +444,7 @@ export function buildImageGenerationAnchorViewModel(
     phase === 'failed'
       ? {
           type: 'retry' as const,
-          label: options.canvasError
+          label: loadFailed
             ? '重试加载'
             : failedAfterGeneration
             ? '重试插入'
@@ -465,7 +467,7 @@ export function buildImageGenerationAnchorViewModel(
     batchPreview,
     progress,
     progressMode,
-    phaseLabel: options.canvasError
+    phaseLabel: loadFailed
       ? '已生成，加载失败'
       : failedAfterGeneration
       ? RESULT_INSERTION_FAILED_LABEL

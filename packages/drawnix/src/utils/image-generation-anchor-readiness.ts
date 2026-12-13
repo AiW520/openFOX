@@ -70,13 +70,64 @@ export function getImageGenerationResultLoadError(
 export function retryImageGenerationResultLoads(
   board: PlaitBoard,
   anchor: PlaitImageGenerationAnchor,
-  tasks: Task[]
+  tasks: Task[],
+  includePending = false
 ): boolean {
   let retried = false;
   for (const image of getImageGenerationResultImages(board, anchor, tasks)) {
-    if (retryCanvasImage(board, image.id, image.url)) retried = true;
+    if (retryCanvasImage(board, image.id, image.url, includePending)) retried = true;
   }
   return retried;
+}
+
+function getResultCoverage(
+  board: PlaitBoard,
+  anchor: PlaitImageGenerationAnchor,
+  tasks: Task[]
+) {
+  const images = getImageGenerationResultImages(board, anchor, tasks);
+  const renderedTaskIds = new Set<string>();
+  const untaggedIds = new Set<string>();
+  for (const image of images) {
+    if (image.generationTaskId) renderedTaskIds.add(image.generationTaskId);
+    else untaggedIds.add(image.id);
+  }
+
+  // Older canvases may identify a result only by its saved element ID.
+  if (untaggedIds.size > 0) {
+    const taskIds = new Set([...(anchor.taskIds ?? []), ...tasks.map((task) => task.id)]);
+    const owners = new Map<string, string | null>();
+    for (const id of taskIds) {
+      if (taskIds.size === 1) {
+        renderedTaskIds.add(id);
+        untaggedIds.clear();
+        break;
+      }
+      const resultId = workflowCompletionService.getPostProcessingStatus(id)?.firstElementId;
+      if (resultId) owners.set(resultId, owners.has(resultId) ? null : id);
+    }
+    for (const imageId of untaggedIds) {
+      const owner = owners.get(imageId);
+      if (!owner) continue;
+      renderedTaskIds.add(owner);
+      untaggedIds.delete(imageId);
+    }
+  }
+  return {
+    images,
+    missingTasks: tasks.filter((task) => !renderedTaskIds.has(task.id)),
+    hasUnassignedImages: untaggedIds.size > 0,
+  };
+}
+
+export function getRecoverableMissingImageTasks(
+  board: PlaitBoard,
+  anchor: PlaitImageGenerationAnchor,
+  tasks: Task[]
+): Task[] {
+  const { missingTasks, hasUnassignedImages } = getResultCoverage(board, anchor, tasks);
+  // An untagged sibling could already be the requested image.
+  return hasUnassignedImages ? [] : missingTasks;
 }
 
 export function areImageGenerationResultsReady(
@@ -84,25 +135,8 @@ export function areImageGenerationResultsReady(
   anchor: PlaitImageGenerationAnchor,
   tasks: Task[]
 ): boolean {
-  const images = getImageGenerationResultImages(board, anchor, tasks);
-  if (images.length === 0) {
-    return false;
-  }
-
-  // Every inserted task must have a canvas result; a thumbnail is not enough.
-  if (
-    !tasks.every((task) => {
-      const resultId = workflowCompletionService.getPostProcessingStatus(
-        task.id
-      )?.firstElementId;
-      return images.some(
-        (image) =>
-          image.generationTaskId === task.id ||
-          image.id === resultId ||
-          (tasks.length === 1 && image.id === anchor.resultElementId)
-      );
-    })
-  ) {
+  const { images, missingTasks } = getResultCoverage(board, anchor, tasks);
+  if (images.length === 0 || missingTasks.length > 0) {
     return false;
   }
 
