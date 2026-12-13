@@ -30,7 +30,10 @@ import {
 import { ImageGenerationAnchorPreview } from './ImageGenerationAnchorPreview';
 import { getImageTaskProgressStatusText } from '../../utils/image-task-progress';
 import { buildImageGenerationAnchorPresentationPatch } from '../../utils/image-generation-anchor-state';
-import { retryImageGenerationResultLoads } from '../../utils/image-generation-anchor-readiness';
+import {
+  getRecoverableMissingImageTasks,
+  retryImageGenerationResultLoads,
+} from '../../utils/image-generation-anchor-readiness';
 import {
   getTasksForImageGenerationAnchor,
   selectPrimaryImageGenerationAnchorTask,
@@ -162,6 +165,15 @@ export const ImageGenerationAnchorContent: React.FC<
       }
 
       if (actionType === 'retry') {
+        if (element.deliveryTimeout === 'missing') {
+          const missing = getRecoverableMissingImageTasks(board, element, relatedTasks);
+          for (const task of missing) {
+            window.dispatchEvent(new CustomEvent(IMAGE_GENERATION_ANCHOR_RETRY_EVENT, {
+              detail: { taskId: task.id, anchorId: element.id, deliveryOnly: true },
+            }));
+          }
+          if (missing.length) return;
+        }
         if (retryImageGenerationResultLoads(
           board, element, relatedTasks, !!element.deliveryTimeout
         )) {
@@ -173,7 +185,7 @@ export const ImageGenerationAnchorContent: React.FC<
           });
           return;
         }
-        if (element.deliveryTimeout === 'load') {
+        if (element.deliveryTimeout) {
           setDetailsOpen(true);
           return;
         }

@@ -367,7 +367,8 @@ export function buildImageGenerationAnchorViewModel(
 ): ImageGenerationAnchorViewModel {
   const { anchor, task, tasks = [], taskDisplayProgress, workflow } = options;
   const phase = deriveImageGenerationAnchorPhase(options);
-  const loadFailed = options.canvasError || anchor.deliveryTimeout === 'load';
+  const loadFailed = anchor.deliveryTimeout !== 'missing' &&
+    (options.canvasError || anchor.deliveryTimeout === 'load');
   const relatedTasks = tasks.length > 0 ? tasks : task ? [task] : [];
   const failedAfterGeneration =
     phase === 'failed' &&

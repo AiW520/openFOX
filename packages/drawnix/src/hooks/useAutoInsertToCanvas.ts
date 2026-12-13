@@ -71,7 +71,7 @@ import { isCardElement } from '../types/card.types';
 import { isAudioNodeElement } from '../types/audio-node.types';
 import { isPlaitVideo } from '../interfaces/video';
 import { ImageGenerationAnchorTransforms } from '../plugins/with-image-generation-anchor';
-import { getImageGenerationResultImages } from '../utils/image-generation-anchor-readiness';
+import { getRecoverableMissingImageTasks } from '../utils/image-generation-anchor-readiness';
 import { WorkZoneTransforms } from '../plugins/with-workzone';
 import {
   IMAGE_GENERATION_ANCHOR_RETRY_EVENT,
@@ -1403,7 +1403,7 @@ function canRestoreMissingImage(board: PlaitBoard, task: Task, anchorId: string)
     task.status === TaskStatus.COMPLETED &&
     anchor?.id === anchorId &&
     anchor.taskIds.includes(task.id) &&
-    !getImageGenerationResultImages(board, anchor, [task]).length
+    getRecoverableMissingImageTasks(board, anchor, [task]).length > 0
   );
 }
 

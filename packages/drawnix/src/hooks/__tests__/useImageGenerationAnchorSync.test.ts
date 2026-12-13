@@ -517,6 +517,32 @@ describe('useImageGenerationAnchorSync', () => {
     unmount();
   });
 
+  it('recovers a shared stack when only the second result node is missing', () => {
+    vi.useFakeTimers();
+    const taskIds = ['task-1', 'task-2'];
+    const anchor = createAnchor({ anchorType: 'stack', taskIds, requestedCount: 2 });
+    taskState.tasks = taskIds.map((id) =>
+      createTask({ id, status: TaskStatus.COMPLETED, insertedToCanvas: true })
+    );
+    const board = createBoard(anchor, [createImageElement({ generationAnchorId: anchor.id })]);
+    registerCanvasImage(board, 'image-1', '/__aitu_cache__/image/task-1.png').setReady(true);
+    const { unmount } = renderHook(() => useImageGenerationAnchorSync({ board }));
+    try {
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(board.children[0]).toMatchObject({ phase: 'failed', deliveryTimeout: 'missing' });
+      act(() => {
+        board.children.push({
+          id: 'image-2', type: 'image', generationTaskId: 'task-2', url: '/2.png',
+        });
+        registerCanvasImage(board, 'image-2', '/2.png').setReady(true);
+        vi.advanceTimersByTime(1600);
+      });
+      expect(board.children.map((child) => child.id)).toEqual(['image-1', 'image-2']);
+    } finally {
+      unmount();
+    }
+  });
+
   it('finishes an inserted result restored after its task was archived', () => {
     vi.useFakeTimers();
     const board = createBoard(

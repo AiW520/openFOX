@@ -26,7 +26,7 @@ import { parseSizeToPixels } from '../utils/size-ratio';
 import { hasResolvedImageGenerationBatchCount } from '../utils/image-generation-anchor-batch';
 import {
   areImageGenerationResultsReady,
-  getImageGenerationResultImages,
+  getRecoverableMissingImageTasks,
   getImageGenerationResultLoadError,
   retryImageGenerationResultLoads,
 } from '../utils/image-generation-anchor-readiness';
@@ -412,13 +412,17 @@ export function useImageGenerationAnchorSync({
       if (!hasInserted || canvasReady) {
         waiting.delete(anchorId);
         deliveryTimeout = undefined;
-      } else if (!deliveryTimeout) {
+      } else if (deliveryTimeout) {
+        deliveryTimeout = getRecoverableMissingImageTasks(board, anchor, relatedTasks).length
+          ? 'missing'
+          : 'load';
+      } else {
         const now = Date.now();
         const wait = waiting.get(anchorId) ?? { since: now, retried: false };
         waiting.set(anchorId, wait);
         if (now - wait.since >= CANVAS_LOAD_TIMEOUT_MS) {
           const missing =
-            getImageGenerationResultImages(board, anchor, relatedTasks).length === 0;
+            getRecoverableMissingImageTasks(board, anchor, relatedTasks).length > 0;
           if (!missing && !wait.retried) {
             // Mark before notifying subscribers, which can reconcile synchronously.
             wait.retried = true;
@@ -426,7 +430,7 @@ export function useImageGenerationAnchorSync({
             retryImageGenerationResultLoads(board, anchor, relatedTasks, true);
             return;
           }
-          deliveryTimeout = missing && relatedTasks.length ? 'missing' : 'load';
+          deliveryTimeout = missing ? 'missing' : 'load';
         }
         if (canvasError || deliveryTimeout) waiting.delete(anchorId);
       }

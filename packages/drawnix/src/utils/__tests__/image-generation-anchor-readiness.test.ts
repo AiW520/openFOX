@@ -6,7 +6,7 @@ import {
   isCanvasImageReady,
   subscribeCanvasImageReadiness,
 } from '../../services/canvas-image-readiness';
-import { areImageGenerationResultsReady, getImageGenerationResultLoadError, retryImageGenerationResultLoads } from '../image-generation-anchor-readiness';
+import { areImageGenerationResultsReady, getImageGenerationResultLoadError, getRecoverableMissingImageTasks, retryImageGenerationResultLoads } from '../image-generation-anchor-readiness';
 import type { PlaitImageGenerationAnchor } from '../../types/image-generation-anchor.types';
 import { TaskStatus, TaskType, type Task } from '../../types/task.types';
 
@@ -148,6 +148,18 @@ describe('canvas result readiness', () => {
         task('task-2'),
       ])
     ).toBe(false);
+  });
+
+  it('avoids duplicating an unassigned legacy result shared by two tasks', () => {
+    const tasks = [task('first'), task('second')];
+    const stack = { ...anchor, taskIds: tasks.map((item) => item.id) };
+    const board = { children: [{
+      id: 'legacy', type: 'image', url: '/legacy.png', generationAnchorId: stack.id,
+    }] } as unknown as PlaitBoard;
+    registerCanvasImage(board, 'legacy', '/legacy.png').setReady(true);
+    expect(areImageGenerationResultsReady(board, stack, tasks)).toBe(false);
+    expect(getRecoverableMissingImageTasks(board, stack, tasks)).toEqual([]);
+    expect(getRecoverableMissingImageTasks(board, stack, [tasks[1]])).toEqual([]);
   });
 
   it('isolates boards and rejects stale source acknowledgements and cleanup', () => {

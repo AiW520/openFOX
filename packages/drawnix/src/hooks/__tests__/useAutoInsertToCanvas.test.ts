@@ -3609,11 +3609,13 @@ describe('useAutoInsertToCanvas', () => {
     'rechecks the missing result on explicit retry: %s',
     async (scenario) => {
       const task = createCompletedImageTask({ insertedToCanvas: true });
+      const sibling = createCompletedImageTask({ id: 'sibling', insertedToCanvas: true });
       const anchor = {
         id: 'missing-anchor',
         type: 'generation-anchor',
-        taskIds: [task.id],
-        anchorType: 'ratio',
+        taskIds: [sibling.id, task.id],
+        resultElementId: 'sibling-image',
+        anchorType: 'stack',
         phase: 'failed',
         deliveryTimeout: 'missing',
         points: [
@@ -3622,9 +3624,13 @@ describe('useAutoInsertToCanvas', () => {
         ],
         expectedInsertPosition: [10, 20],
       };
-      mocks.board = { children: [anchor] };
+      const siblingImage = {
+        id: 'sibling-image', type: 'image', url: '/sibling.png',
+        generationAnchorId: anchor.id, generationTaskId: sibling.id,
+      };
+      mocks.board = { children: [anchor, siblingImage] };
       mocks.imageAnchorByTask = anchor;
-      mocks.taskState.tasks = [task];
+      mocks.taskState.tasks = [sibling, task];
       renderHook(() => useAutoInsertToCanvas({ enabled: true, groupTimeWindow: 10 }));
       const lateImage = {
         id: 'late',

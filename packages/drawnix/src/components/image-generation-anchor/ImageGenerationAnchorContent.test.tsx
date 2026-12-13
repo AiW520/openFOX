@@ -135,6 +135,37 @@ describe('ImageGenerationAnchorContent result recovery', () => {
     }
   });
 
+  it('dispatches a delivery-only retry for each missing task in a shared stack', async () => {
+    const first = { ...mocks.tasks[0], insertedToCanvas: true };
+    mocks.tasks = [first, { ...first, id: 'task-2' }, { ...first, id: 'task-3' }];
+    const anchor = {
+      ...createAnchor(),
+      anchorType: 'stack' as const,
+      taskIds: mocks.tasks.map((task) => task.id),
+      requestedCount: 3,
+      resultElementId: 'image-1',
+      deliveryTimeout: 'missing' as const,
+    };
+    const board = { children: [anchor, {
+      id: 'image-1', type: 'image', url: '/1.png',
+      generationTaskId: first.id, generationAnchorId: anchor.id,
+    }] } as unknown as PlaitBoard;
+    registerCanvasImage(board, 'image-1', '/1.png').setReady(true);
+    const retry = vi.fn();
+    window.addEventListener(IMAGE_GENERATION_ANCHOR_RETRY_EVENT, retry);
+    try {
+      render(<ImageGenerationAnchorContent board={board} element={anchor} selected={false} />);
+      fireEvent.click(screen.getByRole('button', { name: '重试插入' }));
+      await waitFor(() => expect(retry).toHaveBeenCalledTimes(2));
+      expect(retry.mock.calls.map(([event]) => event.detail)).toEqual(
+        ['task-2', 'task-3'].map((taskId) => ({ taskId, anchorId: anchor.id, deliveryOnly: true }))
+      );
+      expect(mocks.retryTask).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(IMAGE_GENERATION_ANCHOR_RETRY_EVENT, retry);
+    }
+  });
+
   it('shows recovery directions if even the canvas image host was lost', async () => {
     mocks.tasks[0].insertedToCanvas = true;
     const anchor = {
