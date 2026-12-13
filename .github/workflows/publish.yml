@@ -42,8 +42,8 @@ jobs:
           {
             echo "TAG=${TAG}"
             echo "IMAGE_TAGS<<EOF"
-            echo "ghcr.io/${GITHUB_REPOSITORY_OWNER}/drawnix:latest"
-            echo "ghcr.io/${GITHUB_REPOSITORY_OWNER}/drawnix:${TAG}"
+            echo "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/drawnix:latest"
+            echo "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/drawnix:${TAG}"
             if [[ -n "${DOCKERHUB_USERNAME}" && -n "${DOCKERHUB_TOKEN}" ]]; then
               echo "pubuzhixing/drawnix:${TAG}"
               echo "pubuzhixing/drawnix:latest"

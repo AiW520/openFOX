@@ -13,7 +13,7 @@ permissions:
 jobs:
   # PR 时运行：lint、test、build 和冒烟测试
   main:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -39,17 +39,21 @@ jobs:
       - name: Resolve affected base
         id: affected-base
         shell: bash
+        env:
+          EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "base=origin/${{ github.base_ref }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "base=origin/develop" >> "$GITHUB_OUTPUT"
+          base="$EVENT_BASE"
+          if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+            base="$NX_BASE"
           fi
+          git rev-parse --verify "$base^{commit}" >/dev/null
+          echo "base=$base" >> "$GITHUB_OUTPUT"
       - name: Detect affected web app
         id: affected-web
         shell: bash
         run: |
-          if npx nx show projects --affected --base=${{ steps.affected-base.outputs.base }} | grep -qx web; then
+          projects=$(pnpm exec nx show projects --affected --base=${{ steps.affected-base.outputs.base }})
+          if grep -qx web <<< "$projects"; then
             echo "affected=true" >> "$GITHUB_OUTPUT"
           else
             echo "affected=false" >> "$GITHUB_OUTPUT"
@@ -95,7 +99,7 @@ jobs:
 
   # 发布前运行：完整 E2E 测试 + 生成用户手册
   release-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # 仅在 main 分支 push 或手动触发时运行
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
