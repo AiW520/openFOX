@@ -114,7 +114,9 @@ for (const viewport of [
       timeout: 60000,
     });
     await selectNodes(page, 1);
-    await expect(page.getByTestId('ai-input-bar')).toHaveClass(/bound-image/);
+    await expect(
+      page.getByTestId('ai-input-bar').locator('.selected-content-preview__item')
+    ).toHaveCount(1);
     await expectComposerWithinViewport(page);
 
     for (const origination of [
