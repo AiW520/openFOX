@@ -8,7 +8,6 @@ import {
   isGPTImage26ModelId,
 } from '../../constants/model-config';
 import {
-  buildGPTImageGenerationBody,
   buildGPTImageEditFormData,
   gptImageAdapter,
   parseGPTImageResponse,
@@ -19,10 +18,6 @@ import {
   getTuziGPTImageRequestPath,
   tuziGPTImageAdapter,
 } from '../model-adapters/tuzi-gpt-image-adapter';
-import {
-  resolveOfficialGPTImageSize,
-  resolveOfficialGPTImageEditSize,
-} from '../model-adapters/image-size-quality-resolver';
 import { inferBindingsForProviderModel } from '../provider-routing';
 import type { ImageGenerationRequest } from '../model-adapters/types';
 import { normalizeGPTImage26Request } from '../model-adapters/gpt-image-26-request';
@@ -42,7 +37,7 @@ const staleRequest: ImageGenerationRequest = {
   outputCompression: 40,
   inputFidelity: 'high',
   params: {
-    gpt_image_26_output: 'gif',
+    gpt_image_26_output: 'auto',
     size: '4096x4096',
     resolution: '4k',
     quality: 'max',
@@ -59,15 +54,13 @@ const staleRequest: ImageGenerationRequest = {
 describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'])(
   'GPT Image 2.6 integration: %s', (model) => {
   const staleRequestForModel = { ...staleRequest, model };
-  const responseParams = model === 'gpt-image-2.6-1k' ? { response_format: 'b64_json' } : {};
-  const gifParams = model === 'gpt-image-2.6-1k' ? {} : { output_format: 'gif' };
-  const sentPrompt = `${staleRequest.prompt}\n透明图\n生成 GIF 图`;
+  const sentPrompt = `${staleRequest.prompt}\n生成 GIF 图`;
   const staleEditRequestForModel = {
     ...staleRequestForModel,
     outputFormat: undefined,
     params: { ...staleRequest.params, gpt_image_26_output: 'auto', output_format: undefined },
   };
-  const imageParams = { background: 'transparent', moderation: 'low', user: 'old-setting' };
+
 
   it('keeps the chosen provider while aligning a stale model reference with the binding', () => {
     expect(
@@ -95,13 +88,13 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
         baseUrl: 'https://api.tu-zi.com/v1', fetcher,
       }, {
         model: modelId,
-        prompt: '让主体挥手，背景不变',
+        prompt: '生成 GIF 图，让主体挥手，背景不变',
         referenceImages: [png],
         size: 'auto',
         outputFormat: 'jpeg',
         outputCompression: 40,
         params: {
-          gpt_image_26_output: modelId === 'gpt-image-2.6-1k' ? 'gif' : 'gif_official',
+          gpt_image_26_output: 'auto',
           output_format: 'png',
           response_format: 'url',
           frame_count: 5,
@@ -112,12 +105,12 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
       const form = fetcher.mock.calls[0][1]?.body as FormData;
       expect(form).toBeInstanceOf(FormData);
       expect(form.get('model')).toBe(modelId);
-      expect(form.get('output_format')).toBe('gif');
-      expect(form.get('response_format')).toBe(modelId === 'gpt-image-2.6-1k' ? 'b64_json' : null);
+      expect(form.has('output_format')).toBe(false);
+      expect(form.get('response_format')).toBe('url');
       expect(form.get('image[]')).toBeInstanceOf(Blob);
       expect(form.has('mask')).toBe(false);
       expect(form.has('output_compression')).toBe(false);
-      expect(form.get('frame_count')).toBe(modelId === 'gpt-image-2.6-1k' ? null : '5');
+      expect(form.has('frame_count')).toBe(false);
       expect(result).toMatchObject({ format: 'gif', width: 437, height: 389 });
     }
   });
@@ -135,7 +128,7 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
   it('does not interpret English words containing gif as animation intent', () => {
     const request = { model, prompt: 'A gift box with a gifted painter', referenceImages: [png] };
     expect(getTuziGPTImageRequestPath(request)).toBe('/images/generations');
-    expect(normalizeGPTImage26Request(request).params?.gpt_image_26_output).toBe('auto');
+    expect(normalizeGPTImage26Request(request).params).not.toHaveProperty('gpt_image_26_output');
     expect(getTuziGPTImageRequestPath({ ...request, prompt: 'Create an animated GIF.' })).toBe('/images/edits');
   });
 
@@ -151,14 +144,11 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
     } })).toBe('/images/edits');
   });
 
-  it('accepts explicit GIF output for an edit without a GIF keyword', async () => {
-    const request = { model, prompt: 'Wave once',
-      referenceImages: [png], size: '512x512', params: { output_format: 'gif' },
-    };
-    const form = await buildGPTImageEditFormData(request);
-    expect(form.get('output_format')).toBe('gif');
-    expect(form.get('size')).toBe('auto');
-    expect((await buildTuziGPTImageEditFormData(request)).get('size')).toBe('auto');
+  it('rejects explicit GIF output for a reference edit before any request is sent', async () => {
+    const request = { model, prompt: 'Wave once', referenceImages: [png], params: { output_format: 'gif' } };
+    for (const build of [buildGPTImageEditFormData, buildTuziGPTImageEditFormData]) {
+      await expect(build(request)).rejects.toThrow('尚未验证');
+    }
   });
   it('registers the channel model without changing the default', () => {
     expect(getStaticModelConfig(model)).toMatchObject({
@@ -174,37 +164,7 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
       vendor: 'GPT',
     });
     expect(DEFAULT_IMAGE_MODEL_ID).toBe('gpt-image-2.5-sunburst');
-    expect(getCompatibleParams(model)).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'size',
-        defaultValue: 'auto',
-        options: model !== 'gpt-image-2.6-1k' ? [
-          { value: 'auto', label: '自动' },
-          { value: '1x1', label: '1:1 方形' },
-          { value: '2x3', label: '2:3 竖版' },
-          { value: '3x2', label: '3:2 横版' },
-          { value: '3x4', label: '3:4 竖版' },
-          { value: '4x3', label: '4:3 横版' },
-          { value: '4x5', label: '4:5 竖版' },
-          { value: '5x4', label: '5:4 横版' },
-          { value: '9x16', label: '9:16 竖版' },
-          { value: '16x9', label: '16:9 横版' },
-          { value: '21x9', label: '21:9 超宽' },
-        ] : [
-          { value: 'auto', label: '自动（原始尺寸）' },
-          { value: '1024x1024', label: '1:1 方形' },
-          { value: '1024x1536', label: '2:3 竖版' },
-          { value: '1536x1024', label: '3:2 横版' },
-          { value: '16x9', label: '16:9 横屏' },
-          { value: '9x16', label: '9:16 竖屏' },
-        ],
-      }),
-      expect.objectContaining({ id: 'gpt_image_26_output', defaultValue: 'auto' }),
-    ]));
-    expect(getCompatibleParams(model).some((param) => param.id === 'resolution')).toBe(model !== 'gpt-image-2.6-1k');
-    for (const id of ['background', 'quality', 'output_format', 'output_compression', 'input_fidelity', 'moderation', 'user']) {
-      expect(getCompatibleParams(model).some((param) => param.id === id), id).toBe(true);
-    }
+    expect(getCompatibleParams(model).map(parameter => parameter.id)).toEqual(['response_format']);
     expect(isGPTImage26ModelId(` ${model.toUpperCase()} `)).toBe(true);
     expect(isGPTImage2ModelId(model)).toBe(false);
     expect(isGPTImage25ModelId(model)).toBe(false);
@@ -218,81 +178,16 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
     }
   });
 
-  it.each([buildGPTImageGenerationBody, buildTuziGPTImageRequestBody])(
-    'keeps shared image controls without forwarding incompatible saved fields',
-    (build) => {
-      expect(build(staleRequestForModel)).toEqual({
-        model,
-        prompt: sentPrompt,
-        size: 'auto',
-        n: 1,
-        ...responseParams,
-        ...gifParams,
-        ...imageParams,
-      });
-    }
-  );
-
-  it.each([
-    ['auto', 'auto', undefined],
-    ['1024x1024', '1024x1024', '1:1'],
-    ['1024x1536', '1024x1536', '2:3'],
-    ['1536x1024', '1536x1024', '3:2'],
-    ['16:9', '16x9', '16:9'],
-    ['9:16', '9x16', '9:16'],
-    ['1:1', '1024x1024', '1:1'],
-    ['2x3', '1024x1536', '2:3'],
-    [' 1536X1024 ', '1536x1024', '3:2'],
-    ['4096x4096', 'auto', undefined],
-  ])('preserves size %s as a GIF ratio hint or the original 1k request', (size, expected, ratio) => {
-    const request = {
-      ...staleRequestForModel,
-      size: '4096x4096',
-      params: { ...staleRequest.params, size },
-    };
-    for (const build of [buildGPTImageGenerationBody, buildTuziGPTImageRequestBody]) {
-      expect(build(request)).toEqual({
-        model,
-        prompt: model !== 'gpt-image-2.6-1k' && ratio
-          ? `${staleRequest.prompt}\nGIF 每帧画面比例：${ratio}\n透明图\n生成 GIF 图`
-          : sentPrompt,
-        size: model === 'gpt-image-2.6-1k' ? expected : 'auto',
-        n: 1,
-        ...responseParams,
-        ...gifParams,
-        ...imageParams,
-      });
-    }
-    const params = { resolution: '4k', gpt_image_26_output: 'gif' };
-    expect(resolveOfficialGPTImageSize(model, size, params)).toBe(expected);
-    expect(resolveOfficialGPTImageEditSize(model, size, params)).toBe(expected);
-  });
-
-  it('uses the selected top-level size when no size parameter is provided', () => {
-    const request = { model, prompt: '静态图', size: '1536x1024' };
-    expect(buildGPTImageGenerationBody(request).size).toBe('1536x1024');
-    expect(buildTuziGPTImageRequestBody(request).size).toBe('1536x1024');
-  });
-
-  it('keeps explicit dimensions in both multipart edit paths without restoring stale output parameters', async () => {
-    const request = {
-      ...staleEditRequestForModel,
-      referenceImages: [`data:image/gif;base64,${gif}`],
-      maskImage: `data:image/gif;base64,${gif}`,
-      params: { ...staleEditRequestForModel.params, size: '1024x1536', resolution: 'auto' },
-    };
-    const forms = [
-      await buildGPTImageEditFormData(request),
-      await buildTuziGPTImageEditFormData(request, model),
-    ];
-    for (const form of forms) {
-      expect(form.get('model')).toBe(model);
-      expect(form.get('size')).toBe('1024x1536');
-      expect(form.has('image[]')).toBe(true);
-      expect(form.has('mask')).toBe(true);
-      expect(form.has('quality')).toBe(false);
-      expect(form.get('output_format')).toBe('png');
-    }
+  it('ignores stale output and size controls in masked edits without submitting the request', async () => {
+    const request = { ...staleEditRequestForModel, referenceImages: [png], maskImage: png };
+    await expect(buildGPTImageEditFormData(request)).rejects.toThrow('尚未验证遮罩编辑');
+    const form = await buildTuziGPTImageEditFormData(request);
+    expect(form.get('model')).toBe(model);
+    expect(form.get('image[]')).toBeInstanceOf(Blob);
+    expect(form.get('mask')).toBeInstanceOf(Blob);
+    expect(form.get('size')).toBe('auto');
+    expect(form.has('quality')).toBe(false);
+    expect(form.has('output_format')).toBe(false);
   });
 
   it('normalizes against the binding model and keeps references for Tuzi edits', () => {
@@ -307,13 +202,10 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
       )
     ).toEqual({
       model,
-      prompt: `${staleRequest.prompt}\n透明图`,
-      size: model === 'gpt-image-2.6-1k' ? 'auto' : '4096x4096',
-      n: 1,
-      ...responseParams,
-      ...imageParams,
-      output_format: 'png',
-      input_fidelity: 'high',
+      prompt: staleRequest.prompt,
+      size: 'auto',
+      n: 4,
+      response_format: 'url',
       image: ['https://example.com/source.png'],
     });
   });
@@ -323,21 +215,9 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
       ...staleEditRequestForModel,
       referenceImages: [`data:image/gif;base64,${gif}`],
     });
-    expect([...form.keys()].sort()).toEqual([
-      'background',
-      'image[]',
-      'input_fidelity',
-      'model',
-      'moderation',
-      'n',
-      'output_format',
-      'prompt',
-      ...(model === 'gpt-image-2.6-1k' ? ['response_format'] : []),
-      'size',
-      'user',
-    ]);
+    expect([...form.keys()].sort()).toEqual(['image[]', 'model', 'n', 'prompt', 'response_format']);
     expect(form.get('model')).toBe(model);
-    expect(form.get('size')).toBe(model === 'gpt-image-2.6-1k' ? 'auto' : '4096x4096');
+    expect(form.get('response_format')).toBe('url');
     expect((form.get('image[]') as File).type).toBe('image/gif');
   });
 
@@ -346,10 +226,11 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
     (compatibility) => {
       const bindings = inferBindingsForProviderModel(
         {
-          id: 'selected-tuzi',
+          id: 'selected-openfox',
           name: 'Selected provider',
           providerType: 'openai-compatible',
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
+          mediaEndpoints: [{ modelId: model, endpoint: '/v1/images/generations' }],
           apiKey: 'test-key',
           authType: 'bearer',
           imageApiCompatibility: compatibility,
@@ -360,13 +241,11 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
       expect(
         bindings.every(
           (binding) =>
-            binding.modelId === model && binding.profileId === 'selected-tuzi'
+            binding.modelId === model && binding.profileId === 'selected-openfox'
         )
       ).toBe(true);
       expect(bindings[0].requestSchema).toBe(
-        compatibility === 'auto'
-          ? 'tuzi.image.gpt-generation-json'
-          : 'openai.image.gpt-generation-json'
+        'openai.image.gpt-generation-json'
       );
     }
   );
@@ -435,17 +314,15 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
           authType: 'bearer',
           fetcher,
         },
-        staleRequestForModel
+        { ...staleRequestForModel, prompt: sentPrompt }
       );
       expect(fetcher).toHaveBeenCalledOnce();
       expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({
         model,
         prompt: sentPrompt,
-        size: 'auto',
-        n: 1,
-        ...responseParams,
-        ...gifParams,
-        ...imageParams,
+        ...(adapter === tuziGPTImageAdapter ? { size: 'auto' } : {}),
+        n: 4,
+        response_format: 'url',
       });
       expect(result).toMatchObject({ format: 'gif', width: 553, height: 309 });
     }

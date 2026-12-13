@@ -79,6 +79,7 @@ export function normalizeGPTImage26Request(
   // Keep the verified OpenFox 2.6 contract. Raster bytes (including prompt GIF)
   // determine the result format; never reuse defaults from an older model.
   return { ...request, model: modelId, size: undefined, outputFormat: undefined,
+    ...(request.modelRef && { modelRef: { ...request.modelRef, modelId } }),
     outputCompression: undefined, background: undefined, inputFidelity: undefined,
     params: {
       response_format: params.response_format === 'url' ? 'url' : 'b64_json',

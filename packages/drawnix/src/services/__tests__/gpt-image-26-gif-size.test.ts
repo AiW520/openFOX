@@ -6,59 +6,54 @@ import { buildTuziGPTImageRequestBody, tuziGPTImageAdapter } from '../model-adap
 const gif = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 describe.each(['gpt-image-2.6', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'])(
-  '%s GIF sheet sizing', (model) => {
+  '%s prompt GIF', (model) => {
     it.each([
       { gpt_image_26_output: 'gif' },
       { gpt_image_26_output: 'gif_official' },
       { output_format: 'gif' },
-    ])('uses automatic pixels with a transport-only ratio for %j', (output) => {
+    ])('rejects saved GIF extension %j without changing the input', (output) => {
       for (const frame_count of [undefined, '', 9, '9', 48]) {
         const request = { model, prompt: '小猫挥手', size: '1024x1024', params: {
           ...output, size: '3x2', resolution: '4k', background: 'transparent', frame_count,
         } };
         const original = structuredClone(request);
-        const normalized = normalizeGPTImage26Request(request);
-        expect(normalized).toMatchObject({ size: 'auto', params: { size: 'auto' } });
-        expect(normalizeGPTImage26Request(normalized)).toEqual(normalized);
         for (const build of [buildGPTImageGenerationBody, buildTuziGPTImageRequestBody]) {
-          const body = build(request);
-          expect(body).toEqual({
-            model, size: 'auto', n: 1, output_format: 'gif', background: 'transparent',
-            prompt: '小猫挥手\nGIF 每帧画面比例：3:2\n透明图\n生成 GIF 图',
-            ...(frame_count === undefined || frame_count === '' ? {} : { frame_count: Number(frame_count) }),
-          });
-          expect(build(normalized)).toEqual(body);
+          expect(() => build(request)).toThrow(/GIF\/SVG/);
         }
         expect(request).toEqual(original);
       }
     });
 
-    it('preserves an existing ratio hint without duplication', () => {
+    it('preserves the ratio hint in a user-written prompt', () => {
       const prompt = '小猫挥手\nGIF 每帧画面比例：3:2\n生成 GIF 图';
-      const request = { model, prompt, size: '1536x1024', params: { output_format: 'gif' } };
-      expect(normalizeGPTImage26Request(request)).toMatchObject({ prompt, size: 'auto' });
+      const request = { model, prompt, size: '1536x1024' };
+      expect(normalizeGPTImage26Request(request).prompt).toBe(prompt);
+      for (const build of [buildGPTImageGenerationBody, buildTuziGPTImageRequestBody]) {
+        expect(build(request).prompt).toBe(prompt);
+      }
     });
 
     it.each([gptImageAdapter, tuziGPTImageAdapter])(
-      '$id avoids the rejected 9-frame sheet without retrying or changing the selected provider', async (adapter) => {
-        const fetcher = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
-          const body = JSON.parse(String(init?.body));
-          if (body.size === '1536x1024') {
-            return Response.json({ error: { message: "No supported sheet fits 9 GIF frames at size '1536x1024'. Invalid size '4608x3072'. The longest edge must be less than or equal to 3840." } }, { status: 400 });
-          }
-          return Response.json({ data: [{ b64_json: gif, width: 1, height: 1 }] });
-        });
-        const result = await adapter.generateImage({ baseUrl: 'https://gateway.example.com/v1', fetcher }, {
-          model, prompt: '小猫挥手', size: '1536x1024',
-          params: { gpt_image_26_output: 'gif_official', frame_count: 9 },
-        });
+      '$id sends a prompt GIF once and keeps the returned bytes', async (adapter) => {
+        const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+          Response.json({ data: [{ b64_json: gif, width: 1, height: 1 }] })
+        );
+        const prompt = '小猫挥手，生成 GIF 图';
+        const result = await adapter.generateImage(
+          { baseUrl: 'https://gateway.example.com/v1', fetcher },
+          { model, prompt, size: '1536x1024', params: { frame_count: 9 } }
+        );
         expect(fetcher).toHaveBeenCalledOnce();
-        expect(String(fetcher.mock.calls[0][0])).toBe('https://gateway.example.com/v1/images/generations');
-        expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({
-          model, size: 'auto', frame_count: 9, output_format: 'gif',
-          prompt: '小猫挥手\nGIF 每帧画面比例：3:2\n生成 GIF 图',
-        });
+        const [url, init] = fetcher.mock.calls[0];
+        expect(String(url)).toBe('https://gateway.example.com/v1/images/generations');
+        const body = JSON.parse(String(init?.body));
+        expect(body).toMatchObject({ model, prompt });
+        expect(body.size).toBe(adapter === tuziGPTImageAdapter ? 'auto' : undefined);
+        for (const field of ['frame_count', 'output_format']) {
+          expect(body).not.toHaveProperty(field);
+        }
         expect(result.format).toBe('gif');
+        expect(result.url).toBe(`data:image/gif;base64,${gif}`);
       }
     );
   }

@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchTuziModels, parseTuziModels, tuziPricingUrl } from '../src/services/tuzi-model-discovery';
-import { createModelChannel, defaultConfig, guessCapability, normalizeChannelModels, resolveModelRequestConfig, selectableModelsByCapability } from '../src/stores/use-config-store';
+import { OPENFOX_API_BASE_URL, createModelChannel, defaultConfig, guessCapability, normalizeChannelModels, resolveModelRequestConfig, selectableModelsByCapability } from '../src/stores/use-config-store';
 import { sanitizeConfigForExport } from '../src/services/config-file';
 import { pollVideoGenerationTask } from '../src/services/api/video';
 import axios from 'axios';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
-const channel = () => createModelChannel({ id: 'tuzi', providerKind: 'tuzi-fixed', activeCredentialId: 'b',
-    credentials: ['a', 'b'].map(id => ({ id, label: id, apiKey: `test-${id}`, createdAt: 1 })),
+const channel = () => createModelChannel({ id: 'tuzi', baseUrl: OPENFOX_API_BASE_URL, apiKey: 'test-b',
     models: [{ name: 'video-model', capability: 'video' }] });
 
 describe('Tuzi explicit discovery', () => {
@@ -66,7 +65,7 @@ describe('Tuzi explicit discovery', () => {
     });
     it('explains network failures without exposing transport details', async () => {
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-        await expect(fetchTuziModels('all')).rejects.toThrow('无法连接 Tuzi 榜单');
+        await expect(fetchTuziModels('all')).rejects.toThrow('无法连接 OpenFox 榜单');
     });
     it('propagates HTTP failure and cancellation', async () => {
         const fetcher = vi.fn().mockResolvedValue(new Response('', { status: 503 }));
@@ -85,31 +84,25 @@ describe('Tuzi explicit discovery', () => {
         await vi.advanceTimersByTimeAsync(20000);
         await assertion;
     });
-    it('enforces fixed endpoint and current credential with no fallback', () => {
-        const fixed = { ...channel(), baseUrl: 'https://wrong.example', apiKey: 'wrong' };
-        const config = { ...defaultConfig, channels: [fixed] };
-        expect(resolveModelRequestConfig(config, 'tuzi::video-model')).toMatchObject({ baseUrl: 'https://api.tu-zi.com', apiKey: 'test-b', apiFormat: 'openai' });
-        fixed.activeCredentialId = 'missing';
-        expect(resolveModelRequestConfig(config, 'tuzi::video-model').apiKey).toBe('');
+    it('clears a foreign key when migrating to the OpenFox endpoint', () => {
+        const migrated = createModelChannel({ ...channel(), baseUrl: 'https://wrong.example', apiKey: 'foreign-key' });
+        expect(resolveModelRequestConfig({ ...defaultConfig, channels: [migrated] }, 'tuzi::video-model'))
+            .toMatchObject({ baseUrl: OPENFOX_API_BASE_URL, apiKey: '', apiFormat: 'openai' });
     });
-    it('redacts fixed keys including the legacy top-level mirror without mutating config', () => {
-        const config = { ...defaultConfig, apiKey: 'test-b', channels: [channel()] };
+    it('redacts the channel key and the top-level key without mutating the config', () => {
+        const config = { ...defaultConfig, apiKey: 'mirror-key', channels: [channel()] };
         const json = JSON.stringify(sanitizeConfigForExport(config));
-        expect(json).not.toContain('test-a'); expect(json).not.toContain('test-b');
-        expect(config.channels[0].credentials).toHaveLength(2);
+        expect(json).not.toContain('mirror-key');
+        expect(json).not.toContain('test-b');
+        expect(config.channels[0].apiKey).toBe('test-b');
     });
-    it('refuses missing original task credentials before making requests', async () => {
-        const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
-        await expect(pollVideoGenerationTask({ ...defaultConfig, channels: [channel()] }, {
-            id: 'task', provider: 'openai', model: 'tuzi::video-model', tuziCredential: { channelId: 'tuzi', credentialId: 'deleted' },
-        })).rejects.toThrow('原任务');
+    it.each(['deleted', 'a'])('stops legacy task polling before using a different account key (%s)', async credentialId => {
+        const fetcher = vi.fn();
+        vi.stubGlobal('fetch', fetcher);
+        const get = vi.spyOn(axios, 'get');
+        const saved = { id: 'task', provider: 'openai' as const, model: 'tuzi::video-model', tuziCredential: { channelId: 'tuzi', credentialId } };
+        await expect(pollVideoGenerationTask({ ...defaultConfig, channels: [channel()] }, saved)).rejects.toThrow('原任务');
+        expect(get).not.toHaveBeenCalled();
         expect(fetcher).not.toHaveBeenCalled();
-    });
-    it('queries an old task using its original key after the current key changes', async () => {
-        const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: { status: 'queued' } });
-        await pollVideoGenerationTask({ ...defaultConfig, channels: [channel()] }, {
-            id: 'task', provider: 'openai', model: 'tuzi::video-model', tuziCredential: { channelId: 'tuzi', credentialId: 'a' },
-        });
-        expect(get).toHaveBeenCalledWith(expect.stringContaining('api.tu-zi.com'), expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer test-a' }) }));
     });
 });

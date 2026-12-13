@@ -7,9 +7,10 @@ import { defaultConfig, type AiConfig } from '../src/stores/use-config-store';
 import { createVideoGenerationTask, pollVideoGenerationTask } from '../src/services/api/video';
 
 const modelId = 'tuzi::MiniMax-H3';
-function configFor(name = 'MiniMax-H3'): AiConfig {
+const openFoxBaseUrl = 'https://api.aiw520.com/v1';
+function configFor(name = 'MiniMax-H3', baseUrl = 'https://provider.example/v1'): AiConfig {
   const [model] = parseTuziModels({ success: true, data: [{ model_name: name, tags: ['video'], hot_rank: 1 }] }, 'hot');
-  return { ...defaultConfig, model: `tuzi::${name}`, videoModel: `tuzi::${name}`, channels: [{ id: 'tuzi', name: 'Tuzi', baseUrl: 'https://provider.example/v1', apiKey: 'test-key', apiFormat: 'openai', models: [model] }] };
+  return { ...defaultConfig, model: `tuzi::${name}`, videoModel: `tuzi::${name}`, channels: [{ id: 'tuzi', name: 'Tuzi', baseUrl, apiKey: 'test-key', apiFormat: 'openai', models: [model] }] };
 }
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -75,7 +76,7 @@ describe('local video model parameters', () => {
     expect(await pollVideoGenerationTask(configFor(), { id: 'remote', model: modelId, provider: 'openai', protocol: 'minimax-h3-v2' })).toEqual({ status: 'completed', result: { url: 'https://example.test/v.mp4', mimeType: 'video/mp4' } });
   });
   it.each(['url', 'video_url'])('reads Seedance 2.5 metadata.%s without requesting the content endpoint', async (field) => {
-    const config = configFor('doubao-seedance-2-5-260628');
+    const config = configFor('doubao-seedance-2-5-260628', openFoxBaseUrl);
     const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: { id: 'seedance-25-task', status: 'completed', metadata: { [field]: 'https://example.test/seedance-25.mp4' } } }).mockRejectedValueOnce(new Error('CORS'));
     expect(await pollVideoGenerationTask(config, { id: 'seedance-25-task', model: 'tuzi::doubao-seedance-2-5-260628', provider: 'openai' })).toEqual({ status: 'completed', result: { url: 'https://example.test/seedance-25.mp4', mimeType: 'video/mp4' } });
     expect(get).toHaveBeenCalledTimes(2);
@@ -84,21 +85,22 @@ describe('local video model parameters', () => {
   it.each(['completed', 'complete', 'succeeded', 'succeed', 'success', 'done'])('downloads content for terminal status %s without an inline URL', async (status) => {
     const blob = new Blob(['video'], { type: 'video/mp4' });
     const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: { id: 'remote', status: status.toUpperCase() } }).mockResolvedValueOnce({ data: blob });
-    expect(await pollVideoGenerationTask(configFor('doubao-seedance-2-5-260628'), { id: 'remote', model: 'tuzi::doubao-seedance-2-5-260628', provider: 'openai' })).toEqual({ status: 'completed', result: { blob } });
-    expect(get.mock.calls[1][0]).toBe('https://provider.example/v1/videos/remote/content');
+    expect(await pollVideoGenerationTask(configFor('doubao-seedance-2-5-260628', openFoxBaseUrl), { id: 'remote', model: 'tuzi::doubao-seedance-2-5-260628', provider: 'openai' })).toEqual({ status: 'completed', result: { blob } });
+    expect(get.mock.calls[1][0]).toBe('https://api.aiw520.com/v1/videos/remote/content');
   });
   it.each(['failed', 'failure', 'error', 'cancelled', 'canceled'])('stops polling terminal status %s', async (status) => {
     const get = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: { id: 'remote', status: status.toUpperCase(), error: { message: 'provider stopped task' } } });
-    expect(await pollVideoGenerationTask(configFor('doubao-seedance-2-5-260628'), { id: 'remote', model: 'tuzi::doubao-seedance-2-5-260628', provider: 'openai' })).toEqual({ status: 'failed', error: 'provider stopped task' });
+    expect(await pollVideoGenerationTask(configFor('doubao-seedance-2-5-260628', openFoxBaseUrl), { id: 'remote', model: 'tuzi::doubao-seedance-2-5-260628', provider: 'openai' })).toEqual({ status: 'failed', error: 'provider stopped task' });
     expect(get).toHaveBeenCalledTimes(1);
   });
   it('uses distinct Sora parameters without hidden generic flags', async () => {
-    const config = configFor('sora-2');
+    const config = configFor('sora-2', openFoxBaseUrl);
     const params = getNativeParameterValues(config, config.model, 'video');
     expect(params).not.toHaveProperty('prompt_enhancement');
-    const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { id: 'sora-task' } });
+    const post = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'sora-task' }));
+    vi.stubGlobal('fetch', post);
     await createVideoGenerationTask(config, 'test');
-    const body = post.mock.calls[0][1] as FormData;
+    const body = post.mock.calls[0][1]?.body as FormData;
     expect(body.get('seconds')).toBe(String(params.duration));
     expect(body.get('size')).toBe(String(params.size));
     expect(body.has('generate_audio')).toBe(false);

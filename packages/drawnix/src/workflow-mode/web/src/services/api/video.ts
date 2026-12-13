@@ -224,6 +224,10 @@ export async function pollVideoGenerationTask(config: AiConfig, task: VideoGener
         const result = pluginVideoResults.get(task.id) || await pluginVideoResultStore.getItem<VideoGenerationResult>(task.id);
         return result ? { status: "completed", result } : { status: "failed", error: apiText("pluginVideoExpired") };
     }
+    // Legacy Tuzi credential IDs have no equivalent in the OpenFox account store.
+    if ("tuziCredential" in task && task.tuziCredential) {
+        throw new Error("无法验证原任务的旧渠道凭据，已停止查询");
+    }
     const requestConfig = resolveModelRequestConfig(config, task.model, "video");
     assertVideoConfig(requestConfig, requestConfig.model);
     if (task.protocol === "kling-text2video" || task.protocol === "kling-image2video") {
