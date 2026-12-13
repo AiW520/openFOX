@@ -162,14 +162,19 @@ export const ImageGenerationAnchorContent: React.FC<
       }
 
       if (actionType === 'retry') {
-        if (retryImageGenerationResultLoads(board, element, relatedTasks)) {
-          ImageGenerationAnchorTransforms.updateAnchor(
-            board,
-            element.id,
-            buildImageGenerationAnchorPresentationPatch('inserting', {
+        if (retryImageGenerationResultLoads(
+          board, element, relatedTasks, !!element.deliveryTimeout
+        )) {
+          ImageGenerationAnchorTransforms.updateAnchor(board, element.id, {
+            ...buildImageGenerationAnchorPresentationPatch('inserting', {
               subtitle: '正在重新加载已有图片',
-            })
-          );
+            }),
+            deliveryTimeout: undefined,
+          });
+          return;
+        }
+        if (element.deliveryTimeout === 'load') {
+          setDetailsOpen(true);
           return;
         }
         const retryableTask =
@@ -197,7 +202,10 @@ export const ImageGenerationAnchorContent: React.FC<
           return;
         }
 
+        const deliveryOnly =
+          viewModel.failureStage === 'post-processing' || !!element.deliveryTimeout;
         if (
+          !deliveryOnly &&
           retryableTask &&
           (retryableTask.status === TaskStatus.FAILED ||
             retryableTask.status === TaskStatus.CANCELLED)
@@ -214,7 +222,7 @@ export const ImageGenerationAnchorContent: React.FC<
 
         window.dispatchEvent(
           new CustomEvent(IMAGE_GENERATION_ANCHOR_RETRY_EVENT, {
-            detail: { taskId, anchorId: element.id },
+            detail: { taskId, anchorId: element.id, deliveryOnly },
           })
         );
         return;
@@ -224,7 +232,7 @@ export const ImageGenerationAnchorContent: React.FC<
         board.deleteFragment([element]);
       }
     },
-    [board, element, relatedTasks]
+    [board, element, relatedTasks, viewModel.failureStage]
   );
   const runDeferredAction = useCallback(
     (actionType: ImageGenerationAnchorActionType) => {

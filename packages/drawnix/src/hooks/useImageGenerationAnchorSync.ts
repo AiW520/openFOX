@@ -26,7 +26,9 @@ import { parseSizeToPixels } from '../utils/size-ratio';
 import { hasResolvedImageGenerationBatchCount } from '../utils/image-generation-anchor-batch';
 import {
   areImageGenerationResultsReady,
+  getImageGenerationResultImages,
   getImageGenerationResultLoadError,
+  retryImageGenerationResultLoads,
 } from '../utils/image-generation-anchor-readiness';
 import { subscribeCanvasImageReadiness } from '../services/canvas-image-readiness';
 
@@ -38,6 +40,7 @@ export interface UseImageGenerationAnchorSyncOptions {
 const COMPLETED_REMOVAL_DELAY = 1600;
 const STALE_ANCHOR_CHECK_INTERVAL = 10_000;
 const STALE_ANCHOR_THRESHOLD_MS = 45_000;
+const CANVAS_LOAD_TIMEOUT_MS = 60_000;
 
 function isImageTask(task: Task): boolean {
   return task.type === TaskType.IMAGE;
@@ -56,6 +59,11 @@ function derivePostProcessingStatus(
   tasks: Task[]
 ): WorkflowPostProcessingStatus | undefined {
   if (tasks.length === 0) {
+    // A saved board can outlive the task queue's active history.
+    if (
+      anchor.resultElementId &&
+      (anchor.phase === 'inserting' || anchor.phase === 'completed' || anchor.deliveryTimeout)
+    ) return 'completed';
     return undefined;
   }
 
@@ -345,6 +353,7 @@ export function useImageGenerationAnchorSync({
     }
 
     const removalTimers = removalTimersRef.current;
+    const waiting = new Map<string, { since: number; retried: boolean }>();
 
     const reconcileAnchor = (anchorId: string) => {
       const anchor = ImageGenerationAnchorTransforms.getAnchorById(
@@ -352,6 +361,7 @@ export function useImageGenerationAnchorSync({
         anchorId
       );
       if (!anchor) {
+        waiting.delete(anchorId);
         cancelScheduledRemoval(anchorId, removalTimersRef);
         return;
       }
@@ -382,15 +392,7 @@ export function useImageGenerationAnchorSync({
           .find((result): result is WorkflowPostProcessingResult =>
             Boolean(result)
           );
-      const hasInserted =
-        relatedTasks.length > 0 &&
-        hasResolvedImageGenerationBatchCount(anchor, relatedTasks) &&
-        relatedTasks.every(
-          (task) =>
-            Boolean(task.insertedToCanvas) ||
-            workflowCompletionService.getPostProcessingStatus(task.id)
-              ?.status === 'completed'
-        );
+      const hasInserted = postProcessingStatus === 'completed';
       const nextError = deriveAnchorError(anchor, primaryTask, relatedTasks);
       const nextPreviewImageUrl = deriveAnchorPreviewImageUrl(
         anchor,
@@ -402,12 +404,44 @@ export function useImageGenerationAnchorSync({
         primaryPostProcessingResult
       );
 
+      // Insertion and the renderer acknowledging a decoded image are separate.
+      // Wait from insertion, not from submission, and never resubmit the task.
+      const canvasReady = areImageGenerationResultsReady(board, anchor, relatedTasks);
+      const canvasError = getImageGenerationResultLoadError(board, anchor, relatedTasks);
+      let deliveryTimeout = anchor.deliveryTimeout;
+      if (!hasInserted || canvasReady) {
+        waiting.delete(anchorId);
+        deliveryTimeout = undefined;
+      } else if (!deliveryTimeout) {
+        const now = Date.now();
+        const wait = waiting.get(anchorId) ?? { since: now, retried: false };
+        waiting.set(anchorId, wait);
+        if (now - wait.since >= CANVAS_LOAD_TIMEOUT_MS) {
+          const missing =
+            getImageGenerationResultImages(board, anchor, relatedTasks).length === 0;
+          if (!missing && !wait.retried) {
+            // Mark before notifying subscribers, which can reconcile synchronously.
+            wait.retried = true;
+            wait.since = now;
+            retryImageGenerationResultLoads(board, anchor, relatedTasks, true);
+            return;
+          }
+          deliveryTimeout = missing && relatedTasks.length ? 'missing' : 'load';
+        }
+        if (canvasError || deliveryTimeout) waiting.delete(anchorId);
+      }
+
       const controllerResult = getImageGenerationAnchorControllerResult({
         anchor: {
           ...anchor,
+          deliveryTimeout,
           taskIds: mergedTaskIds,
           primaryTaskId,
-          error: nextError,
+          error: deliveryTimeout === 'missing'
+            ? '图片已生成，画布中未找到结果，可重试插入已有图片'
+            : deliveryTimeout === 'load'
+            ? '画布加载超时，可重新加载或在任务中下载已有图片'
+            : nextError,
         },
         task: primaryTask ?? undefined,
         tasks: relatedTasks,
@@ -415,12 +449,15 @@ export function useImageGenerationAnchorSync({
         isInserting:
           anchor.phase === 'inserting' && postProcessingStatus === 'processing',
         hasInserted,
-        canvasReady: areImageGenerationResultsReady(board, anchor, relatedTasks),
-        canvasError: getImageGenerationResultLoadError(board, anchor, relatedTasks),
+        canvasReady,
+        canvasError,
       });
       const { viewModel, nextPatch } = controllerResult;
 
       const patch: Partial<PlaitImageGenerationAnchor> = {};
+      if (anchor.deliveryTimeout !== deliveryTimeout) {
+        patch.deliveryTimeout = deliveryTimeout;
+      }
 
       if (!shallowEqualIds(anchor.taskIds, mergedTaskIds)) {
         patch.taskIds = mergedTaskIds;
@@ -617,10 +654,16 @@ export function useImageGenerationAnchorSync({
 
     const stalePhaseTimestamps = new Map<string, number>();
     const staleCheckTimer = setInterval(() => {
-      const anchors = ImageGenerationAnchorTransforms.getAllAnchors(board);
       const now = Date.now();
+      for (const [id, wait] of waiting) {
+        if (now - wait.since >= CANVAS_LOAD_TIMEOUT_MS) reconcileAnchor(id);
+      }
+      const anchors = ImageGenerationAnchorTransforms.getAllAnchors(board);
       for (const anchor of anchors) {
-        if (anchor.phase === 'developing' || anchor.phase === 'inserting') {
+        if (
+          !waiting.has(anchor.id) &&
+          (anchor.phase === 'developing' || anchor.phase === 'inserting')
+        ) {
           const entered = stalePhaseTimestamps.get(anchor.id);
           if (!entered) {
             stalePhaseTimestamps.set(anchor.id, now);
@@ -647,7 +690,7 @@ export function useImageGenerationAnchorSync({
             if (primaryTaskId) {
               window.dispatchEvent(
                 new CustomEvent(IMAGE_GENERATION_ANCHOR_RETRY_EVENT, {
-                  detail: { taskId: primaryTaskId },
+                  detail: { taskId: primaryTaskId, deliveryOnly: true },
                 })
               );
             }

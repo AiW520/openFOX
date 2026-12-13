@@ -6,6 +6,7 @@ import type {
 import { PlaitBoard } from '@plait/core';
 import { createRoot } from 'react-dom/client';
 import { Image } from './components/image';
+import { registerCanvasImageHost } from '../services/canvas-image-readiness';
 import { withImage3DTransform } from './with-image-3d-transform';
 import { withImagePlugin } from './with-image';
 import { withTextPastePlugin } from './with-text-paste';
@@ -19,17 +20,26 @@ export const withCommonPlugin = (board: PlaitBoard) => {
     props: ImageProps
   ) => {
     const root = createRoot(container);
-    root.render(<Image {...props}></Image>);
     let newProps = { ...props };
+    let attempt = 0;
+    const render = () => root.render(<Image key={attempt} {...newProps} />);
+    const unregister = registerCanvasImageHost(board, props.element.id, (url) => {
+      if (newProps.imageItem.url !== url) return false;
+      attempt++;
+      render();
+      return true;
+    });
+    render();
     const ref: RenderComponentRef<ImageProps> = {
       destroy: () => {
+        unregister();
         setTimeout(() => {
           root.unmount();
         }, 0);
       },
       update: (updatedProps: Partial<ImageProps>) => {
         newProps = { ...newProps, ...updatedProps };
-        root.render(<Image {...newProps}></Image>);
+        render();
       },
     };
     return ref;

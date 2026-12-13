@@ -432,6 +432,132 @@ describe('useImageGenerationAnchorSync', () => {
     dispatchSpy.mockRestore();
   });
 
+  it('reloads only stalled slots once and ends the wait even without a renderer', () => {
+    vi.useFakeTimers();
+    const slots = [1, 2, 3, 4, 5];
+    const anchors = slots.map((i) =>
+      createAnchor({
+        id: 'a' + i,
+        taskIds: ['t' + i],
+        phase: 'inserting',
+        batchId: 'batch',
+        batchIndex: i,
+        batchTotal: 5,
+      })
+    );
+    const images = slots.map((i) =>
+      createImageElement({
+        id: 'i' + i,
+        url: '/' + i,
+        generationTaskId: 't' + i,
+        generationAnchorId: 'a' + i,
+      })
+    );
+    taskState.tasks = slots.map((i) =>
+      createTask({
+        id: 't' + i,
+        status: TaskStatus.COMPLETED,
+        insertedToCanvas: true,
+        params: { prompt: 'p', workflowId: 'wf-1', batchId: 'batch', batchIndex: i },
+      })
+    );
+    const board = createBoard(anchors[0], [...anchors.slice(1), ...images]);
+    const reloads: number[] = [];
+    const ready = registerCanvasImage(board, 'i1', '/1', () => reloads.push(1));
+    ready.setReady(true);
+    const slow = registerCanvasImage(board, 'i2', '/2', () => reloads.push(2));
+    const { unmount } = renderHook(() => useImageGenerationAnchorSync({ board }));
+    act(() => {
+      vi.advanceTimersByTime(59_000);
+    });
+    expect(reloads).toEqual([]);
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(reloads).toEqual([2]);
+    act(() => slow.setReady(true));
+    act(() => {
+      vi.advanceTimersByTime(540_000);
+    });
+    expect(reloads).toEqual([2]);
+    const remaining = () => board.children.filter((child) => child.type === 'generation-anchor');
+    expect(remaining().map((a) => [a.id, a.phase])).toEqual([
+      ['a3', 'failed'],
+      ['a4', 'failed'],
+      ['a5', 'failed'],
+    ]);
+    act(() => registerCanvasImage(board, 'i3', '/3').setReady(true));
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    expect(remaining().map((a) => a.id)).toEqual(['a4', 'a5']);
+    expect(board.children.filter((c) => c.type === 'image')).toHaveLength(5);
+    unmount();
+  });
+
+  it('does not rearm automatic reloads on unrelated readiness updates', () => {
+    vi.useFakeTimers();
+    const board = createBoard(createAnchor({ taskIds: ['task-1'] }), [createImageElement()]);
+    taskState.tasks = [createTask({ status: TaskStatus.COMPLETED, insertedToCanvas: true })];
+    const reload = vi.fn();
+    registerCanvasImage(board, 'image-1', '/__aitu_cache__/image/task-1.png', reload);
+    const { unmount } = renderHook(() => useImageGenerationAnchorSync({ board }));
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+    act(() => {
+      registerCanvasImage(board, 'unrelated', '/unrelated.png').setReady(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(600_000);
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(board.children[0]).toMatchObject({ phase: 'failed', deliveryTimeout: 'load' });
+    unmount();
+  });
+
+  it('finishes an inserted result restored after its task was archived', () => {
+    vi.useFakeTimers();
+    const board = createBoard(
+      createAnchor({
+        taskIds: ['task-1'],
+        phase: 'inserting',
+        resultElementId: 'image-1',
+      }),
+      [createImageElement()]
+    );
+    const { unmount } = renderHook(() => useImageGenerationAnchorSync({ board }));
+    act(() => {
+      registerCanvasImage(board, 'image-1', '/__aitu_cache__/image/task-1.png').setReady(true);
+      vi.advanceTimersByTime(1600);
+    });
+    expect(board.children.map((child) => child.id)).toEqual(['image-1']);
+    unmount();
+  });
+
+  it('offers insertion recovery for a missing node without replaying a paid task', () => {
+    vi.useFakeTimers();
+    const board = createBoard(createAnchor({ taskIds: ['task-1'], phase: 'inserting' }));
+    taskState.tasks = [createTask({ status: TaskStatus.COMPLETED, insertedToCanvas: true })];
+    const retry = vi.fn();
+    window.addEventListener(IMAGE_GENERATION_ANCHOR_RETRY_EVENT, retry);
+    const { unmount } = renderHook(() => useImageGenerationAnchorSync({ board }));
+    try {
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(board.children[0]).toMatchObject({ phase: 'failed', deliveryTimeout: 'missing' });
+      act(() => {
+        vi.advanceTimersByTime(240_000);
+      });
+      expect(retry).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(IMAGE_GENERATION_ANCHOR_RETRY_EVENT, retry);
+      unmount();
+    }
+  });
+
   it('shows canvas load failures and completes after the existing result recovers', () => {
     vi.useFakeTimers();
     const board = createBoard(createAnchor({ taskIds: ['task-1'], phase: 'inserting' }), [createImageElement()]);

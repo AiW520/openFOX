@@ -127,6 +127,7 @@ export interface ImageGenerationAnchorCreateOptions
 
 export interface PlaitImageGenerationAnchor extends PlaitElement {
   type: 'generation-anchor';
+  deliveryTimeout?: 'load' | 'missing';
   generationOrigin?: GenerationOrigin;
   reservedInsertSize?: { width: number; height: number };
   points: [Point, Point];

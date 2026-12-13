@@ -8,7 +8,7 @@ import { workflowCompletionService } from '../services/workflow-completion-servi
 import type { PlaitImageGenerationAnchor } from '../types/image-generation-anchor.types';
 import type { Task } from '../types/task.types';
 
-function getImageGenerationResultImages(
+export function getImageGenerationResultImages(
   board: PlaitBoard,
   anchor: PlaitImageGenerationAnchor,
   tasks: Task[]
@@ -70,11 +70,12 @@ export function getImageGenerationResultLoadError(
 export function retryImageGenerationResultLoads(
   board: PlaitBoard,
   anchor: PlaitImageGenerationAnchor,
-  tasks: Task[]
+  tasks: Task[],
+  includePending = false
 ): boolean {
   let retried = false;
   for (const image of getImageGenerationResultImages(board, anchor, tasks)) {
-    if (retryCanvasImage(board, image.id, image.url)) retried = true;
+    if (retryCanvasImage(board, image.id, image.url, includePending)) retried = true;
   }
   return retried;
 }
