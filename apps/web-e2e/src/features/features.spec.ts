@@ -99,11 +99,20 @@ test.describe('@feature 功能测试', () => {
    */
   test('主画布：AI输入、绘图工具', async ({ page }) => {
     await page.goto('/');
-    const drawnix = page.locator('.board-host-svg');
+    const drawnix = page.locator('.drawnix');
     await expect(drawnix).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(2000);
 
-    await expect(page.getByTestId('workbench-topbar')).toBeVisible();
+    // === AI 输入栏功能（必须通过）===
+    const aiInput = page.locator('[data-testid="ai-input-textarea"]');
+    await expect(aiInput).toBeVisible();
+    await aiInput.fill('生成一张美丽的风景图片');
+    await expect(aiInput).toHaveValue('生成一张美丽的风景图片');
+
+    // 未发送内容在误触画布、输入框失焦后仍完整保留并保持可见
+    await page.mouse.click(1050, 160);
+    await expect(aiInput).toHaveValue('生成一张美丽的风景图片');
+    await expect(aiInput).toHaveClass(/ai-input-bar__input--focused/);
 
     // 模型选择器（必须通过）
     const modelSelector = page
@@ -153,7 +162,7 @@ test.describe('@feature 功能测试', () => {
    */
   test('弹窗抽屉：设置、项目管理', async ({ page }) => {
     await page.goto('/');
-    const drawnix = page.locator('.board-host-svg');
+    const drawnix = page.locator('.drawnix');
     await expect(drawnix).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(1500);
 
@@ -225,7 +234,7 @@ test.describe('@feature 功能测试', () => {
    */
   test('素材库：打开关闭', async ({ page }) => {
     await page.goto('/');
-    const drawnix = page.locator('.board-host-svg');
+    const drawnix = page.locator('.drawnix');
     await expect(drawnix).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(1500);
 
