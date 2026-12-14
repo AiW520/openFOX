@@ -92,7 +92,7 @@ export async function importXlsxBytes(buffer: ArrayBuffer, fileName: string, opt
     if (!xlsx && !/\.xls$/i.test(fileName)) throw new Error("请选择 XLSX 或 XLS 文件");
     if (xlsx ? !(bytes[0] === 80 && bytes[1] === 75) : !(bytes[0] === 208 && bytes[1] === 207)) throw new Error("文件内容与扩展名不一致");
     const files = xlsx ? unpackDocument(bytes) : null;
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer)), (v) => v.toString(16).padStart(2, "0")).join("");
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (v) => v.toString(16).padStart(2, "0")).join("");
     const diagnostics: BatchDiagnostic[] = [], rows: BatchRow[] = [], unassigned: BatchReference[] = [], mappings: SheetMapping[] = [];
     if (!xlsx) diagnostics.push(diagnostic("XLS 仅导入文本和链接，内嵌图片请转存为 XLSX"));
     if (files && [...files.keys()].some((p) => /vbaProject|activeX/i.test(p))) throw new Error("不支持包含宏或 ActiveX 的文档");

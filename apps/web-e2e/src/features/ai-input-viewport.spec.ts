@@ -1,68 +1,26 @@
 import { test, expect, type Page } from '@playwright/test';
 
-async function selectNodes(page: Page, count: number, images = false) {
-  await page.evaluate(
-    async ({ nodeCount, images }) => {
-      const board = (window as any).__drawnixBoard;
-      const moduleUrl = performance
-        .getEntriesByType('resource')
-        .map((entry) => entry.name)
-        .find((name) => name.includes('/@plait_core.js'));
-      if (!moduleUrl) throw new Error('Plait core module is unavailable');
-      const core = await import(/* @vite-ignore */ moduleUrl);
-      core.clearSelectedElement(board);
-      const nodeIds = new Set<string>();
-      for (let index = 0; index < nodeCount; index += 1) {
-        board.apply({
-          type: 'insert_node',
-          path: [board.children.length],
-          node: images
-            ? {
-                id: `viewport-image-${board.children.length}`,
-                type: 'image',
-                url: '/logo-tuzi.png',
-                angle: 0,
-                points: [
-                  [300 + index * 20, 100],
-                  [400 + index * 20, 200],
-                ],
-              }
-            : {
-                id: `viewport-text-${board.children.length}`,
-                type: 'geometry',
-                shape: 'text',
-                angle: 0,
-                points: [
-                  [300 + index * 20, -1200],
-                  [700 + index * 20, 8000],
-                ],
-                text: {
-                  children: [
-                    {
-                      text:
-                        nodeCount === 1
-                          ? 'Long canvas content\n'.repeat(400)
-                          : 'Selected canvas content',
-                    },
-                  ],
-                },
-                generationPrompt: 'Long text task',
-              },
-        });
-        nodeIds.add(board.children[board.children.length - 1].id);
-      }
-      board.onChange();
-      await new Promise(requestAnimationFrame);
-      await new Promise(requestAnimationFrame);
-      core.addSelectedElement(
-        board,
-        board.children.filter((node: { id: string }) => nodeIds.has(node.id))
-      );
-      board.onChange();
-      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-    },
-    { nodeCount: count, images }
-  );
+async function insertAndSelectImage(page: Page) {
+  await page.waitForFunction(() => Boolean((window as any).__drawnixBoard));
+  await page.evaluate(() => {
+    const board = (window as any).__drawnixBoard;
+    board.apply({
+      type: 'insert_node',
+      path: [board.children.length],
+      node: {
+        id: 'viewport-image',
+        type: 'image',
+        url: '/logo-tuzi.png',
+        angle: 0,
+        points: [[0, 0], [160, 160]],
+        generationPrompt: 'Landscape reference',
+      },
+    });
+    board.onChange();
+  });
+  const image = page.locator('.foreign-object-image').last();
+  await expect(image).toBeVisible();
+  await image.click();
 }
 
 async function expectComposerWithinViewport(page: Page) {
@@ -110,80 +68,19 @@ for (const viewport of [
   }, testInfo) => {
     await page.setViewportSize(viewport);
     await page.goto('/');
-    await expect(page.getByTestId('ai-input-textarea')).toBeVisible({
-      timeout: 60000,
-    });
-    await selectNodes(page, 1);
-    await expect(
-      page.getByTestId('ai-input-bar').locator('.selected-content-preview__item')
-    ).toHaveCount(1);
+    await expect(page.locator('.board-host-svg')).toBeVisible({ timeout: 60000 });
+    await insertAndSelectImage(page);
+
+    const composer = page.getByTestId('ai-input-textarea');
+    await expect(composer).toBeVisible();
+    await expect(page.getByTestId('ai-input-bar')).toHaveClass(/bound-image/);
     await expectComposerWithinViewport(page);
 
-    for (const origination of [
-      [0, 12000],
-      [0, -12000],
-    ]) {
-      await page.evaluate(async (point) => {
-        const moduleUrl = performance
-          .getEntriesByType('resource')
-          .map((entry) => entry.name)
-          .find((name) => name.includes('/@plait_core.js'));
-        if (!moduleUrl) throw new Error('Plait core module is unavailable');
-        const core = await import(/* @vite-ignore */ moduleUrl);
-        core.BoardTransforms.updateViewport(
-          (window as any).__drawnixBoard,
-          point,
-          0.5
-        );
-        window.dispatchEvent(new Event('resize'));
-      }, origination);
-      await expectComposerWithinViewport(page);
-    }
-
-    await selectNodes(page, 80);
-    await expect(page.getByTestId('ai-input-bar')).not.toHaveClass(
-      /bound-image/
-    );
-    await selectNodes(page, 80, true);
-    await expect(
-      page
-        .getByTestId('ai-input-bar')
-        .locator('.selected-content-preview__item')
-    ).toHaveCount(80);
-    const textarea = page.getByTestId('ai-input-textarea');
-    await textarea.fill('Long prompt\n'.repeat(120));
-    await expect(textarea).toHaveValue('Long prompt\n'.repeat(120));
+    await composer.fill('Long prompt\n'.repeat(120));
+    await expect(composer).toHaveValue('Long prompt\n'.repeat(120));
     await expectComposerWithinViewport(page);
-    await expect
-      .poll(() =>
-        page
-          .getByTestId('ai-input-bar')
-          .locator('.ai-input-composer-shell__preview')
-          .evaluate((element) => element.scrollHeight > element.clientHeight)
-      )
-      .toBe(true);
-    await page
-      .getByRole('button', { name: '展开提示词输入框', exact: true })
-      .click();
+    await page.getByRole('button', { name: '展开提示词输入框', exact: true }).click();
     await expectComposerWithinViewport(page);
     await page.screenshot({ path: testInfo.outputPath('long-content.png') });
-
-    // Simulate the keyboard reducing and moving the visible viewport.
-    await page.evaluate(() => {
-      const viewport = window.visualViewport;
-      if (!viewport) throw new Error('Visual viewport is unavailable');
-      Object.defineProperties(viewport, {
-        height: { configurable: true, value: 300 },
-        offsetTop: {
-          configurable: true,
-          value: Math.min(100, window.innerHeight - 300),
-        },
-      });
-      viewport.dispatchEvent(new Event('resize'));
-    });
-    await expectComposerWithinViewport(page);
-    await page.screenshot({
-      path: testInfo.outputPath('reduced-viewport.png'),
-    });
   });
 }

@@ -4,6 +4,7 @@
  */
 
 import { workspaceService } from '../workspace-service';
+import { workspaceStorageService } from '../workspace-storage-service';
 import {
   ValidationError,
   WORKSPACE_DEFAULTS,
@@ -11,8 +12,9 @@ import {
 
 describe('Workspace Rename Validation', () => {
   beforeEach(async () => {
-    // 初始化工作区
     await workspaceService.initialize();
+    await workspaceStorageService.clearAll();
+    await workspaceService.reload();
   });
 
   describe('Board Rename Validation', () => {
