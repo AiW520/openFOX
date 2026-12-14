@@ -16,19 +16,19 @@ const config = {
 };
 
 describe('tuzi embedded config', () => {
-  it('enables with the public Tuzi API by default', () => {
+  it('starts without a legacy account endpoint', () => {
     expect(readTuziEmbeddedConfig({})).toMatchObject({
-      enabled: true,
-      apiBaseUrl: 'https://api.tu-zi.com',
+      enabled: false,
+      apiBaseUrl: null,
     });
   });
 
-  it('only disables with an explicit false flag', () => {
+  it('keeps the account integration disabled when reading legacy configuration', () => {
     expect(
       readTuziEmbeddedConfig({
         VITE_TUZI_API_BASE_URL: 'http://localhost:3100/',
       })
-    ).toMatchObject({ enabled: true, apiBaseUrl: 'http://localhost:3100' });
+    ).toMatchObject({ enabled: false, apiBaseUrl: 'http://localhost:3100' });
     expect(
       readTuziEmbeddedConfig({
         VITE_TUZI_EMBEDDED_MODE: 'false',
@@ -42,13 +42,13 @@ describe('tuzi embedded config', () => {
     ).toBe(false);
   });
 
-  it('allows a valid API URL to override the public default', () => {
+  it('parses a saved API URL without enabling account integration', () => {
     expect(
       readTuziEmbeddedConfig({
         VITE_TUZI_API_BASE_URL: 'http://192.168.50.218:3100/',
       })
     ).toMatchObject({
-      enabled: true,
+      enabled: false,
       apiBaseUrl: 'http://192.168.50.218:3100',
     });
   });
