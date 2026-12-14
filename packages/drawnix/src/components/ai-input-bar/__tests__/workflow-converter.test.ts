@@ -168,7 +168,7 @@ describe('workflow-converter', () => {
         expect(body).toMatchObject({ background: 'transparent', output_format: 'webp', output_compression: 0 });
         expect(workflow.steps[0].args.params).not.toHaveProperty('seed');
       });
-      it.each(['gif', 'gif_official'])('keeps %s hints out of displayed batch prompts while including them in every request and retry', (output) => {
+      it.each(['gif', 'gif_official'])('rejects legacy %s at request time without modifying queued batch prompts on retry', (output) => {
         const workflow = convertDirectGenerationToWorkflow(createMockParams({
           modelId: 'gpt-image-2.6', prompt: '生成一张好看的风景图片', count: 2,
           extraParams: { gpt_image_26_output: output, background: 'transparent', frame_count: '48' },
@@ -182,10 +182,7 @@ describe('workflow-converter', () => {
           };
           for (const build of [buildGPTImageGenerationBody, buildTuziGPTImageRequestBody]) {
             for (let attempt = 0; attempt < 2; attempt++) {
-              expect(build(request)).toMatchObject({
-                prompt: '生成一张好看的风景图片\n透明图\n生成 GIF 图',
-                background: 'transparent', output_format: 'gif', frame_count: 48,
-              });
+              expect(() => build(request)).toThrow('尚未验证');
             }
           }
           expect(step.args.prompt).toBe('生成一张好看的风景图片');
