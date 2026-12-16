@@ -1,6 +1,23 @@
 {
   "versions": [
     {
+      "version": "1.1.51",
+      "date": "2026-12-16",
+      "changes": {
+        "features": [
+          "自由画布和工作流画布共享海湾蓝、松石青、鸢尾紫、玫瑰粉和石墨灰五款主题色，画布背景、网格和工具栏随选择更新。"
+        ],
+        "fixes": [
+          "修复正式站与 GitHub 版本号相同但内容不一致的问题，更新后可使用双画布主题和新版设置界面。"
+        ],
+        "improvements": [
+          "保留原有画布布局，优化设置页、常用弹窗和移动端工具栏。自由画布从「设置 → 画布显示」切换，工作流画布从调色板或手机端「更多」切换。"
+        ]
+      },
+      "type": "patch",
+      "highlights": "自由画布和工作流画布共享海湾蓝、松石青、鸢尾紫、玫瑰粉和石墨灰五款主题色，画布背景、网格和工具栏随选择更新。"
+    },
+    {
       "version": "1.1.50",
       "date": "2026-12-16",
       "changes": {
@@ -699,22 +716,6 @@
       },
       "type": "patch",
       "highlights": "构建修复与稳定性改进"
-    },
-    {
-      "version": "1.1.0",
-      "date": "2026-08-24",
-      "changes": {
-        "features": [
-          "适配 Seedance 2.5 视频模型 (#239)"
-        ],
-        "fixes": [
-          "修复 Seedance 2.5 比例参数适配 (#242)",
-          "preserve generated image dimensions and canvas rendering (#240)"
-        ],
-        "improvements": []
-      },
-      "type": "minor",
-      "highlights": "适配 Seedance 2.5 视频模型 (#239)"
     }
   ]
 }
