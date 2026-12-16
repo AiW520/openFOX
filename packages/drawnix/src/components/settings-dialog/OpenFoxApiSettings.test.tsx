@@ -69,6 +69,88 @@ it('saves independent media routes and uses the video route for submission and p
   expect(fetchImpl).toHaveBeenCalledTimes(2);
 });
 
+it.each([
+  ['保存配置', 'https://api.aiw520.com'],
+  ['保存并获取模型', 'https://api.aiw520.com/gateway'],
+])('keeps the entered base URL after %s and reopening settings', async (action, url) => {
+  await settingsManager.waitForInitialization();
+  const previous = settingsManager.getSettings();
+  const discover = vi.spyOn(runtimeModelDiscovery, 'discover').mockResolvedValue([]);
+  try {
+    await geminiSettings.update({ baseUrl: OPENFOX_API_URL, apiKey: 'test-key' });
+    const panel = render(<OpenFoxApiSettings />);
+    const address = () => screen.getByLabelText('API 地址') as HTMLInputElement;
+    await waitFor(() => expect(address().disabled).toBe(false));
+    fireEvent.change(address(), { target: { value: url + '/' } });
+    fireEvent.click(screen.getByRole('button', { name: action }));
+    await screen.findByText(/配置已保存|已连接「/);
+    expect(JSON.parse(localStorage.getItem(DRAWNIX_SETTINGS_KEY)!).gemini.baseUrl).toBe(url);
+    expect(resolveInvocationRoute('image').baseUrl).toBe(url);
+    expect(geminiSettings.get().apiKey).toBe('test-key');
+    if (action === '保存并获取模型') expect(discover.mock.calls[0][1]).toBe(url);
+    panel.unmount();
+    render(<OpenFoxApiSettings />);
+    await waitFor(() => expect(address().value).toBe(url));
+  } finally {
+    cleanup();
+    await settingsManager.updateSettings(previous);
+  }
+});
+
+it('requires a new key on origin changes and saves the new provider without forcing /v1', async () => {
+  await settingsManager.waitForInitialization();
+  const previous = settingsManager.getSettings();
+  const discover = vi.spyOn(runtimeModelDiscovery, 'discover').mockResolvedValue([]);
+  try {
+    await geminiSettings.update({ baseUrl: OPENFOX_API_URL, apiKey: 'old-test-key' });
+    render(<OpenFoxApiSettings />);
+    const input = screen.getByLabelText('API 地址') as HTMLInputElement;
+    const save = screen.getByRole('button', { name: '保存并获取模型' });
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
+    const url = 'https://provider.example.com/api';
+    fireEvent.change(input, { target: { value: url } });
+    fireEvent.click(save);
+    await screen.findByText(/API 域名已变更/);
+    expect(discover).not.toHaveBeenCalled();
+    expect(geminiSettings.get().baseUrl).toBe(OPENFOX_API_URL);
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'new-test-key' } });
+    fireEvent.click(save);
+    await screen.findByText(/已连接「/);
+    expect(resolveInvocationRoute('image')).toMatchObject({ baseUrl: url, apiKey: 'new-test-key' });
+    expect(discover).toHaveBeenCalledTimes(1);
+  } finally {
+    cleanup();
+    await settingsManager.updateSettings(previous);
+  }
+});
+
+it.each(['保存配置', '保存并获取模型'])('does not report success or use unsaved credentials after a storage failure on %s', async (action) => {
+  await settingsManager.waitForInitialization();
+  const previous = settingsManager.getSettings();
+  const discover = vi.spyOn(runtimeModelDiscovery, 'discover').mockResolvedValue([]);
+  try {
+    await geminiSettings.update({ baseUrl: OPENFOX_API_URL, apiKey: 'stored-key' });
+    render(<OpenFoxApiSettings />);
+    const save = screen.getByRole('button', { name: action }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+    fireEvent.change(screen.getByLabelText('API 地址'), { target: { value: 'https://other.example/v1' } });
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'different-key' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(screen.getByRole('status').textContent).toMatch(/保存失败/);
+    expect(resolveInvocationRoute('image')).toMatchObject({ baseUrl: OPENFOX_API_URL, apiKey: 'stored-key' });
+    expect(discover).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    vi.restoreAllMocks();
+    await settingsManager.updateSettings(previous);
+  }
+});
+
 it('persists independent suppliers and switches requests to the selected credentials', async () => {
   const previous = settingsManager.getSettings();
   vi.spyOn(runtimeModelDiscovery, 'discover').mockResolvedValue([

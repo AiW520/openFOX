@@ -565,7 +565,22 @@ describe('provider routing', () => {
     );
   });
 
-  it('keeps different API version segments when joining provider URLs', () => {
+  it.each([
+    ['https://api.aiw520.com/v1', 'https://api.aiw520.com'],
+    ['https://api.example.com/proxy/v1/', 'https://api.example.com/proxy'],
+    ['https://api.example.com/proxy/v1beta', 'https://api.example.com/proxy'],
+  ])('uses the Gemini version only once for %s', (baseUrl, root) => {
+    const context = {
+      profileId: 'provider-custom', profileName: 'Custom Provider', providerType: 'custom' as const,
+      baseUrl, apiKey: 'test-key', authType: 'bearer' as const,
+    };
+    for (const action of ['generateContent', 'streamGenerateContent']) {
+      const path = '/v1beta/models/gemini-nano-banana-2.1:' + action;
+      expect(providerTransport.prepareRequest(context, { path, method: 'POST' }).url).toBe(root + path);
+    }
+  });
+
+  it('keeps unrelated versioned paths on custom providers', () => {
     const prepared = providerTransport.prepareRequest(
       {
         profileId: 'provider-custom',
@@ -576,14 +591,44 @@ describe('provider routing', () => {
         authType: 'bearer',
       },
       {
-        path: '/v1beta/models/test:generateContent',
+        path: '/v2/custom',
       }
     );
 
     expect(prepared.url).toBe(
-      'https://api.example.com/v1/v1beta/models/test:generateContent'
+      'https://api.example.com/v1/v2/custom'
     );
   });
+
+  it('preserves explicit OpenAI paths and custom prefixes', () => {
+    const context = {
+      profileId: 'custom', profileName: 'Custom', providerType: 'openai-compatible',
+      baseUrl: 'https://api.example.com', apiKey: 'test-key', authType: 'bearer' as const,
+    };
+    const path = '/images/generations';
+    expect(providerTransport.prepareRequest(context, { path, baseUrlStrategy: 'preserve' }).url)
+      .toBe('https://api.example.com/images/generations');
+    expect(providerTransport.prepareRequest({ ...context, baseUrl: context.baseUrl + '/proxy' }, { path }).url)
+      .toBe('https://api.example.com/proxy/images/generations');
+    expect(providerTransport.prepareRequest(
+      { ...context, baseUrl: 'https://v1' },
+      { path, baseUrlStrategy: 'trim-v1' }
+    ).url).toBe('https://v1/images/generations');
+    expect(providerTransport.prepareRequest(
+      { ...context, baseUrl: context.baseUrl + '/proxy/v1beta' },
+      { path, baseUrlStrategy: 'ensure-v1' }
+    ).url).toBe('https://api.example.com/proxy/v1/images/generations');
+  });
+
+  it.each(['/images/generations', '/images/edits', '/chat/completions', '/videos'])(
+    'keeps OpenAI routes versioned with an unversioned API origin for %s', (path) => {
+      const prepared = providerTransport.prepareRequest({
+        profileId: 'openfox', profileName: 'OpenFox', providerType: 'openai-compatible',
+        baseUrl: 'https://api.aiw520.com', apiKey: 'test-key', authType: 'bearer',
+      }, { path, method: 'POST' });
+      expect(prepared.url).toBe('https://api.aiw520.com/v1' + path);
+    }
+  );
 
   it('collapses an exact duplicate API version path', () => {
     const prepared = providerTransport.prepareRequest(

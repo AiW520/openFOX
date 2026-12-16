@@ -1792,17 +1792,6 @@ export class FallbackMediaExecutor implements IMediaExecutor {
   }
 
   /**
-   * 规范化 baseUrl，移除尾部 / 或 /v1，便于拼接 /v1/videos
-   */
-  private normalizeApiBase(url: string): string {
-    let base = url.replace(/\/+$/, '');
-    if (base.endsWith('/v1')) {
-      base = base.slice(0, -3);
-    }
-    return base;
-  }
-
-  /**
    * 获取 API 配置
    */
   private getConfig(models?: {
@@ -1858,10 +1847,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       videoConfig: {
         apiKey: videoRoute.apiKey,
         model: videoRoute.modelId,
-        // 规范化 baseUrl，移除尾部 / 或 /v1，便于拼接 /v1/videos
-        baseUrl: this.normalizeApiBase(
-          videoRoute.baseUrl || 'https://api.aiw520.com'
-        ),
+        baseUrl: videoRoute.baseUrl || 'https://api.aiw520.com/v1',
         authType:
           videoPlan?.provider.authType || inferAuthTypeFromRoute(videoRoute),
         providerType:
