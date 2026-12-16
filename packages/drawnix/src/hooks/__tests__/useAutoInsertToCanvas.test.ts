@@ -1002,20 +1002,17 @@ describe('useAutoInsertToCanvas', () => {
     expect(mocks.markAsInserted).toHaveBeenCalledWith(task.id, 'auto_insert');
   });
 
-  it('defers PPT explainer video until its source board becomes active', async () => {
+  it('does not auto-insert a historical PPT explainer task', async () => {
     const task = createCompletedImageTask({
-      id: 'ppt-explainer-cross-board',
+      id: 'ppt-explainer-history',
       type: TaskType.VIDEO,
       params: {
         prompt: 'PPT 讲解视频',
         autoInsertToCanvas: true,
-        pptExplainer: {
-          schemaVersion: 1,
-          sourceBoardId: 'board-1',
-        },
+        pptExplainer: { schemaVersion: 1, sourceBoardId: 'board-1' },
       },
       result: {
-        url: '/__aitu_cache__/video/ppt-explainer.mp4',
+        url: '/__aitu_cache__/video/ppt-explainer-history.mp4',
         format: 'mp4',
         size: 123,
         resultKind: 'video',
@@ -1023,139 +1020,18 @@ describe('useAutoInsertToCanvas', () => {
       },
     });
     mocks.board = { children: [] };
-    mocks.currentBoardId = 'board-2';
-    mocks.boundBoardId = 'board-2';
-    mocks.taskState.tasks = [task];
-
-    renderHook(() =>
-      useAutoInsertToCanvas({
-        enabled: true,
-        groupSimilarTasks: false,
-      })
-    );
-    emitTaskEvent(task);
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-    expect(mocks.quickInsert).not.toHaveBeenCalled();
-    expect(mocks.markAsInserted).not.toHaveBeenCalled();
-
     mocks.currentBoardId = 'board-1';
     mocks.boundBoardId = 'board-1';
-    act(() => emitBoardSwitched());
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(mocks.quickInsert).toHaveBeenCalledTimes(1);
-    expect(mocks.markAsInserted).toHaveBeenCalledWith(task.id, 'auto_insert');
-
-    emitTaskEvent(task);
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-    expect(mocks.quickInsert).toHaveBeenCalledTimes(1);
-  });
-
-  it('inserts one PPT explainer video for concurrent completion handlers', async () => {
-    const task = createCompletedImageTask({
-      id: 'ppt-explainer-concurrent-delivery',
-      type: TaskType.VIDEO,
-      params: {
-        prompt: 'PPT 讲解视频',
-        autoInsertToCanvas: true,
-        pptExplainer: {
-          schemaVersion: 1,
-          sourceBoardId: 'board-1',
-        },
-      },
-      result: {
-        url: '/__aitu_cache__/video/ppt-explainer-concurrent.mp4',
-        format: 'mp4',
-        size: 123,
-        resultKind: 'video',
-        resultVisibility: 'user',
-      },
-    });
-    mocks.board = { children: [] };
     mocks.taskState.tasks = [task];
 
-    renderHook(() =>
-      useAutoInsertToCanvas({ enabled: true, groupSimilarTasks: false })
-    );
-    renderHook(() =>
-      useAutoInsertToCanvas({ enabled: true, groupSimilarTasks: false })
-    );
-    emitTaskEvent(task);
-
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-
-    expect(mocks.quickInsert).toHaveBeenCalledTimes(1);
-    expect(mocks.markAsInserted).toHaveBeenCalledTimes(1);
-    expect(mocks.markAsInserted).toHaveBeenCalledWith(task.id, 'auto_insert');
-  });
-
-  it('repairs PPT explainer delivery state without inserting a duplicate video', async () => {
-    const task = createCompletedImageTask({
-      id: 'ppt-explainer-existing-video',
-      type: TaskType.VIDEO,
-      params: {
-        prompt: 'PPT 讲解视频',
-        autoInsertToCanvas: true,
-        pptExplainer: {
-          schemaVersion: 1,
-          sourceBoardId: 'board-1',
-        },
-      },
-      result: {
-        url: '/__aitu_cache__/video/ppt-explainer-existing.mp4',
-        format: 'mp4',
-        size: 123,
-        resultKind: 'video',
-        resultVisibility: 'user',
-      },
-    });
-    mocks.board = {
-      children: [
-        {
-          id: 'video-existing',
-          type: 'video',
-          angle: 0,
-          points: [
-            [20, 30],
-            [420, 255],
-          ],
-          width: 400,
-          height: 225,
-          url: task.result?.url,
-          generationTaskId: task.id,
-        },
-      ],
-    };
-    mocks.taskState.tasks = [task];
-
-    renderHook(() =>
-      useAutoInsertToCanvas({
-        enabled: true,
-        groupSimilarTasks: false,
-      })
-    );
+    renderHook(() => useAutoInsertToCanvas({ enabled: true, groupSimilarTasks: false }));
     emitTaskEvent(task);
     await act(async () => {
       await vi.runAllTimersAsync();
     });
 
     expect(mocks.quickInsert).not.toHaveBeenCalled();
-    expect(mocks.completePostProcessing).toHaveBeenCalledWith(
-      task.id,
-      1,
-      [20, 30],
-      'video-existing',
-      { width: 400, height: 225 }
-    );
-    expect(mocks.markAsInserted).toHaveBeenCalledWith(task.id, 'auto_insert');
+    expect(mocks.markAsInserted).not.toHaveBeenCalled();
   });
 
   it('rechecks the source board before flushing a buffered result', async () => {

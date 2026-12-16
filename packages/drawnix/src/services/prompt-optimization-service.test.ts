@@ -101,8 +101,6 @@ describe('prompt-optimization-service', () => {
       'ai-input.agent',
       'tool.image',
       'tool.video',
-      'ppt.common',
-      'ppt.slide',
       'music.create-song',
     ]);
   });
@@ -140,8 +138,6 @@ describe('prompt-optimization-service', () => {
       'AI输入-Agent',
       '工具-图片生成',
       '工具-视频生成',
-      'PPT-公共提示词',
-      'PPT-单页提示词',
       '爆款音乐-歌曲创作',
     ]);
     expect(kb.getNotes().map((note) => note.metadata?.sourceUrl)).toContain(
@@ -228,19 +224,6 @@ describe('prompt-optimization-service', () => {
     expect(content).toContain('style.colors');
     expect(content).toContain('style.fonts');
     expect(content).toContain('只输出符合视觉结构化 schema 的合法 JSON 对象');
-  });
-
-  it('adds visual layout/style schema for ppt slide structured optimization', async () => {
-    const content = await buildOptimizationPrompt({
-      scenarioId: 'ppt.slide',
-      originalPrompt: '产品核心卖点页',
-      optimizationRequirements: '',
-      language: 'zh',
-      mode: 'structured',
-    });
-
-    expect(content).toContain('layout.header');
-    expect(content).toContain('style.background');
   });
 
   it('does not add visual schema for polish mode or video structured optimization', async () => {

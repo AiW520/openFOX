@@ -52,6 +52,7 @@ vi.mock('../../services/app-database', async (importOriginal) => ({
 
 vi.mock('../../utils/task-utils', () => ({
   isResumableAsyncImageTask: vi.fn(() => false),
+  isRemovedPptTask: (task: Task) => Boolean(task.params.pptExplainer || task.params.pptSlideImage),
 }));
 
 vi.mock('../../utils/settings-manager', () => ({
@@ -376,10 +377,10 @@ describe('useTaskStorage image request recovery', () => {
     expect(mocks.failImageAttempt).not.toHaveBeenCalled();
   });
 
-  it.each(['preparing', 'snapshotting', 'scripting', 'submitting'] as const)(
-    'keeps a refreshed PPT explainer in the dedicated %s recovery path before remote submission',
+  it.each(['preparing', 'polling', 'finalizing'] as const)(
+    'does not resume a historical PPT explainer task from the %s stage',
     async (stage) => {
-      const task = createPptExplainerTask(stage);
+      const task = createPptExplainerTask(stage, stage === 'polling' ? 'ppt-remote-1' : undefined);
       mocks.storedTasks = [task];
       const { useTaskStorage } = await import('../useTaskStorage');
       const { result } = renderHook(() => useTaskStorage());
@@ -387,23 +388,11 @@ describe('useTaskStorage image request recovery', () => {
       await waitFor(() => expect(result.current).toBe(true));
 
       expect(mocks.restoreTasks).toHaveBeenCalledWith([task]);
-      expect(mocks.updateTaskStatus).not.toHaveBeenCalled();
-      expect(mocks.failImageAttempt).not.toHaveBeenCalled();
-    }
-  );
-
-  it.each(['polling', 'finalizing'] as const)(
-    'keeps a refreshed PPT explainer with remoteId in the dedicated %s recovery path',
-    async (stage) => {
-      const task = createPptExplainerTask(stage, 'ppt-remote-1');
-      mocks.storedTasks = [task];
-      const { useTaskStorage } = await import('../useTaskStorage');
-      const { result } = renderHook(() => useTaskStorage());
-
-      await waitFor(() => expect(result.current).toBe(true));
-
-      expect(mocks.restoreTasks).toHaveBeenCalledWith([task]);
-      expect(mocks.updateTaskStatus).not.toHaveBeenCalled();
+      expect(mocks.updateTaskStatus).toHaveBeenCalledWith(
+        task.id,
+        TaskStatus.FAILED,
+        expect.objectContaining({ error: expect.objectContaining({ code: expect.stringContaining('INTERRUPTED') }) })
+      );
       expect(mocks.failImageAttempt).not.toHaveBeenCalled();
     }
   );

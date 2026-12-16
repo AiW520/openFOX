@@ -310,7 +310,7 @@ describe('prompt-history-service', () => {
     ).toEqual({ kind: 'error', text: '失败原因' });
   });
 
-  it('classifies PPT slide image tasks separately and uses the slide prompt', async () => {
+  it('treats a legacy PPT slide image task as ordinary image history', async () => {
     const { taskSummaryToPromptHistoryRecord } = await import(
       './prompt-history-service'
     );
@@ -327,12 +327,11 @@ describe('prompt-history-service', () => {
     );
 
     expect(record).toMatchObject({
-      category: 'ppt-slide',
-      sentPrompt: 'PPT 页面提示词',
-      sourceSentPrompt: 'PPT 页面提示词',
+      category: 'image',
+      sentPrompt: '实际生图提示词',
+      sourceSentPrompt: '实际生图提示词',
       resultPreview: { kind: 'image', url: 'https://example.com/out.png' },
     });
-    expect(record.tags).toContain('ppt-slide');
   });
 
   it('loads pages through bounded task summary reads and filters results', async () => {

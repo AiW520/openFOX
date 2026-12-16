@@ -16,9 +16,9 @@ function createWorkZone(zoom: number): PlaitWorkZone {
     zoom,
     workflow: {
       id: 'workflow-1',
-      name: '生成 PPT 大纲',
+      name: '文本分析',
       generationType: 'text',
-      prompt: '生成 PPT 大纲',
+      prompt: '文本分析',
       count: 1,
       steps: [],
     },
