@@ -44,15 +44,13 @@ export interface PromptListItemProps {
   pinned?: boolean;
   /** 是否是预设提示词 */
   isPreset?: boolean;
-  /** 生成类型：image/video/audio/text/agent/ppt-common/ppt-slide */
+  /** 生成类型：image/video/audio/text/agent */
   modelType?:
     | 'image'
     | 'video'
     | 'audio'
     | 'text'
-    | 'agent'
-    | 'ppt-common'
-    | 'ppt-slide';
+    | 'agent';
   /** 场景描述（用于显示标签） */
   scene?: string;
   /** 悬浮预览示例图 */
@@ -78,8 +76,6 @@ const MODEL_TYPE_STYLES: Record<string, string> = {
   audio: 'prompt-list-item__tag--audio',
   text: 'prompt-list-item__tag--text',
   agent: 'prompt-list-item__tag--agent',
-  'ppt-common': 'prompt-list-item__tag--ppt-common',
-  'ppt-slide': 'prompt-list-item__tag--ppt-slide',
 };
 
 export const PromptListItem: React.FC<PromptListItemProps> = ({

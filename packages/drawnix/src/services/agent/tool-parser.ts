@@ -251,8 +251,6 @@ export function parseToolCalls(response: string): ToolCall[] {
       'generate_grid_image',
       'generate_photo_wall',
       'generate_inspiration_board',
-      'generate_ppt',
-      'generate_ppt_explainer_video',
     ]);
     let directSources: string[] = [];
     try {

@@ -29,8 +29,6 @@ export const PROMPT_TYPES = [
   'audio',
   'text',
   'agent',
-  'ppt-common',
-  'ppt-slide',
 ] as const;
 export type PromptType = (typeof PROMPT_TYPES)[number];
 
@@ -42,7 +40,7 @@ export interface PromptHistoryItem {
   hasSelection?: boolean;
   /** 是否置顶 */
   pinned?: boolean;
-  /** 生成类型：image/video/audio/text/agent/ppt-common/ppt-slide */
+  /** 生成类型：image/video/audio/text/agent */
   modelType?: PromptType;
 }
 
@@ -98,8 +96,9 @@ interface PresetStorageData {
   audio: PresetPromptSettings;
   text: PresetPromptSettings;
   agent: PresetPromptSettings;
-  'ppt-common': PresetPromptSettings;
-  'ppt-slide': PresetPromptSettings;
+  /** Retained for restoring settings from legacy backups. */
+  'ppt-common'?: PresetPromptSettings;
+  'ppt-slide'?: PresetPromptSettings;
 }
 
 function createDefaultPresetSettings(): PresetPromptSettings {
@@ -116,13 +115,12 @@ function createEmptyPresetStorageData(): PresetStorageData {
     audio: createDefaultPresetSettings(),
     text: createDefaultPresetSettings(),
     agent: createDefaultPresetSettings(),
-    'ppt-common': createDefaultPresetSettings(),
-    'ppt-slide': createDefaultPresetSettings(),
   };
 }
 
 function normalizePresetStorageData(
-  data?: Partial<Record<PromptType, PresetPromptSettings>> | null
+  data?: (Partial<Record<PromptType, PresetPromptSettings>> &
+    Partial<Record<'ppt-common' | 'ppt-slide', PresetPromptSettings>>) | null
 ): PresetStorageData {
   const normalized = createEmptyPresetStorageData();
 
@@ -140,6 +138,20 @@ function normalizePresetStorageData(
         ? settings.deletedPrompts
         : [],
     };
+  }
+
+  for (const legacyType of ['ppt-common', 'ppt-slide'] as const) {
+    const settings = data[legacyType];
+    if (settings) {
+      normalized[legacyType] = {
+        pinnedPrompts: Array.isArray(settings.pinnedPrompts)
+          ? settings.pinnedPrompts
+          : [],
+        deletedPrompts: Array.isArray(settings.deletedPrompts)
+          ? settings.deletedPrompts
+          : [],
+      };
+    }
   }
 
   return normalized;

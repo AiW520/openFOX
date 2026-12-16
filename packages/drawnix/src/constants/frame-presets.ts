@@ -22,8 +22,8 @@ export const PRESET_SIZES: PresetCategory[] = [
     category: '演示文稿',
     categoryEn: 'Presentation',
     items: [
-      { label: 'PPT 16:9', labelEn: 'PPT 16:9', width: 1920, height: 1080 },
-      { label: 'PPT 4:3', labelEn: 'PPT 4:3', width: 1024, height: 768 },
+      { label: '16:9', labelEn: '16:9', width: 1920, height: 1080 },
+      { label: '4:3', labelEn: '4:3', width: 1024, height: 768 },
     ],
   },
   {

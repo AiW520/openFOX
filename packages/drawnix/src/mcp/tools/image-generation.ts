@@ -113,12 +113,6 @@ export interface ImageGenerationParams {
   targetFrameId?: string;
   /** 自动插入的目标 Frame 尺寸 */
   targetFrameDimensions?: { width: number; height: number };
-  /** 是否作为 PPT 页整图回填 */
-  pptSlideImage?: boolean;
-  /** PPT 大纲中的单页提示词，不含公共提示词 */
-  pptSlidePrompt?: string;
-  /** 重新生成时需要替换的旧整页图片元素 ID */
-  pptReplaceElementId?: string;
   /** 重新生成时需要原地替换的画布图片元素 ID */
   replaceElementId?: string;
   /** 目标绑定的画布图片元素 ID */
@@ -317,9 +311,6 @@ function getImageQueueConfig(params: ImageGenerationParams) {
         modelRef: params.modelRef || null,
         targetFrameId: params.targetFrameId,
         targetFrameDimensions: params.targetFrameDimensions,
-        pptSlideImage: params.pptSlideImage,
-        pptSlidePrompt: params.pptSlidePrompt,
-        pptReplaceElementId: params.pptReplaceElementId,
         replaceElementId: params.replaceElementId,
         targetElementId: params.targetElementId,
         anchorId: params.anchorId,

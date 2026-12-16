@@ -11,6 +11,11 @@ import { isAsyncImageModel } from '../constants/model-config';
 import { generateUUID, formatDate } from '@aitu/utils';
 import { CANVAS_INSERTION_LAYOUT } from './canvas-insertion-layout';
 
+/** Historical PPT tasks remain stored, but their removed workflows must never resume them. */
+export function isRemovedPptTask(task: Task): boolean {
+  return Boolean(task.params?.pptExplainer || task.params?.pptSlideImage);
+}
+
 /**
  * Generates a unique task ID using UUID v4 algorithm
  *

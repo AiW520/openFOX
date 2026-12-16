@@ -36,7 +36,6 @@ import { PlaitDrawElement } from '@plait/draw';
 import { getTaskQueueService } from '../services/task-queue';
 import { taskStorageReader } from '../services/task-storage-reader';
 import { workflowCompletionService } from '../services/workflow-completion-service';
-import { runPptExplainerDeliveryExclusive } from '../services/ppt-explainer/cross-tab-coordinator';
 import { resolveAudioResultUrls } from '../services/audio-task-result-utils';
 import {
   type CanvasAssociationRef,
@@ -84,12 +83,7 @@ import {
   handleSplitAndInsertTask,
   type TaskParams,
 } from '../services/media-result-handler';
-import {
-  insertMediaIntoFrame,
-  type PPTSlideImageHistoryInput,
-  replacePPTSlideImage,
-  setFramePPTMeta,
-} from '../utils/frame-insertion-utils';
+import { insertMediaIntoFrame } from '../utils/frame-insertion-utils';
 import { buildImageGenerationAnchorPresentationPatch } from '../utils/image-generation-anchor-state';
 import {
   getAnchorCurrentPosition,
@@ -101,7 +95,7 @@ import {
   getLyricsTitle,
   isLyricsTask,
 } from '../utils/lyrics-task-utils';
-import { resolveImageTaskInsertionDimensions } from '../utils/task-utils';
+import { isRemovedPptTask, resolveImageTaskInsertionDimensions } from '../utils/task-utils';
 import {
   getImageGenerationTaskInsertGroupKey,
   isIndependentBatchImageGenerationAnchor,
@@ -113,6 +107,11 @@ import {
 } from '../plugins/canvas-association';
 import { workspaceService } from '../services/workspace-service';
 import { STORAGE_LIMITS } from '../constants/TASK_CONSTANTS';
+
+function getImageResultUrls(task: Task): string[] {
+  if (task.result?.urls?.length) return task.result.urls.filter(Boolean);
+  return task.result?.url ? [task.result.url] : [];
+}
 import {
   calculateLayerCanvasBounds,
   getSemanticLayerElementPoints,
@@ -184,37 +183,6 @@ function isTaskInsertionTracked(taskId: string): boolean {
   return true;
 }
 
-function findInsertedPptExplainerVideo(
-  board: PlaitBoard,
-  taskId: string
-): {
-  elementId: string;
-  position: Point;
-  size: { width: number; height: number };
-} | null {
-  const element = board.children.find(
-    (candidate) =>
-      isPlaitVideo(candidate) &&
-      (candidate as typeof candidate & { generationTaskId?: unknown })
-        .generationTaskId === taskId
-  );
-  if (!element || !isPlaitVideo(element)) return null;
-
-  return {
-    elementId: element.id,
-    position: element.points[0],
-    size: {
-      width: Math.abs(element.points[1][0] - element.points[0][0]),
-      height: Math.abs(element.points[1][1] - element.points[0][1]),
-    },
-  };
-}
-
-/**
- * 查找与任务关联的 WorkZone
- * @param taskId 任务 ID
- * @returns WorkZone 元素或 null
- */
 function findWorkZoneForTask(
   board: PlaitBoard,
   taskId: string
@@ -384,16 +352,6 @@ function canInsertTaskCanvasAssociationsOnCurrentBoard(
   const associations = getTaskCanvasAssociations(task);
   const binding = getCurrentCanvasBoardBinding();
   if (expectedBoard && (!binding || binding.board !== expectedBoard)) {
-    return false;
-  }
-  const pptExplainerSourceBoardId =
-    typeof task.params?.pptExplainer?.sourceBoardId === 'string'
-      ? task.params.pptExplainer.sourceBoardId.trim()
-      : '';
-  if (
-    pptExplainerSourceBoardId &&
-    (!binding || binding.boardId !== pptExplainerSourceBoardId)
-  ) {
     return false;
   }
   if (associations.length === 0) return true;
@@ -1018,73 +976,6 @@ async function replaceGeneratedTarget(
     elementId: replaceElementId,
     size: replacementSize || mediaSize,
   };
-}
-
-function updatePPTSlideImageAfterInsert(
-  board: PlaitBoard,
-  task: Task,
-  insertedElementId?: string,
-  imageUrl?: string,
-  options: {
-    targetFrameId?: string;
-    replaceElementId?: string;
-    prompt?: string;
-    historyItems?: PPTSlideImageHistoryInput[];
-    imageCreatedAt?: number;
-  } = {}
-): void {
-  if (!insertedElementId || !imageUrl) {
-    return;
-  }
-
-  const targetFrameId =
-    options.targetFrameId || (task.params.targetFrameId as string | undefined);
-  if (!targetFrameId) {
-    return;
-  }
-
-  replacePPTSlideImage(board, targetFrameId, insertedElementId, imageUrl, {
-    replaceElementId:
-      options.replaceElementId ||
-      (task.params.pptReplaceElementId as string | undefined),
-    prompt: options.prompt || task.params.prompt,
-    slidePrompt:
-      typeof task.params.pptSlidePrompt === 'string'
-        ? task.params.pptSlidePrompt
-        : undefined,
-    historyItems: options.historyItems,
-    imageCreatedAt: options.imageCreatedAt || getTaskImageGeneratedAt(task),
-  });
-}
-
-function getTaskImageGeneratedAt(task: Task): number {
-  const createdAt = task.completedAt || task.updatedAt || task.createdAt;
-  return Number.isFinite(createdAt) && createdAt > 0 ? createdAt : Date.now();
-}
-
-function getImageResultUrls(task: Task): string[] {
-  if (task.result?.urls?.length) {
-    return task.result.urls.filter((url): url is string => !!url);
-  }
-  return task.result?.url ? [task.result.url] : [];
-}
-
-function getTaskBatchIndex(task: Task): number {
-  return typeof task.params.batchIndex === 'number'
-    ? task.params.batchIndex
-    : Number.MAX_SAFE_INTEGER;
-}
-
-function createPPTSlideImageHistoryItems(
-  imageUrls: string[],
-  prompt?: string,
-  createdAt?: number
-): PPTSlideImageHistoryInput[] {
-  return imageUrls.map((imageUrl) => ({
-    imageUrl,
-    ...(prompt ? { prompt } : {}),
-    ...(createdAt ? { createdAt } : {}),
-  }));
 }
 
 function isPoint(value: unknown): value is Point {
@@ -1768,63 +1659,7 @@ export function useAutoInsertToCanvas(
             let insertedElementId: string | undefined;
             let insertedSize =
               type === 'image' ? targetImageDimensions : dimensions;
-            let didUpdatePPTSlideImage = false;
-
             if (
-              task.params.pptSlideImage &&
-              taskFrameId &&
-              taskFrameDims &&
-              board &&
-              type === 'image' &&
-              allUrls.length > 0
-            ) {
-              const currentImageUrl = allUrls[allUrls.length - 1];
-              const frameInsert = await insertMediaIntoFrame(
-                board,
-                currentImageUrl,
-                type,
-                taskFrameId,
-                taskFrameDims,
-                undefined,
-                undefined,
-                {
-                  boardGuard: () =>
-                    isCanvasInsertionBoardTokenCurrent(insertionBoardToken),
-                }
-              );
-              if (abortIfCanvasChanged()) {
-                continue promptGroupLoop;
-              }
-              if (frameInsert) {
-                insertedPoint = frameInsert.point;
-                insertedElementId = frameInsert.elementId;
-                insertedSize = frameInsert.size;
-                syncImageAnchorGeometry(board, imageAnchor, {
-                  position: frameInsert.point,
-                  size: frameInsert.size,
-                  transitionMode:
-                    imageAnchor?.anchorType === 'ghost' ? 'morph' : 'hold',
-                });
-                updatePPTSlideImageAfterInsert(
-                  board,
-                  task,
-                  insertedElementId,
-                  currentImageUrl,
-                  {
-                    targetFrameId: taskFrameId,
-                    replaceElementId: task.params.pptReplaceElementId as
-                      | string
-                      | undefined,
-                    historyItems: createPPTSlideImageHistoryItems(
-                      allUrls.slice(0, -1),
-                      task.params.prompt,
-                      getTaskImageGeneratedAt(task)
-                    ),
-                  }
-                );
-                didUpdatePPTSlideImage = true;
-              }
-            } else if (
               taskFrameId &&
               taskFrameDims &&
               board &&
@@ -1839,9 +1674,7 @@ export function useAutoInsertToCanvas(
                 type,
                 taskFrameId,
                 taskFrameDims,
-                task.params.pptSlideImage && type === 'image'
-                  ? undefined
-                  : dimensions,
+                dimensions,
                 undefined,
                 {
                   boardGuard: () =>
@@ -2120,21 +1953,6 @@ export function useAutoInsertToCanvas(
               });
             }
 
-            if (type === 'image' && !didUpdatePPTSlideImage) {
-              updatePPTSlideImageAfterInsert(
-                board,
-                task,
-                insertedElementId,
-                allUrls[0],
-                {
-                  targetFrameId: taskFrameId,
-                  replaceElementId: task.params.pptReplaceElementId as
-                    | string
-                    | undefined,
-                }
-              );
-            }
-
             if (type === 'image') {
               syncImageTargetBindingAfterInsert(
                 board,
@@ -2325,93 +2143,23 @@ export function useAutoInsertToCanvas(
 
             // console.log(`[AutoInsert] Inserting group of ${urls.length} ${type}s`);
 
-            if (
-              firstInsertTask.params.pptSlideImage &&
-              targetFrameId &&
-              targetFrameDimensions &&
-              type === 'image'
-            ) {
-              const sortedInserts = inserts
-                .map((insert, sourceIndex) => ({ insert, sourceIndex }))
-                .sort((left, right) => {
-                  const indexDiff =
-                    getTaskBatchIndex(left.insert.task) -
-                    getTaskBatchIndex(right.insert.task);
-                  return indexDiff || left.sourceIndex - right.sourceIndex;
-                })
-                .map(({ insert }) => insert);
-              const historyItems = sortedInserts.flatMap(({ task }) =>
-                createPPTSlideImageHistoryItems(
-                  getImageResultUrls(task),
-                  task.params.prompt,
-                  getTaskImageGeneratedAt(task)
-                )
-              );
-              const currentHistoryItem = historyItems[historyItems.length - 1];
-              const currentHistorySourceTask =
-                sortedInserts[sortedInserts.length - 1]?.task ||
-                firstInsertTask;
-              const currentHistoryAnchor = findImageGenerationAnchorForTask(
-                board,
-                currentHistorySourceTask
-              );
-
-              if (!currentHistoryItem) {
-                for (const { task } of inserts) {
-                  releaseTaskInsertion(task.id);
-                  workflowCompletionService.failPostProcessing(
-                    task.id,
-                    'No result URL'
-                  );
-                }
-                continue;
-              }
-
+            if (targetFrameId && targetFrameDimensions && type === 'image' && urls.length > 0) {
               const frameInsert = await insertMediaIntoFrame(
                 board,
-                currentHistoryItem.imageUrl,
+                urls[0],
                 type,
                 targetFrameId,
                 targetFrameDimensions,
+                dimensions,
                 undefined,
-                undefined,
-                {
-                  boardGuard: () =>
-                    isCanvasInsertionBoardTokenCurrent(insertionBoardToken),
-                }
+                { boardGuard: () => isCanvasInsertionBoardTokenCurrent(insertionBoardToken) }
               );
-
-              if (abortIfCanvasChanged()) {
-                continue promptGroupLoop;
-              }
-
+              if (abortIfCanvasChanged()) continue promptGroupLoop;
               if (frameInsert) {
                 insertedPoint = frameInsert.point;
                 insertedElementId = frameInsert.elementId;
                 insertedSize = frameInsert.size;
-                updatePPTSlideImageAfterInsert(
-                  board,
-                  firstInsertTask,
-                  insertedElementId,
-                  currentHistoryItem.imageUrl,
-                  {
-                    targetFrameId,
-                    replaceElementId: firstInsertTask.params
-                      .pptReplaceElementId as string | undefined,
-                    prompt: currentHistoryItem.prompt,
-                    imageCreatedAt: currentHistoryItem.createdAt,
-                    historyItems: historyItems.slice(0, -1),
-                  }
-                );
-                syncImageTargetBindingAfterInsert(
-                  board,
-                  currentHistoryAnchor,
-                  currentHistorySourceTask,
-                  insertedElementId,
-                  currentHistoryItem.imageUrl
-                );
-              }
-            } else if (type === 'image' && inserts.some(({ task }) => usesGPTImage26ResultColumns(task))) {
+              }            } else if (type === 'image' && inserts.some(({ task }) => usesGPTImage26ResultColumns(task))) {
               const insertionResult = await executeCanvasInsertion({
                 board,
                 boardGuard: () => isCanvasInsertionBoardTokenCurrent(insertionBoardToken),
@@ -2805,137 +2553,8 @@ export function useAutoInsertToCanvas(
       }, delay);
     };
 
-    const handlePptExplainerInsertion = (
-      task: Task,
-      board: PlaitBoard,
-      boardId: string
-    ): void => {
-      void runPptExplainerDeliveryExclusive(
-        boardId,
-        task.id,
-        async (signal) => {
-          const storedTask = await taskStorageReader.getTask(task.id);
-          const insertionTask = storedTask || task;
-          if (
-            signal.aborted ||
-            insertionTask.status !== TaskStatus.COMPLETED ||
-            !insertionTask.params.pptExplainer ||
-            !isUserVisibleTaskResult(insertionTask.result)
-          ) {
-            return;
-          }
-
-          const currentBinding = getCurrentCanvasBoardBinding();
-          if (
-            !currentBinding ||
-            currentBinding.board !== board ||
-            currentBinding.boardId !== boardId ||
-            !canInsertTaskCanvasAssociationsOnCurrentBoard(insertionTask, board)
-          ) {
-            return;
-          }
-
-          const existingVideo = findInsertedPptExplainerVideo(
-            board,
-            insertionTask.id
-          );
-          if (insertionTask.insertedToCanvas) {
-            rememberInsertedTask(insertionTask.id);
-            if (existingVideo) {
-              workflowCompletionService.completePostProcessing(
-                insertionTask.id,
-                1,
-                existingVideo.position,
-                existingVideo.elementId,
-                existingVideo.size
-              );
-            }
-            return;
-          }
-          if (existingVideo) {
-            workflowCompletionService.completePostProcessing(
-              insertionTask.id,
-              1,
-              existingVideo.position,
-              existingVideo.elementId,
-              existingVideo.size
-            );
-            if (finalizeTaskInsertion(insertionTask, board)) {
-              await getTaskQueueService().waitForTaskPersistence?.(
-                insertionTask.id
-              );
-            }
-            return;
-          }
-
-          const resultUrl = insertionTask.result?.url;
-          const insertionPoint = resolvePendingInsertContext(
-            board,
-            insertionTask
-          ).insertionPoint;
-          const insertionBoardToken = captureCanvasInsertionBoardToken(board);
-          if (!resultUrl || !insertionPoint || !insertionBoardToken) return;
-
-          reserveTaskInsertion(insertionTask.id);
-          workflowCompletionService.registerTask(insertionTask.id);
-          workflowCompletionService.startPostProcessing(
-            insertionTask.id,
-            'direct_insert'
-          );
-
-          const dimensions = parseSizeToPixels(insertionTask.params.size);
-          const insertionResult = await quickInsert(
-            'video',
-            resultUrl,
-            insertionPoint,
-            dimensions,
-            buildTaskGenerationMetadata(insertionTask),
-            board,
-            () =>
-              !signal.aborted &&
-              isCanvasInsertionBoardTokenCurrent(insertionBoardToken)
-          );
-          if (
-            signal.aborted ||
-            !isCanvasInsertionBoardTokenCurrent(insertionBoardToken) ||
-            !canInsertTaskCanvasAssociationsOnCurrentBoard(insertionTask, board)
-          ) {
-            releaseTaskInsertion(insertionTask.id);
-            return;
-          }
-
-          const insertionGeometry = getInsertionResultGeometry(
-            insertionResult,
-            insertionPoint,
-            dimensions,
-            ['video']
-          );
-          workflowCompletionService.completePostProcessing(
-            insertionTask.id,
-            1,
-            insertionGeometry.position,
-            insertionGeometry.elementId,
-            insertionGeometry.size
-          );
-          if (!finalizeTaskInsertion(insertionTask, board)) {
-            throw new Error('画板已切换，PPT 讲解视频交付待重试');
-          }
-          await getTaskQueueService().waitForTaskPersistence?.(
-            insertionTask.id
-          );
-        }
-      )
-        .then((result) => {
-          if (!result.acquired && isActive) scheduleBoardRecovery();
-        })
-        .catch((error) => {
-          releaseTaskInsertion(task.id);
-          workflowCompletionService.failPostProcessing(task.id, String(error));
-          if (isActive) scheduleBoardRecovery();
-        });
-    };
-
     const handleTaskCompleted = (task: Task, recoveryAnchorId?: string) => {
+      if (isRemovedPptTask(task)) return;
       if (!isUserVisibleTaskResult(task.result)) {
         return;
       }
@@ -3007,12 +2626,6 @@ export function useAutoInsertToCanvas(
         !isLyricsTask(task) &&
         !task.result?.chatResponse
       ) {
-        return;
-      }
-
-      if (task.type === TaskType.VIDEO && task.params.pptExplainer) {
-        if (!binding.boardId) return;
-        handlePptExplainerInsertion(task, board, binding.boardId);
         return;
       }
 
@@ -3183,15 +2796,6 @@ export function useAutoInsertToCanvas(
      */
     const handleTaskFailed = (task: Task) => {
       // image anchor 的失败态由 useImageGenerationAnchorSync 统一推导。
-      if (task.params?.pptSlideImage && task.params?.targetFrameId) {
-        const board = getCanvasBoard();
-        if (board) {
-          setFramePPTMeta(board, task.params.targetFrameId as string, {
-            slideImageStatus: 'failed',
-            imageStatus: 'failed',
-          });
-        }
-      }
     };
 
     // 订阅任务更新事件

@@ -48,7 +48,7 @@ export const comicCreatorTool: ToolPluginModule = {
     id: COMIC_CREATOR_TOOL_ID,
     name: '多图生成',
     description:
-      '适合故事分镜、教程步骤、产品手册、营销图文等多页图片，一键规划提示词、批量出图并导出 ZIP/PPTX/PDF',
+      '适合故事分镜、教程步骤、产品手册、营销图文等多页图片，一键规划提示词、批量出图并导出 ZIP/PDF',
     icon: <Images size={18} strokeWidth={1.75} />,
     category: ToolCategory.AI_TOOLS,
     component: COMIC_CREATOR_TOOL_ID,

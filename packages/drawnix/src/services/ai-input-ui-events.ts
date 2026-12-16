@@ -5,9 +5,6 @@ import type { KnowledgeContextRef } from '../types/task.types';
 export interface AIInputFocusEventDetail {
   generationType?: GenerationType;
   skillId?: string;
-  pptExplainerSource?: 'topic' | 'current_ppt';
-  pptExplainerFrameIds?: string[];
-  openPptExplainer?: boolean;
 }
 
 export interface AIInputPrefillImage {
@@ -53,30 +50,6 @@ export const AI_INPUT_REROLL_EVENT = 'aitu:ai-input-reroll';
 type PrefillTarget = 'default' | 'workflow';
 const prefillConsumerCounts = new Map<PrefillTarget, number>();
 const pendingPrefills = new Map<PrefillTarget, AIInputPrefillEventDetail>();
-
-export function resolvePptExplainerFrameIds(
-  orderedFrameIds: readonly string[],
-  selectedFrameIds: ReadonlySet<string>
-): string[] | undefined {
-  const selected = orderedFrameIds.filter((frameId) =>
-    selectedFrameIds.has(frameId)
-  );
-  return selected.length > 0 ? selected : undefined;
-}
-
-export function updatePptExplainerFrameSelection(
-  selectedFrameIds: ReadonlySet<string>,
-  frameId: string,
-  checked: boolean
-): Set<string> {
-  const next = new Set(selectedFrameIds);
-  if (checked) {
-    next.add(frameId);
-  } else {
-    next.delete(frameId);
-  }
-  return next;
-}
 
 export function requestAIInputFocus(
   detail: AIInputFocusEventDetail = {}

@@ -58,7 +58,7 @@ function getElementTypeInfo(
 ): { typeLabel: string; icon: React.ReactNode } {
   if (isFrameElement(element)) {
     return {
-      typeLabel: 'PPT 页面',
+      typeLabel: 'Frame',
       icon: (
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <rect

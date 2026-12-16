@@ -697,10 +697,7 @@ function resolveIdlePrefetchGroup(id: string): IdlePrefetchGroup | undefined {
   if (
     normalizedId.includes('/node_modules/.pnpm/xlsx@') ||
     normalizedId.includes('/node_modules/xlsx/') ||
-    normalizedId.includes('/node_modules/.pnpm/jszip@') ||
-    normalizedId.includes('/node_modules/jszip/') ||
-    normalizedId.includes('/node_modules/.pnpm/pptxgenjs@') ||
-    normalizedId.includes('/node_modules/pptxgenjs/')
+    normalizedId.includes('/node_modules/jszip/')
   ) {
     return 'office-data';
   }

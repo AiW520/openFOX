@@ -58,7 +58,7 @@ const REQUIREMENTS_HISTORY_LIMIT = 30;
 const PROMPT_HISTORY_DISPLAY_LIMIT = 60;
 
 function toPromptAnalyticsType(
-  type?: PromptType | PromptOptimizeType | 'ppt-slide'
+  type?: PromptType | PromptOptimizeType
 ): PromptAnalyticsType | undefined {
   return type as PromptAnalyticsType | undefined;
 }

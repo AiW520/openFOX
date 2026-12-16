@@ -29,8 +29,7 @@ export interface SystemSkill {
   description: string;
   /** 类型标记 */
   type: typeof SKILL_TYPE_SYSTEM;
-  /** 输出类型：ppt 归类为图片生成模型选择 */
-  outputType?: 'image' | 'text' | 'video' | 'audio' | 'ppt';
+  outputType?: 'image' | 'text' | 'video' | 'audio';
 }
 
 /** 外部 Skill 接口，继承 SystemSkill 并扩展来源信息 */
@@ -54,7 +53,7 @@ export interface ExternalSkill {
   /** 分类（来自 marketplace.json） */
   category?: string;
   /** 输出类型：image 表示图片生成类 Skill，text 表示文本处理类 Skill，video 表示视频生成类 Skill */
-  outputType?: 'image' | 'text' | 'video' | 'audio' | 'ppt';
+  outputType?: 'image' | 'text' | 'video' | 'audio';
 }
 
 /** 外部 Skill 包接口 */
@@ -116,24 +115,6 @@ export const SYSTEM_SKILLS: SystemSkill[] = [
     description:
       'SVG矢量图\n\n你是一个矢量图形设计师。请根据用户的描述，编写 SVG 代码，并调用 insert_svg 工具将其插入画布。\n\n**要求：**\n1. 生成标准 SVG 代码，包含 xmlns 和 viewBox。\n2. 代码简洁，适合作为图标或 Logo。\n3. 必须调用 insert_svg 工具。',
     type: SKILL_TYPE_SYSTEM,
-  },
-  {
-    id: 'generate_ppt',
-    name: '生成PPT大纲',
-    mcpTool: 'generate_ppt',
-    description:
-      '生成PPT大纲\n\n生成 PPT 演示文稿大纲、公共风格提示词和每页整图提示词，并自动创建可编辑的 PPT 页面占位。同一画布只保留一套 PPT；再次生成会替换已有 PPT 页面及其内容。\n\n**使用方式：** 输入 PPT 主题，选择「生成PPT大纲」Skill 后提交。生成后会展开「PPT 编辑」并切换到大纲视图，确认提示词后再生成图片。\n\n**适用场景：** 演示文稿、课件制作、汇报材料。\n\n**工作流：**\n\n调用 generate_ppt',
-    type: SKILL_TYPE_SYSTEM,
-    outputType: 'ppt',
-  },
-  {
-    id: 'generate_ppt_explainer_video',
-    name: 'PPT讲解视频',
-    mcpTool: 'generate_ppt_explainer_video',
-    description:
-      'PPT讲解视频\n\n将主题或当前画布 PPT 制作为可恢复的讲解视频。当前支持单人讲解和双人对谈；主题来源可先确认大纲，也可在明确确认警告后跳过审核。\n\n**使用方式：** 在配置界面选择演示来源、审核方式和讲解模式，再使用当前已配置的文本、图片和有声视频模型发布任务。视频模型逐页生成有声讲解，最终固定原 PPT 页面合成；语音内容、时长和同步以所选模型的实际结果为准。\n\n**适用场景：** 课程讲解、汇报录播、产品演示和双人访谈式 PPT 视频。\n\n**执行要求：** 使用 generate_ppt_explainer_video 创建任务，只能使用界面实际提供的字段和模型。',
-    type: SKILL_TYPE_SYSTEM,
-    outputType: 'video',
   },
   {
     id: 'role_chat_pm',

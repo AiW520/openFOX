@@ -41,7 +41,6 @@ export function getWorkflowFailureDetails(
     [
       'generate_video',
       'generate_long_video',
-      'generate_ppt_explainer_video',
     ].includes(step?.mcp || '');
   // Legacy video errors may contain only upstream or polling IDs. Do not
   // present those as the API site's original submission ID.

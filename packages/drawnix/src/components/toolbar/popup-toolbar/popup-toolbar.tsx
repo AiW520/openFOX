@@ -104,7 +104,6 @@ import {
 import {
   Pencil,
   FilePenLine,
-  Presentation,
   Copy,
   Play,
   Volume2,
@@ -156,19 +155,6 @@ import { calculateEditedImagePoints } from '../../../utils/image';
 import { isFrameElement } from '../../../types/frame.types';
 import { isCardElement } from '../../../types/card.types';
 import { duplicateFrame, focusFrame } from '../../../utils/frame-duplicate';
-import {
-  buildPPTImageGenerationPrompt,
-  findMindRootFromSelection,
-  formatPPTCommonPrompt,
-  isPlaitMind,
-  normalizePPTReferenceImages,
-} from '../../../services/ppt';
-import type { PPTFrameMeta } from '../../../services/ppt';
-import {
-  findPreviousPPTSlideImage,
-  findPPTSlideImage,
-  getPPTSlidePrompt,
-} from '../../../utils/frame-insertion-utils';
 import { matchFrameAspectRatio } from '../../../utils/frame-size-matcher';
 import {
   extractElementTextContent,
@@ -203,7 +189,6 @@ import {
   AUDIO_PLAYLIST_CANVAS_READING_ID,
   AUDIO_PLAYLIST_CANVAS_READING_LABEL,
 } from '../../../types/audio-playlist.types';
-import { fitPPTFrameMediaToFrameWithNaturalSize } from '../../../utils/ppt-media-fit';
 import {
   createCanvasReadingPlaybackSource,
   createCanvasReadingPlaybackQueue,
@@ -222,12 +207,6 @@ const Seedream55LayerDialog = lazy(() => import('../../layer-decomposition/Seedr
 const ImageEditor = lazy(() =>
   import('../../image-editor').then((module) => ({
     default: module.ImageEditor,
-  }))
-);
-
-const FrameSlideshow = lazy(() =>
-  import('../../project-drawer/FrameSlideshow').then((module) => ({
-    default: module.FrameSlideshow,
   }))
 );
 
@@ -306,11 +285,6 @@ export const PopupToolbar = () => {
   const [showPropertyPanel, setShowPropertyPanel] = useState(false);
   const propertyPanelOpenRef = useRef(false);
 
-  // Frame 幻灯片播放状态
-  const [showSlideshow, setShowSlideshow] = useState(false);
-  const [slideshowFrameId, setSlideshowFrameId] = useState<
-    string | undefined
-  >();
   const [speechTextResult, setSpeechTextResult] =
     useState<CanvasSpeechTextResult>({
       text: '',
@@ -451,14 +425,11 @@ export const PopupToolbar = () => {
     hasAlignment?: boolean; // 是否显示对齐按钮（多选时显示）
     hasDistribute?: boolean; // 是否显示间距按钮（多选时显示）
     hasBoolean?: boolean; // 是否显示布尔组合按钮（多选时显示）
-    hasMindmapToPPT?: boolean; // 是否显示思维导图转PPT按钮
     hasCardEdit?: boolean; // 是否显示 Card 编辑按钮（打开知识库）
     hasCardSave?: boolean; // 是否显示 Card 保存到知识库按钮
     hasContentMerge?: boolean; // 是否显示内容合并按钮
-    hasFramePlay?: boolean; // 是否显示 Frame 幻灯片播放按钮
     hasAudioPlayer?: boolean; // 是否显示在音乐播放器中播放按钮
     hasTextToSpeech?: boolean; // 是否显示语音朗读按钮
-    hasMediaFitPPT?: boolean; // 是否显示素材自适应 PPT 按钮
     hasImage3DTransform?: boolean; // 是否显示图片 3D 调节按钮
     hasMaskInvert?: boolean; // 是否显示蒙版反选按钮
     maskInverted?: boolean; // 当前蒙版是否反选
@@ -682,12 +653,6 @@ export const PopupToolbar = () => {
         supportsBooleanOperation(board, element)
       );
 
-    // 思维导图转PPT按钮：选中思维导图根元素或任意思维导图节点时显示
-    const hasMindmapToPPT =
-      selectedElements.length > 0 &&
-      !PlaitBoard.hasBeenTextEditing(board) &&
-      !!findMindRootFromSelection(board, selectedElements);
-
     // Card 编辑按钮：选中单个 Card 元素时显示
     const hasCardEdit =
       selectedElements.length === 1 &&
@@ -704,12 +669,6 @@ export const PopupToolbar = () => {
     const hasContentMerge =
       hasTextOrCardOnlySelection && !PlaitBoard.hasBeenTextEditing(board);
 
-    // Frame 播放按钮：选中单个 Frame 元素时显示
-    const hasFramePlay =
-      selectedElements.length === 1 &&
-      isFrameElement(selectedElements[0]) &&
-      !PlaitBoard.hasBeenTextEditing(board);
-
     const hasAudioPlayer =
       selectedElements.length === 1 &&
       isAudioNodeElement(selectedElements[0]) &&
@@ -720,10 +679,6 @@ export const PopupToolbar = () => {
       'speechSynthesis' in window &&
       !PlaitBoard.hasBeenTextEditing(board) &&
       speechTextResult.text.length > 0;
-    const hasMediaFitPPT =
-      selectedElements.length === 1 &&
-      !PlaitBoard.hasBeenTextEditing(board) &&
-      isFrameElement(selectedElements[0]);
     const hasImage3DTransform =
       selectedElements.length === 1 &&
       !PlaitBoard.hasBeenTextEditing(board) &&
@@ -764,14 +719,11 @@ export const PopupToolbar = () => {
       hasAlignment,
       hasDistribute,
       hasBoolean,
-      hasMindmapToPPT,
       hasCardEdit,
       hasCardSave,
       hasContentMerge,
-      hasFramePlay,
       hasAudioPlayer,
       hasTextToSpeech,
-      hasMediaFitPPT,
       hasImage3DTransform,
       hasMaskInvert,
       maskInverted,
@@ -1014,64 +966,15 @@ export const PopupToolbar = () => {
     }
 
     const rect = RectangleClient.getRectangleByPoints(selectedFrame.points);
-    const pptMeta = (selectedFrame as any).pptMeta as PPTFrameMeta | undefined;
-    const slidePrompt = getPPTSlidePrompt(pptMeta);
-    const commonPrompt = pptMeta
-      ? pptMeta.commonPrompt?.trim() || formatPPTCommonPrompt(pptMeta.styleSpec)
-      : '';
-    const slideImage = findPPTSlideImage(board, selectedFrame.id);
-    const previousSlideImage = findPreviousPPTSlideImage(
-      board,
-      selectedFrame.id
-    );
-    const initialImages: Array<{ url: string; name: string }> = [];
-    if (slideImage?.url) {
-      initialImages.push({
-        url: slideImage.url,
-        name: `${selectedFrame.name || 'frame'}-reference.png`,
-      });
-    }
-    if (previousSlideImage?.url && previousSlideImage.url !== slideImage?.url) {
-      initialImages.push({
-        url: previousSlideImage.url,
-        name: `${selectedFrame.name || 'frame'}-previous-reference.png`,
-      });
-    }
-    const existingReferenceUrls = new Set(
-      initialImages.map((image) => image.url)
-    );
-    normalizePPTReferenceImages(pptMeta?.referenceImages).forEach(
-      (url, index) => {
-        if (existingReferenceUrls.has(url)) {
-          return;
-        }
-        existingReferenceUrls.add(url);
-        initialImages.push({
-          url,
-          name: `${selectedFrame.name || 'frame'}-deck-reference-${
-            index + 1
-          }.png`,
-        });
-      }
-    );
-
     openDialog(DialogType.aiImageGeneration, {
-      initialPrompt: buildPPTImageGenerationPrompt(commonPrompt, slidePrompt),
-      initialImages,
       initialAspectRatio: matchFrameAspectRatio(rect.width, rect.height),
       initialWidth: rect.width,
       initialHeight: rect.height,
       targetFrameId: selectedFrame.id,
-      targetFrameDimensions: {
-        width: rect.width,
-        height: rect.height,
-      },
+      targetFrameDimensions: { width: rect.width, height: rect.height },
       autoInsertToCanvas: true,
-      pptSlideImage: true,
-      pptSlidePrompt: slidePrompt,
-      pptReplaceElementId: slideImage?.elementId,
     });
-  }, [board, openDialog, selectedElements]);
+  }, [openDialog, selectedElements]);
 
   const toggleMaskInvert = useCallback(() => {
     const imageElement = selectedElements[0];
@@ -1652,64 +1555,6 @@ export const PopupToolbar = () => {
                 title={t('toolbar.boolean')}
               />
             )}
-            {/* 思维导图转PPT按钮 - 选中思维导图时显示 */}
-            {state.hasMindmapToPPT && (
-              <ToolButton
-                className="mindmap-to-ppt"
-                key="mindmap-to-ppt"
-                type="icon"
-                icon={<Presentation size={15} />}
-                visible={true}
-                tooltip={language === 'zh' ? '转换为PPT' : 'Convert to PPT'}
-                aria-label={language === 'zh' ? '转换为PPT' : 'Convert to PPT'}
-                data-track="toolbar_click_mindmap_to_ppt"
-                onPointerUp={async () => {
-                  const mindRoot = findMindRootFromSelection(
-                    board,
-                    selectedElements
-                  );
-                  if (!mindRoot) return;
-
-                  const loadingInstance = MessagePlugin.loading(
-                    language === 'zh'
-                      ? '正在转换为PPT...'
-                      : 'Converting to PPT...',
-                    0
-                  );
-
-                  try {
-                    const { generatePPTFromMindmap } = await import(
-                      '../../../services/ppt'
-                    );
-                    const result = await generatePPTFromMindmap(
-                      board,
-                      mindRoot as any
-                    );
-
-                    MessagePlugin.close(loadingInstance);
-
-                    if (result.success) {
-                      MessagePlugin.success(
-                        language === 'zh'
-                          ? `已生成 ${result.pageCount} 页PPT`
-                          : `Generated ${result.pageCount} PPT slides`
-                      );
-                    } else {
-                      MessagePlugin.error(
-                        result.error ||
-                          (language === 'zh' ? '转换失败' : 'Conversion failed')
-                      );
-                    }
-                  } catch (error: any) {
-                    MessagePlugin.close(loadingInstance);
-                    MessagePlugin.error(
-                      error.message ||
-                        (language === 'zh' ? '转换失败' : 'Conversion failed')
-                    );
-                  }
-                }}
-              />
-            )}
             {/* Card 编辑按钮 - 选中 Card 时显示，点击打开知识库 */}
             {state.hasCardEdit && (
               <ToolButton
@@ -1863,47 +1708,6 @@ export const PopupToolbar = () => {
                     setSelectedVideoElement(videoElement);
                     setShowVideoFrameSelector(true);
                   }
-                }}
-              />
-            )}
-            {state.hasMediaFitPPT && (
-              <ToolButton
-                className="media-fit-ppt"
-                key="media-fit-ppt"
-                type="icon"
-                icon={<Scaling size={15} />}
-                visible={true}
-                tooltip={language === 'zh' ? '素材自适应PPT' : 'Fit media to PPT'}
-                aria-label={
-                  language === 'zh' ? '素材自适应PPT' : 'Fit media to PPT'
-                }
-                data-track="toolbar_click_media_fit_ppt"
-                onPointerUp={() => {
-                  void (async () => {
-                    const frameElement = selectedElements[0];
-                    if (!isFrameElement(frameElement)) return;
-
-                    const result = await fitPPTFrameMediaToFrameWithNaturalSize(
-                      board,
-                      frameElement
-                    );
-                    if (result.fittedCount > 0) {
-                      MessagePlugin.success(
-                        language === 'zh'
-                          ? `已自适应 ${result.fittedCount} 个素材`
-                          : `Fitted ${result.fittedCount} media item${
-                              result.fittedCount > 1 ? 's' : ''
-                            }`
-                      );
-                      return;
-                    }
-
-                    MessagePlugin.warning(
-                      language === 'zh'
-                        ? '未找到可自适应的PPT素材'
-                        : 'No media item can be fitted to PPT'
-                    );
-                  })();
                 }}
               />
             )}
@@ -2689,28 +2493,6 @@ export const PopupToolbar = () => {
               />
             )}
             {state.hasSizeInput && <SizeInput board={board} key="size-input" />}
-            {/* Frame 幻灯片播放按钮 - 选中单个 Frame 时显示 */}
-            {state.hasFramePlay && (
-              <ToolButton
-                className="frame-play"
-                key="frame-play"
-                type="icon"
-                icon={<Play size={15} />}
-                visible={true}
-                tooltip={language === 'zh' ? '播放幻灯片' : 'Play Slideshow'}
-                aria-label={language === 'zh' ? '播放幻灯片' : 'Play Slideshow'}
-                data-track="toolbar_click_frame_play"
-                onPointerUp={() => {
-                  const frameElement = selectedElements.find((el) =>
-                    isFrameElement(el)
-                  );
-                  if (frameElement) {
-                    setSlideshowFrameId(frameElement.id);
-                    setShowSlideshow(true);
-                  }
-                }}
-              />
-            )}
             {state.hasAudioPlayer && (
               <ToolButton
                 className="audio-player-play"
@@ -3077,20 +2859,6 @@ export const PopupToolbar = () => {
         />
       )}
 
-      {/* Frame 幻灯片播放 */}
-      {showSlideshow && (
-        <Suspense fallback={null}>
-          <FrameSlideshow
-            visible={showSlideshow}
-            board={board}
-            onClose={() => {
-              setShowSlideshow(false);
-              setSlideshowFrameId(undefined);
-            }}
-            initialFrameId={slideshowFrameId}
-          />
-        </Suspense>
-      )}
     </>
   );
 };

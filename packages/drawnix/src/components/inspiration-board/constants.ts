@@ -50,36 +50,6 @@ const GRID_IMAGE_URL =
   <path d="M356 78l8 10 12-20" fill="none" stroke="url(#accent)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`);
 
-const PPT_OUTLINE_IMAGE_URL =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(`
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#eef5ff"/>
-      <stop offset="1" stop-color="#e7e2ff"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3b82f6"/>
-      <stop offset="1" stop-color="#8b5cf6"/>
-    </linearGradient>
-  </defs>
-  <rect width="420" height="420" rx="34" fill="url(#bg)"/>
-  <rect x="34" y="44" width="352" height="318" rx="22" fill="#ffffff" opacity="0.94"/>
-  <rect x="34" y="44" width="352" height="52" rx="22" fill="#e8edff"/>
-  <rect x="56" y="126" width="160" height="14" rx="7" fill="url(#accent)"/>
-  <rect x="56" y="164" width="274" height="12" rx="6" fill="#c7d2fe"/>
-  <rect x="56" y="192" width="220" height="12" rx="6" fill="#dbeafe"/>
-  <rect x="56" y="244" width="100" height="70" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
-  <rect x="186" y="244" width="100" height="70" rx="12" fill="#f5f3ff" stroke="#a78bfa"/>
-  <rect x="316" y="244" width="52" height="70" rx="12" fill="#ecfeff" stroke="#67e8f9"/>
-  <circle cx="82" cy="279" r="14" fill="#3b82f6"/>
-  <circle cx="236" cy="279" r="14" fill="#8b5cf6"/>
-  <circle cx="342" cy="279" r="14" fill="#06b6d4"/>
-  <path d="M158 279h24M288 279h24" stroke="#94a3b8" stroke-width="8" stroke-linecap="round"/>
-  <rect x="56" y="334" width="312" height="10" rx="5" fill="#dbeafe"/>
-</svg>`);
-
 const MINDMAP_IMAGE_URL =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(`
@@ -137,17 +107,6 @@ export const INSPIRATION_TEMPLATES: InspirationTemplate[] = [
     skillId: 'generate_grid_image',
   },
   {
-    id: 'ppt-outline',
-    title: '生成PPT大纲',
-    description: '用参考图片规划配图与页面提示词',
-    prompt:
-      '生成一份关于「AI 创作工作流」的 PPT 大纲；如果已上传参考图片，请将参考图片作为配图和视觉风格参考。',
-    category: InspirationCategory.PPT,
-    imageUrl: PPT_OUTLINE_IMAGE_URL,
-    badgeColor: 'badge--ppt',
-    skillId: 'generate_ppt',
-  },
-  {
     id: 'mindmap-project',
     title: '项目规划脑图',
     description: '快速生成结构化的思维导图，梳理项目计划',
@@ -171,7 +130,6 @@ export const CATEGORY_COLORS: Record<
   [InspirationCategory.IMAGE]: { bg: '#dbeafe', text: '#1d4ed8' },
   [InspirationCategory.MINDMAP]: { bg: '#dcfce7', text: '#15803d' },
   [InspirationCategory.FLOWCHART]: { bg: '#fef3c7', text: '#b45309' },
-  [InspirationCategory.PPT]: { bg: '#dbeafe', text: '#1d4ed8' },
   [InspirationCategory.GRID]: { bg: '#f3e8ff', text: '#7c3aed' },
   [InspirationCategory.SVG]: { bg: '#e0e7ff', text: '#4338ca' },
 };

@@ -19,7 +19,7 @@ import {
   GenerationParams,
   TaskExecutionPhase,
 } from '../types/task.types';
-import { generateTaskId, isTaskActive } from '../utils/task-utils';
+import { generateTaskId, isRemovedPptTask, isTaskActive } from '../utils/task-utils';
 import {
   validateGenerationParams,
   sanitizeGenerationParams,
@@ -124,8 +124,6 @@ const STRIPPED_TASK_PARAM_KEYS = [
   'pdfData',
 ] as const;
 const MAX_RECENTLY_DELETED_TASK_IDS = STORAGE_LIMITS.MAX_RETAINED_TASKS * 10;
-const PPT_EXPLAINER_REMOTE_CANCEL_FAILURE_DIAGNOSTIC =
-  '远端取消失败，远端任务可能继续执行和计费；可再次尝试取消';
 
 type InsertionSource = 'manual' | 'auto_insert';
 type StrippedTaskParamKey = (typeof STRIPPED_TASK_PARAM_KEYS)[number];
@@ -2804,33 +2802,6 @@ class TaskQueueService {
     return this.getAllTasks().filter(isTaskActive);
   }
 
-  private recordPptExplainerRemoteCancellationFailure(taskId: string): void {
-    const task = this.tasks.get(taskId);
-    if (!task || task.status !== TaskStatus.CANCELLED) return;
-
-    const state = task.params?.pptExplainer as
-      | { diagnostics?: string[] }
-      | undefined;
-    if (!state) return;
-    const diagnostics = state.diagnostics || [];
-    if (diagnostics.includes(PPT_EXPLAINER_REMOTE_CANCEL_FAILURE_DIAGNOSTIC)) {
-      return;
-    }
-
-    this.updateTaskStatus(taskId, TaskStatus.CANCELLED, {
-      params: {
-        ...task.params,
-        pptExplainer: {
-          ...state,
-          diagnostics: [
-            ...diagnostics,
-            PPT_EXPLAINER_REMOTE_CANCEL_FAILURE_DIAGNOSTIC,
-          ],
-        },
-      },
-    });
-  }
-
   /**
    * Cancels a task
    *
@@ -2850,52 +2821,10 @@ class TaskQueueService {
       return;
     }
 
-    const pptExplainerState = task.params?.pptExplainer as
-      | {
-          stage?: string;
-          diagnostics?: string[];
-          originalRoute?: {
-            binding?: { pptExplainer?: { cancel?: unknown } };
-          };
-        }
-      | undefined;
-    const pptExplainerRemoteId = pptExplainerState
-      ? task.remoteId || (pptExplainerState as { remoteId?: string }).remoteId
-      : undefined;
-    const hasPptExplainerCancel = Boolean(
-      pptExplainerState?.originalRoute?.binding?.pptExplainer?.cancel
-    );
-    const cancellationDiagnostics = !pptExplainerState
-      ? []
-      : !pptExplainerRemoteId
-      ? ['供应商提交结果可能未知', '远端任务可能继续执行和计费']
-      : !hasPptExplainerCancel
-      ? ['供应商未声明远端取消，远端任务可能继续执行和计费']
-      : [];
-    const cancellationUpdates = pptExplainerState
-      ? {
-          params: {
-            ...task.params,
-            pptExplainer: {
-              ...pptExplainerState,
-              stage: 'cancelled',
-              ...(cancellationDiagnostics.length > 0
-                ? {
-                    diagnostics: [
-                      ...(pptExplainerState.diagnostics || []),
-                      ...cancellationDiagnostics,
-                    ],
-                  }
-                : {}),
-            },
-          },
-        }
-      : undefined;
-
     this.blockedTaskIds.add(taskId);
     if (task.type === TaskType.IMAGE) {
       const requestId = getImageSubmissionRequestId(task);
-      this.updateTaskStatus(taskId, TaskStatus.CANCELLED, cancellationUpdates, {
+      this.updateTaskStatus(taskId, TaskStatus.CANCELLED, undefined, {
         persist: false,
       });
       void this.updateImageAttemptStorage(taskId, requestId, () =>
@@ -2909,26 +2838,11 @@ class TaskQueueService {
         );
       });
     } else {
-      this.updateTaskStatus(taskId, TaskStatus.CANCELLED, cancellationUpdates);
+      this.updateTaskStatus(taskId, TaskStatus.CANCELLED);
     }
     this.abortTaskExecution(taskId);
     this.renewTaskExecutionToken(taskId);
     imageGenerationRecoveryService.stop(taskId);
-    if (pptExplainerState) {
-      const cancelledTask = this.tasks.get(taskId);
-      if (cancelledTask) {
-        void import('./ppt-explainer/orchestrator')
-          .then(({ cancelPptExplainerRemoteTask }) =>
-            cancelPptExplainerRemoteTask(cancelledTask)
-          )
-          .catch(() => {
-            this.recordPptExplainerRemoteCancellationFailure(taskId);
-            console.warn(
-              '[TaskQueueService] PPT explainer remote cancellation failed; remote task may continue and incur charges'
-            );
-          });
-      }
-    }
     // console.log(`[TaskQueueService] Cancelled task ${taskId}`);
   }
 
@@ -2940,6 +2854,7 @@ class TaskQueueService {
   retryTask(taskId: string, options: { allowCompleted?: boolean } = {}): void {
     const task = this.tasks.get(taskId);
     if (task?.params.documentBatch || task?.params.workflow || task?.error?.code === 'SUBMISSION_PERSISTENCE_FAILED') return;
+    if (task && isRemovedPptTask(task)) return;
     if (!task) {
       console.warn(`[TaskQueueService] Task ${taskId} not found`);
       return;
@@ -2954,13 +2869,6 @@ class TaskQueueService {
 
     const canRetryCompleted =
       options.allowCompleted && task.status === TaskStatus.COMPLETED;
-    const hasPptExplainerState = Boolean(task.params?.pptExplainer);
-    if (hasPptExplainerState && task.status === TaskStatus.CANCELLED) {
-      console.warn(
-        `[TaskQueueService] Cancelled PPT explainer task ${taskId} cannot be retried because its input cache was released`
-      );
-      return;
-    }
     if (
       task.status !== TaskStatus.FAILED &&
       task.status !== TaskStatus.CANCELLED &&
@@ -3048,59 +2956,9 @@ class TaskQueueService {
     this.abortTaskExecution(taskId);
     this.renewTaskExecutionToken(taskId);
     this.blockedTaskIds.delete(taskId);
-    const pptExplainerState = task.params?.pptExplainer as
-      | {
-          remoteId?: string;
-          source?: string;
-          outlineFrameIds?: string[];
-          pptxImport?: { status?: string };
-          slides?: Array<{ turns?: unknown[] }>;
-          stage?: string;
-          jobId?: string;
-          executionAttempt?: number;
-        }
-      | undefined;
-    const pptExplainerRemoteId = pptExplainerState
-      ? task.error?.code === 'remote_failed'
-        ? undefined
-        : task.remoteId || pptExplainerState.remoteId
-      : undefined;
-    const pptExplainerRetryStage = pptExplainerState
-      ? task.error?.code === 'remote_failed'
-        ? 'submitting'
-        : pptExplainerRemoteId
-        ? 'polling'
-        : (pptExplainerState.source === 'topic' &&
-            !pptExplainerState.outlineFrameIds?.length) ||
-          (pptExplainerState.source === 'pptx' &&
-            pptExplainerState.pptxImport?.status !== 'completed')
-        ? 'preparing'
-        : pptExplainerState.slides?.length
-        ? pptExplainerState.slides.every((slide) => slide.turns?.length)
-          ? 'submitting'
-          : 'scripting'
-        : 'snapshotting'
-      : undefined;
-    const retryParams =
-      task.type === TaskType.IMAGE
-        ? createImageSubmissionParams(nextParams, generateTaskId())
-        : pptExplainerState
-        ? {
-            ...nextParams,
-            pptExplainer: {
-              ...pptExplainerState,
-              stage: pptExplainerRetryStage,
-              ...(task.error?.code === 'remote_failed'
-                ? {
-                    remoteId: undefined,
-                    idempotencyKey: `${
-                      pptExplainerState.jobId || task.id
-                    }-retry-${(pptExplainerState.executionAttempt || 0) + 1}`,
-                  }
-                : {}),
-            },
-          }
-        : nextParams;
+    const retryParams = task.type === TaskType.IMAGE
+      ? createImageSubmissionParams(nextParams, generateTaskId())
+      : nextParams;
     this.updateTaskStatus(taskId, TaskStatus.PROCESSING, {
       params: retryParams,
       invocationRoute: nextInvocationRoute,
@@ -3108,11 +2966,9 @@ class TaskQueueService {
       result: undefined,
       startedAt: now, // Set new start time
       completedAt: undefined, // Clear completion time
-      remoteId: pptExplainerState ? pptExplainerRemoteId : undefined,
-      apiRequestId: pptExplainerRemoteId ? task.apiRequestId : undefined,
-      executionPhase: pptExplainerRemoteId
-        ? TaskExecutionPhase.POLLING
-        : TaskExecutionPhase.SUBMITTING,
+      remoteId: undefined,
+      apiRequestId: undefined,
+      executionPhase: TaskExecutionPhase.SUBMITTING,
       insertedToCanvas: false,
       progress:
         task.type === TaskType.VIDEO ||
@@ -3126,7 +2982,7 @@ class TaskQueueService {
 
     // Execute task after retry
     const updatedTask = this.tasks.get(taskId);
-    if (updatedTask && !pptExplainerState) {
+    if (updatedTask) {
       this.executeTask(updatedTask).catch((error) => {
         console.error('[TaskQueueService] Retry execution error:', error);
       });
@@ -3155,22 +3011,6 @@ class TaskQueueService {
     this.tasks.delete(taskId);
     this.taskExecutionTokens.delete(taskId);
     this.tasksWithStrippedParams.delete(taskId);
-
-    if (task.params?.pptExplainer) {
-      const teardown = isTaskActive(task)
-        ? (module: typeof import('./ppt-explainer/orchestrator')) =>
-            module.cancelPptExplainerRemoteTask(task)
-        : (module: typeof import('./ppt-explainer/orchestrator')) =>
-            module.cleanupPptExplainerTask(task);
-      void import('./ppt-explainer/orchestrator')
-        .then(teardown)
-        .catch((error) => {
-          console.warn(
-            '[TaskQueueService] PPT explainer deletion cleanup failed:',
-            error
-          );
-        });
-    }
 
     // Delete from IndexedDB
     this.persistDelete(task, hadStrippedParams);
@@ -3209,25 +3049,6 @@ class TaskQueueService {
       this.blockedTaskIds.add(task.id);
       this.abortTaskExecution(task.id);
       imageGenerationRecoveryService.stop(task.id);
-    }
-
-    const pptExplainerTasks = tasks.filter((task) => task.params?.pptExplainer);
-    if (pptExplainerTasks.length > 0) {
-      try {
-        const orchestrator = await import('./ppt-explainer/orchestrator');
-        await Promise.allSettled(
-          pptExplainerTasks.map((task) =>
-            isTaskActive(task)
-              ? orchestrator.cancelPptExplainerRemoteTask(task)
-              : orchestrator.cleanupPptExplainerTask(task)
-          )
-        );
-      } catch (error) {
-        console.warn(
-          '[TaskQueueService] PPT explainer clear-all cleanup failed:',
-          error
-        );
-      }
     }
 
     await Promise.allSettled(this.taskStorageOperations.values());
@@ -3838,28 +3659,8 @@ class TaskQueueService {
       inserted_to_canvas: true,
     });
 
-    const pptExplainer = task.params?.pptExplainer as
-      | {
-          delivery?: { resultSaved?: boolean; canvasInserted?: boolean };
-        }
-      | undefined;
-
     this.updateTaskStatus(taskId, task.status, {
       insertedToCanvas: true,
-      ...(pptExplainer
-        ? {
-            params: {
-              ...task.params,
-              pptExplainer: {
-                ...pptExplainer,
-                delivery: {
-                  resultSaved: pptExplainer.delivery?.resultSaved ?? true,
-                  canvasInserted: true,
-                },
-              },
-            },
-          }
-        : {}),
     });
   }
 
@@ -3891,38 +3692,18 @@ class TaskQueueService {
     if (toArchiveCount <= 0) return;
 
     const archiveIds: string[] = [];
-    const pptExplainerTasksToCleanup: Task[] = [];
     for (let i = 0; i < Math.min(toArchiveCount, terminalTasks.length); i++) {
       const task = terminalTasks[i];
       this.tasks.delete(task.id);
       this.taskExecutionTokens.delete(task.id);
       this.tasksWithStrippedParams.delete(task.id);
       archiveIds.push(task.id);
-      if (task.params?.pptExplainer) {
-        pptExplainerTasksToCleanup.push(task);
-      }
     }
 
     // 异步批量归档到 IndexedDB（fire-and-forget）
     if (archiveIds.length > 0) {
       taskStorageWriter.archiveTasks(archiveIds).catch(() => undefined);
       taskStorageReader.invalidateCache();
-    }
-    if (pptExplainerTasksToCleanup.length > 0) {
-      void import('./ppt-explainer/orchestrator')
-        .then(({ cleanupPptExplainerTask }) =>
-          Promise.allSettled(
-            pptExplainerTasksToCleanup.map((task) =>
-              cleanupPptExplainerTask(task)
-            )
-          )
-        )
-        .catch((error) => {
-          console.warn(
-            '[TaskQueueService] PPT explainer retention cleanup failed:',
-            error
-          );
-        });
     }
   }
 

@@ -465,11 +465,8 @@ const KnowledgeBaseContent: React.FC<KnowledgeBaseContentProps> = ({ initialNote
       if (skill) {
         // 从 mcpTool 名称推断 outputType
         const IMAGE_TOOL_KEYWORDS = ['image', 'inspiration', 'grid_image'];
-        const PPT_TOOL_KEYWORDS = ['ppt'];
         const inferredOutputType = skill.mcpTool && IMAGE_TOOL_KEYWORDS.some(k => skill.mcpTool!.includes(k))
           ? 'image' as const
-          : skill.mcpTool && PPT_TOOL_KEYWORDS.some(k => skill.mcpTool!.includes(k))
-          ? 'ppt' as const
           : undefined;
 
         const virtualNote: KBNote = {
