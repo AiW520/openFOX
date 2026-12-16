@@ -24,7 +24,8 @@ export interface PresetPromptSettings {
   deletedPrompts: string[];
 }
 
-export type PresetStorageData = Record<PromptType, PresetPromptSettings>;
+export type PresetStorageData = Record<PromptType, PresetPromptSettings> &
+  Record<'ppt-common' | 'ppt-slide', PresetPromptSettings>;
 
 export type BackupMode = 'incremental' | 'complete';
 export type ImportMode = 'merge' | 'replace';

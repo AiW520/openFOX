@@ -7,7 +7,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../popover/popover';
 import { FontSizes, TextTransforms } from '@plait/text-plugins';
 import { setTextFontSize, setTextFontWeight } from '../../../transforms/property';
 import Stack from '../../stack';
-import { PPT_FONT_STYLES, type FontStyleLevel } from '../../../services/ppt';
 import { useI18n } from '../../../i18n';
 
 export type PopupFontSizeButtonProps = {
@@ -18,7 +17,7 @@ export type PopupFontSizeButtonProps = {
 
 /** 字体样式预设 */
 interface FontStylePreset {
-  key: FontStyleLevel;
+  key: string;
   labelZh: string;
   labelEn: string;
   fontSize: number;
@@ -30,19 +29,14 @@ interface FontStylePreset {
 }
 
 const fontStylePresets: FontStylePreset[] = [
-  { key: 'title',    labelZh: '标题',    labelEn: 'Title',       previewSize: 26, ...PPT_FONT_STYLES.title },
-  { key: 'subtitle', labelZh: '副标题',  labelEn: 'Subtitle',    previewSize: 22, ...PPT_FONT_STYLES.subtitle },
-  { key: 'h1',       labelZh: '标题 1',  labelEn: 'Heading 1',   previewSize: 20, ...PPT_FONT_STYLES.h1, divider: true },
-  { key: 'h2',       labelZh: '标题 2',  labelEn: 'Heading 2',   previewSize: 18, ...PPT_FONT_STYLES.h2 },
-  { key: 'h3',       labelZh: '标题 3',  labelEn: 'Heading 3',   previewSize: 16, ...PPT_FONT_STYLES.h3 },
-  { key: 'h4',       labelZh: '标题 4',  labelEn: 'Heading 4',   previewSize: 15, ...PPT_FONT_STYLES.h4 },
-  { key: 'body',     labelZh: '正文',    labelEn: 'Body',        previewSize: 14, ...PPT_FONT_STYLES.body, divider: true },
-  { key: 'caption',  labelZh: '注释',    labelEn: 'Caption',     previewSize: 13, ...PPT_FONT_STYLES.caption },
-  { key: 'footnote', labelZh: '脚注',    labelEn: 'Footnote',    previewSize: 12, ...PPT_FONT_STYLES.footnote },
+  { key: 'title', labelZh: '标题', labelEn: 'Title', fontSize: 32, fontWeight: '700', color: '#1f2937', previewSize: 26 },
+  { key: 'heading', labelZh: '标题', labelEn: 'Heading', fontSize: 24, fontWeight: '600', color: '#1f2937', previewSize: 20 },
+  { key: 'body', labelZh: '正文', labelEn: 'Body', fontSize: 16, fontWeight: '400', color: '#1f2937', previewSize: 14 },
+  { key: 'caption', labelZh: '注释', labelEn: 'Caption', fontSize: 13, fontWeight: '400', color: '#6b7280', previewSize: 13 },
 ];
 
 /** 根据当前字号匹配最接近的样式 key */
-const matchStyleKey = (fontSize: string | undefined): FontStyleLevel | null => {
+const matchStyleKey = (fontSize: string | undefined): string | null => {
   if (!fontSize) return null;
   const size = parseInt(fontSize, 10);
   if (isNaN(size)) return null;

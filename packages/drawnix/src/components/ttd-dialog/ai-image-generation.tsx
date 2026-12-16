@@ -97,9 +97,6 @@ interface AIImageGenerationProps {
   initialAspectRatio?: string;
   targetFrameId?: string;
   targetFrameDimensions?: { width: number; height: number };
-  pptSlideImage?: boolean;
-  pptSlidePrompt?: string;
-  pptReplaceElementId?: string;
   replaceElementId?: string;
   targetElementId?: string;
   anchorId?: string;
@@ -198,9 +195,6 @@ const AIImageGeneration = ({
   initialAspectRatio,
   targetFrameId,
   targetFrameDimensions,
-  pptSlideImage,
-  pptSlidePrompt,
-  pptReplaceElementId,
   replaceElementId,
   targetElementId,
   anchorId,
@@ -414,9 +408,6 @@ const AIImageGeneration = ({
       result: initialResultUrl,
       aspectRatio: initialAspectRatio,
       targetFrameId,
-      pptSlideImage,
-      pptSlidePrompt,
-      pptReplaceElementId,
     });
 
     // Skip if we've already processed these exact props
@@ -451,9 +442,6 @@ const AIImageGeneration = ({
     initialResultUrl,
     initialAspectRatio,
     targetFrameId,
-    pptSlideImage,
-    pptSlidePrompt,
-    pptReplaceElementId,
     isManualEdit,
     currentModel,
   ]);
@@ -631,16 +619,8 @@ const AIImageGeneration = ({
     [imageHistory, language, promptHistoryVersion]
   );
 
-  const isPptSlidePromptContext = Boolean(
-    pptSlideImage || pptSlidePrompt?.trim()
-  );
-
   // 保存提示词到历史记录（去重）
   const savePromptToHistory = (promptText: string) => {
-    if (isPptSlidePromptContext) {
-      return;
-    }
-
     const dimensions = {
       width: typeof width === 'string' ? parseInt(width) || 1024 : width,
       height: typeof height === 'string' ? parseInt(height) || 1024 : height,
@@ -849,9 +829,6 @@ const AIImageGeneration = ({
                 getAutoInsertValue(LS_KEYS.AI_IMAGE_AUTO_INSERT),
               targetFrameId,
               targetFrameDimensions,
-              pptSlideImage,
-              pptSlidePrompt,
-              pptReplaceElementId,
               replaceElementId,
               targetElementId,
               anchorId,
@@ -937,9 +914,6 @@ const AIImageGeneration = ({
           assetMetadata,
           targetFrameId,
           targetFrameDimensions,
-          pptSlideImage,
-          pptSlidePrompt,
-          pptReplaceElementId,
           replaceElementId,
           targetElementId,
           anchorId,

@@ -19,10 +19,8 @@ import { useChatDrawerControl } from '../../contexts/ChatDrawerContext';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover/popover';
 import { Z_INDEX } from '../../constants/z-index';
 import { useI18n } from '../../i18n';
-import { fitAllPPTFrames, fitFrame } from '../../utils/fit-frame';
+import { fitAllFrames, fitFrame } from '../../utils/fit-frame';
 import { HoverTip } from '../shared/hover';
-import { isFrameElement } from '../../types/frame.types';
-import { requestOpenPPTEditor } from '../../services/ppt/ppt-ui-events';
 import './view-navigation.scss';
 
 export interface ViewNavigationProps {
@@ -103,32 +101,16 @@ export const ViewNavigation: React.FC<ViewNavigationProps> = ({
     setZoomMenuOpen(false);
   }, [board]);
 
-  const openPPTEditorIfNoFrame = useCallback((): boolean => {
-    const hasFrame = board.children.some(isFrameElement);
-    if (hasFrame) {
-      return false;
-    }
-
-    requestOpenPPTEditor({ viewMode: 'slides' });
-    return true;
-  }, [board]);
-
   // 自适应 Frame：将选中的 Frame（或第一个 Frame）缩放到可视区域完整显示
   const handleFitFrame = useCallback(() => {
     setZoomMenuOpen(false);
-    if (openPPTEditorIfNoFrame()) {
-      return;
-    }
     fitFrame(board);
-  }, [board, openPPTEditorIfNoFrame]);
+  }, [board]);
 
-  const handleFitPPTGlobal = useCallback(() => {
+  const handleFitAllFrames = useCallback(() => {
     setZoomMenuOpen(false);
-    if (openPPTEditorIfNoFrame()) {
-      return;
-    }
-    fitAllPPTFrames(board);
-  }, [board, openPPTEditorIfNoFrame]);
+    fitAllFrames(board);
+  }, [board]);
 
   // 手动切换 minimap 展开状态
   const toggleMinimap = useCallback(() => {
@@ -296,10 +278,10 @@ export const ViewNavigation: React.FC<ViewNavigationProps> = ({
               </button>
               <button
                 className="zoom-menu-item"
-                onClick={handleFitPPTGlobal}
-                data-track="view_nav_zoom_fit_ppt_global"
+                onClick={handleFitAllFrames}
+                data-track="view_nav_zoom_fit_frames"
               >
-                <span className="zoom-menu-item__label">{t('zoom.fitPPTGlobal')}</span>
+                <span className="zoom-menu-item__label">{t('zoom.fitAllFrames')}</span>
               </button>
               <button
                 className="zoom-menu-item"

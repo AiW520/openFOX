@@ -1,6 +1,6 @@
 import { getMediaTypeForTool, type MediaModelType } from '../../services/agent/media-model-routing';
 
-export type SkillOutputType = 'image' | 'text' | 'video' | 'audio' | 'ppt';
+export type SkillOutputType = 'image' | 'text' | 'video' | 'audio';
 export type SkillMediaType = MediaModelType;
 
 export interface SkillMediaLike {
@@ -27,10 +27,6 @@ export function normalizeSkillOutputType(
 export function inferSkillMediaTypes(skill?: SkillMediaLike | null): SkillMediaType[] {
   if (!skill) {
     return [];
-  }
-
-  if (skill.mcpTool === 'generate_ppt_explainer_video') {
-    return ['image', 'video'];
   }
 
   const outputMediaType = normalizeSkillOutputType(skill.outputType);
@@ -77,13 +73,11 @@ function getMediaToolNames(mediaType: SkillMediaType): string[] {
         'generate_grid_image',
         'generate_photo_wall',
         'generate_inspiration_board',
-        'generate_ppt_explainer_video',
       ];
     case 'video':
       return [
         'generate_video',
         'generate_long_video',
-        'generate_ppt_explainer_video',
       ];
     case 'audio':
       return ['generate_audio'];

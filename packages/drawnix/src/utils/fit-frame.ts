@@ -174,10 +174,10 @@ export function fitFrame(board: PlaitBoard): boolean {
 }
 
 /**
- * 将视口自适应到所有 PPT 页面（Frame）的联合边界
+ * 将视口自适应到所有 Frame 的联合边界
  * @returns 是否成功定位到页面全局范围
  */
-export function fitAllPPTFrames(board: PlaitBoard): boolean {
+export function fitAllFrames(board: PlaitBoard): boolean {
   const frameBounds = getAllFrameBounds(board);
   if (!frameBounds) return false;
 

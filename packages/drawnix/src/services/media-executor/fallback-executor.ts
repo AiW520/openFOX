@@ -91,7 +91,7 @@ import {
   shouldUseStrictTaskInvocationRoute,
 } from '../task-invocation-route';
 import { isVirtualMediaUrl } from '../../utils/virtual-media-url';
-import { isPptExplainerTask } from '../ppt-explainer/validation';
+import { isRemovedPptTask } from '../../utils/task-utils';
 import {
   attachImageRecoveryRequestId,
   buildImageRecoveryUrl,
@@ -1547,7 +1547,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
   /**
    * 恢复未完成的任务（例如页面刷新导致中断的任务）
    * 仅恢复有 remoteId 且状态为 processing 的通用视频任务
-   * PPT 讲解任务由专用编排器恢复。
+   * 历史专用任务由其原有能力恢复。
    *
    * @param onTaskUpdate - 任务状态更新回调
    * @param tasksFromMemory - 可选，从内存中传入的任务列表（避免 IndexedDB 读取竞态）
@@ -1585,7 +1585,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       const videoTasks = pendingTasks.filter(
         (t) =>
           t.type === 'video' &&
-          !isPptExplainerTask(t) &&
+          !isRemovedPptTask(t) &&
           t.remoteId &&
           t.status === TaskStatus.PROCESSING
       );
@@ -1594,14 +1594,14 @@ export class FallbackMediaExecutor implements IMediaExecutor {
       for (const t of pendingTasks) {
         const isVideo = t.type === 'video';
         const hasRemoteId = !!t.remoteId;
-        const isPptExplainer = isPptExplainerTask(t);
-        const willResume = isVideo && !isPptExplainer && hasRemoteId;
+        const isRemovedPpt = isRemovedPptTask(t);
+        const willResume = isVideo && !isRemovedPpt && hasRemoteId;
         console.warn(
           `[FallbackMediaExecutor]   task=${t.id} type=${t.type} remoteId=${
             t.remoteId || 'none'
           } → ${willResume ? 'RESUME' : 'SKIP'}${
             !isVideo ? ' (not video)' : ''
-          }${isPptExplainer ? ' (ppt explainer)' : ''}${
+          }${isRemovedPpt ? ' (removed legacy task)' : ''}${
             !hasRemoteId ? ' (no remoteId)' : ''
           }`
         );

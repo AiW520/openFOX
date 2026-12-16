@@ -113,7 +113,6 @@ import {
 } from '../../types/asset.types';
 import { MediaLibraryModal } from '../media-library/MediaLibraryModal';
 import { ModelDropdown } from './ModelDropdown';
-import { PptExplainerDialog } from './PptExplainerDialog';
 import { ModelHealthBadge } from '../shared/ModelHealthBadge';
 import { HoverTip } from '../shared/hover';
 import { ParametersDropdown } from './ParametersDropdown';
@@ -167,8 +166,6 @@ import { setCanvasBoard as setMcpCanvasBoard } from '../../mcp/tools/canvas-inse
 import { setBoard } from '../../mcp/tools/shared';
 import { setCapabilitiesBoard } from '../../services/sw-capabilities/handler';
 import { initializeLongVideoChainService } from '../../services/long-video-chain-service';
-import { createPptExplainerTask } from '../../services/ppt-explainer/creation-service';
-import type { PptExplainerCreateSourceKind } from '../../services/ppt-explainer/types';
 import { gridImageService } from '../../services/photo-wall';
 import type { MCPTaskResult } from '../../mcp/types';
 import { parseAIInput, type GenerationType } from '../../utils/ai-input-parser';
@@ -197,7 +194,6 @@ import {
 import { knowledgeBaseService } from '../../services/knowledge-base-service';
 import { externalSkillService } from '../../services/external-skill-service';
 import {
-  createSettingsInvocationPlanResolver,
   getTextBindingMaxImageCount,
   resolveInvocationPlanFromRoute,
   supportsTextBindingImageInput,
@@ -806,20 +802,6 @@ interface GenerationRequestOverride {
   appendToCurrentChatSession?: boolean;
   targetSessionId?: string | null;
   knowledgeContextRefs?: KnowledgeContextRef[];
-}
-
-function filterExecutablePptModels(
-  type: 'image' | 'video',
-  models: ModelConfig[],
-  resolvePlan: ReturnType<typeof createSettingsInvocationPlanResolver>
-): ModelConfig[] {
-  return models.filter((model) => {
-    const modelRef = getModelRefFromConfig(model);
-    const plan = resolvePlan(type, modelRef || model.id);
-    return Boolean(
-      plan?.provider.baseUrl.trim() && plan.provider.apiKey.trim()
-    );
-  });
 }
 
 function getPromptLengthBucket(length: number): string {
@@ -2198,12 +2180,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     const [canvasAssociationTrigger, setCanvasAssociationTrigger] =
       useState<CanvasAssociationTrigger | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false); // 防止快速重复点击（3秒防抖）
-    const [pptExplainerDialogOpen, setPptExplainerDialogOpen] = useState(false);
-    const [pptExplainerInitialSource, setPptExplainerInitialSource] =
-      useState<PptExplainerCreateSourceKind>();
-    const [pptExplainerFrameIds, setPptExplainerFrameIds] = useState<
-      string[] | undefined
-    >();
     const submitLockRef = useRef(false);
     const submitCooldownRef = useRef<NodeJS.Timeout | null>(null); // 提交冷却定时器
     const [isFocused, setIsFocused] = useState(false);
@@ -2246,30 +2222,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     const [selectedSkillMediaTypes, setSelectedSkillMediaTypes] = useState<
       SkillMediaType[]
     >([]);
-    const usesStrictPptModels =
-      selectedSkillId === 'generate_ppt_explainer_video' &&
-      (generationType === 'agent' || pptExplainerDialogOpen);
-    // Build one routing snapshot only while the PPT skill or dialog is in use.
-    const executablePptModels = useMemo(() => {
-      if (!usesStrictPptModels) {
-        return { image: configuredImageModels, video: configuredVideoModels };
-      }
-      const resolvePlan = createSettingsInvocationPlanResolver();
-      return {
-        image: filterExecutablePptModels(
-          'image',
-          configuredImageModels,
-          resolvePlan
-        ),
-        video: filterExecutablePptModels(
-          'video',
-          configuredVideoModels,
-          resolvePlan
-        ),
-      };
-    }, [usesStrictPptModels, configuredImageModels, configuredVideoModels]);
-    const executablePptImageModels = executablePptModels.image;
-    const executablePptVideoModels = executablePptModels.video;
     const visibleImageModels = useMemo(() => {
       if (generationType !== 'image') {
         return imageModels;
@@ -2355,12 +2307,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       return pinnedModel ? [pinnedModel, ...textModels] : textModels;
     }, [generationType, selectedModel, selectedModelRef, textModels]);
     const visibleAgentImageModels = useMemo(() => {
-      const availableModels = usesStrictPptModels
-        ? executablePptImageModels
-        : imageModels;
-      if (usesStrictPptModels) {
-        return availableModels;
-      }
+      const availableModels = imageModels;
       const currentMatch = findMatchingSelectableModel(
         availableModels,
         selectedAgentImageModel,
@@ -2377,19 +2324,12 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       );
       return pinnedModel ? [pinnedModel, ...availableModels] : availableModels;
     }, [
-      executablePptImageModels,
       imageModels,
       selectedAgentImageModel,
       selectedAgentImageModelRef,
-      usesStrictPptModels,
     ]);
     const visibleAgentVideoModels = useMemo(() => {
-      const availableModels = usesStrictPptModels
-        ? executablePptVideoModels
-        : videoModels;
-      if (usesStrictPptModels) {
-        return availableModels;
-      }
+      const availableModels = videoModels;
       const currentMatch = findMatchingSelectableModel(
         availableModels,
         selectedAgentVideoModel,
@@ -2408,8 +2348,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     }, [
       selectedAgentVideoModel,
       selectedAgentVideoModelRef,
-      usesStrictPptModels,
-      executablePptVideoModels,
       videoModels,
     ]);
     const visibleAgentAudioModels = useMemo(() => {
@@ -2880,12 +2818,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         selectedModelId: string,
         selectedRef: ModelRef | null,
         setModelId: (modelId: string) => void,
-        setModelRef: (modelRef: ModelRef | null) => void,
-        clearWhenUnavailable = false
+        setModelRef: (modelRef: ModelRef | null) => void
       ) => {
-        const currentModelConfig = clearWhenUnavailable
-          ? findExactSelectableModel(models, selectedModelId, selectedRef)
-          : findMatchingSelectableModel(models, selectedModelId, selectedRef);
+        const currentModelConfig = findMatchingSelectableModel(models, selectedModelId, selectedRef);
         if (currentModelConfig) {
           return;
         }
@@ -2894,9 +2829,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         if (nextModelConfig) {
           setModelId(nextModelConfig.id);
           setModelRef(getModelRefFromConfig(nextModelConfig));
-        } else if (clearWhenUnavailable && (selectedModelId || selectedRef)) {
-          setModelId('');
-          setModelRef(null);
         }
       };
 
@@ -2906,8 +2838,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         selectedAgentImageModel,
         selectedAgentImageModelRef,
         setSelectedAgentImageModel,
-        setSelectedAgentImageModelRef,
-        usesStrictPptModels
+        setSelectedAgentImageModelRef
       );
       syncAgentMediaModel(
         'video',
@@ -2915,8 +2846,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         selectedAgentVideoModel,
         selectedAgentVideoModelRef,
         setSelectedAgentVideoModel,
-        setSelectedAgentVideoModelRef,
-        usesStrictPptModels
+        setSelectedAgentVideoModelRef
       );
       syncAgentMediaModel(
         'audio',
@@ -2934,7 +2864,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       selectedAgentImageModelRef,
       selectedAgentVideoModel,
       selectedAgentVideoModelRef,
-      usesStrictPptModels,
       visibleAgentAudioModels,
       visibleAgentImageModels,
       visibleAgentVideoModels,
@@ -3992,18 +3921,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             setSelectedSkillMediaTypes(inferSkillMediaTypes(systemSkill));
           }
         }
-        if (detail?.pptExplainerSource) {
-          setPptExplainerInitialSource(detail.pptExplainerSource);
-        }
-        if (detail?.openPptExplainer) {
-          setPptExplainerFrameIds(
-            detail.pptExplainerFrameIds?.length
-              ? [...detail.pptExplainerFrameIds]
-              : undefined
-          );
-          setPptExplainerDialogOpen(true);
-        }
-
         focusInput();
       };
 
@@ -5453,14 +5370,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       [clearTriggerSymbol, generationNodeEditor.activeRef]
     );
 
-    const handleCreatePptExplainerTask = useCallback(
-      async (input: Parameters<typeof createPptExplainerTask>[0]) => {
-        onEnableRuntime?.();
-        return createPptExplainerTask(input);
-      },
-      [onEnableRuntime]
-    );
-
     // Handle generation
     const handleGenerate = useCallback(
       async (
@@ -5725,15 +5634,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           ? override.knowledgeContextRefs || []
           : knowledgeContextRefs;
         const trimmedPrompt = effectivePrompt.trim();
-
-        if (
-          !override &&
-          effectiveGenerationType === 'agent' &&
-          selectedSkillId === 'generate_ppt_explainer_video'
-        ) {
-          setPptExplainerDialogOpen(true);
-          return;
-        }
 
         if (
           !trimmedPrompt &&
@@ -6381,8 +6281,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                         | 'image'
                         | 'text'
                         | 'video'
-                        | 'audio'
-                        | 'ppt') || undefined;
+                        | 'audio') || undefined;
                     workflow = await convertSkillFlowToWorkflow(
                       parsedParams,
                       {
@@ -8398,13 +8297,10 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         selectedModelRef?.profileId,
       ]
     );
-    const isPptExplainerSkillSelected =
-      generationType === 'agent' && usesStrictPptModels;
     const canGenerate =
       !(generationType === 'audio' && isUnavailableSunoModel(selectedModel)) &&
       !canvasAssociationTrigger &&
-      (isPptExplainerSkillSelected ||
-        (generationType === 'audio' && (isSunoV2Model(selectedModel) || isSunoNativeModel(selectedModel))) ||
+      ((generationType === 'audio' && (isSunoV2Model(selectedModel) || isSunoNativeModel(selectedModel))) ||
         prompt.trim().length > 0 ||
         generationContent.length > 0 ||
         canvasAssociationRefs.length > 0);
@@ -8950,35 +8846,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     return (
       <>
         {confirmDialog}
-        {pptExplainerDialogOpen ? (
-          <PptExplainerDialog
-            open
-            sourceBoardId={currentBoardId}
-            initialTopic={promptRef.current}
-            initialSource={pptExplainerInitialSource}
-            currentPptFrameIds={pptExplainerFrameIds}
-            textModel={selectedModel}
-            textModelRef={selectedModelRef}
-            imageModel={selectedAgentImageModel}
-            imageModelRef={selectedAgentImageModelRef}
-            imageModels={visibleAgentImageModels}
-            onImageModelChange={(modelId, modelRef) =>
-              handleAgentMediaModelSelect('image', modelId, modelRef)
-            }
-            videoModel={selectedAgentVideoModel}
-            videoModelRef={selectedAgentVideoModelRef}
-            videoModels={visibleAgentVideoModels}
-            onVideoModelChange={(modelId, modelRef) =>
-              handleAgentMediaModelSelect('video', modelId, modelRef)
-            }
-            onCreate={handleCreatePptExplainerTask}
-            onClose={() => {
-              setPptExplainerDialogOpen(false);
-              setPptExplainerInitialSource(undefined);
-              setPptExplainerFrameIds(undefined);
-            }}
-          />
-        ) : null}
         <div
           ref={containerRef}
           className={classNames(
@@ -9213,21 +9080,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                           ? '选择图片模型 (↑↓ Tab)'
                           : 'Select image model (↑↓ Tab)'
                       }
-                      emptyTriggerLabel={
-                        usesStrictPptModels
-                          ? language === 'zh'
-                            ? '暂无已配置图片模型'
-                            : 'No configured image model'
-                          : undefined
-                      }
-                      emptyText={
-                        usesStrictPptModels
-                          ? language === 'zh'
-                            ? '请先在供应商设置中获取并勾选图片模型'
-                            : 'Get and select an image model in provider settings first'
-                          : undefined
-                      }
-                      strictModelList={usesStrictPptModels}
                     />
                   )}
 
@@ -9254,21 +9106,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                           ? '选择视频模型 (↑↓ Tab)'
                           : 'Select video model (↑↓ Tab)'
                       }
-                      emptyTriggerLabel={
-                        usesStrictPptModels
-                          ? language === 'zh'
-                            ? '暂无已配置视频模型'
-                            : 'No configured video model'
-                          : undefined
-                      }
-                      emptyText={
-                        usesStrictPptModels
-                          ? language === 'zh'
-                            ? '请先在供应商设置中获取并勾选视频模型'
-                            : 'Get and select a video model in provider settings first'
-                          : undefined
-                      }
-                      strictModelList={usesStrictPptModels}
                     />
                   )}
 

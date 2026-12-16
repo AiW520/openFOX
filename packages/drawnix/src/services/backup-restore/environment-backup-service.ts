@@ -86,8 +86,6 @@ const localStorageExactKeys = new Set<string>([
   'ai_model_selection_cache',
   'project-drawer-width',
   'project-drawer-active-tab',
-  'ppt-frame-layout-columns',
-  'aitu:ppt-editor-view-mode',
   'aitu-pinned-tools',
   'aitu-tool-pin-preferences',
   'toolbar-left',

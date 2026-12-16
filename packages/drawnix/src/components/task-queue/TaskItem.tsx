@@ -36,11 +36,7 @@ import {
 } from '../../types/character.types';
 import { RetryImage } from '../retry-image';
 import { TaskImagePreview } from './TaskImagePreview';
-import {
-  getPptExplainerModelLabel,
-  getPptExplainerStageText,
-  TaskProgressOverlay,
-} from './TaskProgressOverlay';
+import { TaskProgressOverlay } from './TaskProgressOverlay';
 import { useThumbnailUrl } from '../../hooks/useThumbnailUrl';
 import {
   getLyricsPreview,
@@ -266,37 +262,9 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
     const isCancelled = task.status === TaskStatus.CANCELLED;
     const isRetryable =
       (isFailed || isCancelled) && task.params.agentAnalysis !== true;
-    const pptExplainerStage = task.params.pptExplainer?.stage;
-    const pptExplainerDiagnostics = task.params.pptExplainer?.diagnostics || [];
-    const latestPptExplainerDiagnostic =
-      pptExplainerDiagnostics[pptExplainerDiagnostics.length - 1];
-    const isCurrentCompositionDiagnostic = [
-      '正在以原 PPT',
-      '实时录制',
-      '已完成',
-      '正在校验',
-    ].some((prefix) => latestPptExplainerDiagnostic?.startsWith(prefix));
-    const pptExplainerStatusText =
-      (pptExplainerStage === 'finalizing' && isCurrentCompositionDiagnostic) ||
-      latestPptExplainerDiagnostic?.includes('正在重试')
-        ? latestPptExplainerDiagnostic
-        : undefined;
-    const pptExplainerStageText = getPptExplainerStageText(pptExplainerStage);
-    const statusLabel =
-      (task.status === TaskStatus.PENDING ||
-        task.status === TaskStatus.PROCESSING) &&
-      pptExplainerStageText
-        ? pptExplainerStageText
-        : getStatusLabel(task.status);
-    const modelLabel = getPptExplainerModelLabel(
-      pptExplainerStage,
-      task.params.model
-    );
-    const shouldShowProgressOverlay = Boolean(
-      task.status === TaskStatus.PROCESSING ||
-        (task.status === TaskStatus.PENDING &&
-          pptExplainerStage === 'review_pending')
-    );
+    const statusLabel = getStatusLabel(task.status);
+    const modelLabel = task.params.model;
+    const shouldShowProgressOverlay = task.status === TaskStatus.PROCESSING;
 
     // 使用传入的布局模式，如果没有传入则使用内部的 ResizeObserver（兼容旧用法）
     const isCompactLayout =
@@ -638,8 +606,6 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(
                       realProgress={task.progress}
                       startedAt={task.startedAt}
                       mediaUrl={previewMediaUrl}
-                      pptExplainerStage={pptExplainerStage}
-                      pptExplainerStatusText={pptExplainerStatusText}
                     />
                   )
                 ) : (

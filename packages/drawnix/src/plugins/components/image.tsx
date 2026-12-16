@@ -1,6 +1,4 @@
 import type { ImageProps } from '@plait/common';
-import { RectangleClient } from '@plait/core';
-import { Loading, MessagePlugin } from 'tdesign-react';
 import classNames from 'classnames';
 import {
   useCallback,
@@ -9,14 +7,6 @@ import {
   useState,
 } from 'react';
 import { Video } from './video';
-import { generateImage } from '../../mcp/tools/image-generation';
-import { getImageRegion } from '../../services/ppt';
-import {
-  insertMediaIntoFrame,
-  removePPTImagePlaceholder,
-  setFramePPTImageStatus,
-  setPPTImagePlaceholderStatus,
-} from '../../utils/frame-insertion-utils';
 import {
   clearVirtualUrlImageError,
   handleVirtualUrlImageError,
@@ -198,7 +188,6 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
   const externalImageRetryTimerRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const svgOverlayRef = useRef<Image3DOverlayRef | null>(null);
-  const pptImageGenerationLockRef = useRef(false);
   const [resolvedImageUrl, setResolvedImageUrl] = useState(props.imageItem.url);
 
   const clearSWRecovery = useCallback(() => {
@@ -423,13 +412,6 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
   }, []);
 
   const elementData = props.element as any;
-  const pptStatus = elementData?.pptImageStatus as
-    | 'placeholder'
-    | 'loading'
-    | 'generated'
-    | undefined;
-  const pptPrompt = elementData?.pptImagePrompt as string | undefined;
-  const pptFrameId = elementData?.frameId as string | undefined;
   const isLegacyAudioElement =
     elementData?.isAudio === true ||
     elementData?.audioType === 'music-card' ||
@@ -635,95 +617,6 @@ export const Image: React.FC<ImageProps> = (props: ImageProps) => {
     props.imageItem.url,
     resolvedImageUrl,
   ]);
-
-  const handlePPTImageGenerate = useCallback(async () => {
-    if (
-      !props.board ||
-      !pptFrameId ||
-      !pptPrompt ||
-      pptStatus === 'loading' ||
-      pptImageGenerationLockRef.current
-    )
-      return;
-
-    pptImageGenerationLockRef.current = true;
-    setPPTImagePlaceholderStatus(props.board, pptFrameId, 'loading');
-    setFramePPTImageStatus(props.board, pptFrameId, 'loading');
-
-    try {
-      const result = await generateImage({
-        prompt: pptPrompt,
-        size: '16x9',
-      });
-
-      if (result.success && (result.data as any)?.url) {
-        removePPTImagePlaceholder(props.board, pptFrameId);
-
-        const frame = props.board.children.find(
-          (el: any) => el.id === pptFrameId
-        );
-        if (frame) {
-          const frameRect = RectangleClient.getRectangleByPoints(frame.points!);
-          const imgRegion = getImageRegion({
-            x: frameRect.x,
-            y: frameRect.y,
-            width: frameRect.width,
-            height: frameRect.height,
-          });
-          await insertMediaIntoFrame(
-            props.board,
-            (result.data as any).url,
-            'image',
-            pptFrameId,
-            { width: frameRect.width, height: frameRect.height },
-            { width: 800, height: 450 },
-            imgRegion
-          );
-        }
-        setFramePPTImageStatus(props.board, pptFrameId, 'generated');
-      } else {
-        setPPTImagePlaceholderStatus(props.board, pptFrameId, 'placeholder');
-        setFramePPTImageStatus(props.board, pptFrameId, 'placeholder');
-        MessagePlugin.error(result.error || '图片生成失败');
-      }
-    } catch (error: any) {
-      setPPTImagePlaceholderStatus(props.board, pptFrameId, 'placeholder');
-      setFramePPTImageStatus(props.board, pptFrameId, 'placeholder');
-      MessagePlugin.error(error?.message || '图片生成失败');
-    } finally {
-      pptImageGenerationLockRef.current = false;
-    }
-  }, [props.board, pptFrameId, pptPrompt, pptStatus]);
-
-  if (elementData?.pptImagePlaceholder) {
-    const isLoading = pptStatus === 'loading';
-
-    return (
-      <div
-        className="ppt-image-placeholder"
-        onClick={isLoading ? undefined : handlePPTImageGenerate}
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexDirection: 'column',
-          gap: '8px',
-          borderRadius: '8px',
-          border: '1px dashed #d9d9d9',
-          backgroundColor: 'rgba(245,245,245,0.85)',
-          color: '#999',
-          fontSize: '13px',
-          cursor: isLoading ? 'default' : 'pointer',
-          userSelect: 'none',
-        }}
-      >
-        {isLoading ? <Loading size="small" /> : null}
-        <span>{isLoading ? '生成配图中…' : '点击生成配图'}</span>
-      </div>
-    );
-  }
 
   // 如果是视频元素，使用视频组件渲染
   if (isVideo) {

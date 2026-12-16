@@ -110,9 +110,7 @@ export type PromptAnalyticsType =
   | 'video'
   | 'audio'
   | 'text'
-  | 'agent'
-  | 'ppt-common'
-  | 'ppt-slide';
+  | 'agent';
 
 export interface PromptAnalyticsSummary {
   has_prompt: boolean;

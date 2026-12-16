@@ -172,12 +172,6 @@ export const AI_COLD_START_SUGGESTIONS: Record<'zh' | 'en', ColdStartSuggestion[
       tips: '调用1次文本模型，生成可编辑的流程图',
       modelType: 'agent',
     },
-    {
-      content: '生成一份关于AI产品规划的PPT',
-      scene: 'PPT演示',
-      tips: '调用1次文本模型生成大纲，并自动布局为多页幻灯片',
-      modelType: 'agent',
-    }
   ],
   en: [
     {
@@ -204,12 +198,6 @@ export const AI_COLD_START_SUGGESTIONS: Record<'zh' | 'en', ColdStartSuggestion[
       tips: '1 text model for an editable flowchart',
       modelType: 'agent',
     },
-    {
-      content: 'Generate a PPT about AI product planning',
-      scene: 'PPT slides',
-      tips: '1 text model for outline and auto layout into multi-page slides',
-      modelType: 'agent',
-    },
   ],
 };
 
@@ -220,9 +208,7 @@ export type PromptGenerationType =
   | 'video'
   | 'audio'
   | 'text'
-  | 'agent'
-  | 'ppt-common'
-  | 'ppt-slide';
+  | 'agent';
 export type PromptPreviewExample =
   | {
       kind: 'image';
@@ -281,8 +267,6 @@ export const getDefaultPromptsByGenerationType = (
       return getTextPrompts(language);
     case 'agent':
       return getAgentPrompts(language);
-    case 'ppt-common':
-      return [];
     default:
       return [];
   }

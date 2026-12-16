@@ -189,9 +189,7 @@ export interface GenerationParams {
       | 'video'
       | 'audio'
       | 'text'
-      | 'agent'
-      | 'ppt-common'
-      | 'ppt-slide';
+      | 'agent';
     /** Lightweight tags such as Skill names */
     tags?: string[];
     /** Lightweight Knowledge Base note references used by this prompt */

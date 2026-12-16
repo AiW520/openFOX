@@ -27,23 +27,6 @@ interface JSZipCtor {
   new (): JSZipLike;
 }
 
-interface PptxLike {
-  layout?: string;
-  author?: string;
-  subject?: string;
-  title?: string;
-  defineLayout?: (layout: {
-    name: string;
-    width: number;
-    height: number;
-  }) => void;
-  addSlide: () => {
-    addText: (text: string, options?: Record<string, unknown>) => void;
-    addImage?: (options: Record<string, unknown>) => void;
-  };
-  write: (options: { outputType: 'blob' }) => Promise<Blob>;
-}
-
 interface JsPdfLike {
   text: (
     text: string | string[],
@@ -76,12 +59,6 @@ async function loadDownloadUtils(): Promise<DownloadUtilsModule> {
 
 async function loadJSZipModule(): Promise<{ default: JSZipCtor }> {
   return import('jszip') as unknown as Promise<{ default: JSZipCtor }>;
-}
-
-async function loadPptxModule(): Promise<{ default: new () => PptxLike }> {
-  return import('pptxgenjs') as unknown as Promise<{
-    default: new () => PptxLike;
-  }>;
 }
 
 async function loadJsPdfModule(): Promise<{
@@ -445,12 +422,6 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function getPptxPageSize(items: PageImageExportItem[]): Size {
-  const aspectRatio = getPresentationAspectRatio(items);
-  const width = 10;
-  return { width, height: width / aspectRatio };
-}
-
 function getPdfPageSize(items: PageImageExportItem[]): Size {
   const aspectRatio = getPresentationAspectRatio(items);
   const longSide = 297;
@@ -476,50 +447,6 @@ function getImageFormat(mimeType?: string): string {
     return 'WEBP';
   }
   return 'PNG';
-}
-
-export async function exportComicAsPptx(
-  record: ComicRecord,
-  options: ComicExportOptions = {}
-): Promise<void> {
-  const [{ default: PptxGenJS }, utils] = await Promise.all([
-    loadPptxModule(),
-    loadDownloadUtils(),
-  ]);
-  const files = buildComicExportFiles(record, options);
-  const imageSources = resolveComicImageSources(record, options.imageSources);
-  const imageItems = getRequiredImageExportItems(record, imageSources);
-  const pageSize = getPptxPageSize(imageItems);
-  const pptx = new PptxGenJS();
-  pptx.defineLayout?.({
-    name: 'COMIC_IMAGE_ONLY',
-    width: pageSize.width,
-    height: pageSize.height,
-  });
-  pptx.layout = 'COMIC_IMAGE_ONLY';
-  pptx.author = 'Aitu';
-  pptx.subject = 'Comic export';
-  pptx.title = record.title;
-
-  for (const { source } of imageItems) {
-    const blob = await fetchImageBlob(source, utils);
-    const data = await blobToDataUrl(blob);
-    const slide = pptx.addSlide();
-    const rect = calculateContainRect(
-      pageSize,
-      getImageContentSize(source, pageSize.width / pageSize.height)
-    );
-    slide.addImage?.({
-      data,
-      x: rect.x,
-      y: rect.y,
-      w: rect.width,
-      h: rect.height,
-    });
-  }
-
-  const blob = await pptx.write({ outputType: 'blob' });
-  utils.downloadFromBlob(blob, `${files.baseName}.pptx`);
 }
 
 export async function exportComicAsPdf(

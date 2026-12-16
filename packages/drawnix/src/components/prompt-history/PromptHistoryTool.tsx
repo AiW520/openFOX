@@ -48,8 +48,6 @@ const CATEGORY_OPTIONS: Array<{
   { value: 'audio', label: '音频' },
   { value: 'text', label: '文本' },
   { value: 'agent', label: 'Agent' },
-  { value: 'ppt-common', label: 'PPT公共' },
-  { value: 'ppt-slide', label: 'PPT页面' },
 ];
 
 type PromptDialogMode = 'create' | 'edit';

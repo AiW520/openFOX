@@ -23,7 +23,6 @@ export type ProviderProtocol =
   | 'kling.video'
   | 'seedance.task'
   | 'happyhorse.video'
-  | 'tuzi.ppt-explainer'
   | (string & Record<never, never>);
 
 export type ProviderBindingConfidence = 'high' | 'medium' | 'low';
@@ -37,62 +36,6 @@ export type ProviderVideoResultMode = 'inline-url' | 'download-content';
 export type ProviderTextImageInputMode =
   | 'openai-image_url'
   | 'google-inline-data';
-
-export type ProviderPptExplainerSourceKind = 'topic' | 'current_ppt' | 'pptx';
-export type ProviderPptExplainerPresentationInput = 'pptx' | 'slide_images';
-export type ProviderPptExplainerPresenterMode =
-  | 'single_voice'
-  | 'dual_voice'
-  | 'single_avatar'
-  | 'dual_avatar';
-export type ProviderPptExplainerCancelMethod = 'DELETE' | 'POST';
-
-export interface ProviderPptExplainerResponsePaths {
-  status?: string;
-  error?: string;
-  remoteId?: string;
-  progress?: string;
-  finalVideoUrl?: string;
-}
-
-export interface ProviderPptExplainerStatusMapping {
-  queued: string[];
-  processing: string[];
-  completed: string[];
-  failed: string[];
-  cancelled?: string[];
-}
-
-export interface ProviderPptExplainerBindingMetadata {
-  capabilities: {
-    sources: ProviderPptExplainerSourceKind[];
-    presentationInputs: ProviderPptExplainerPresentationInput[];
-    presenterModes: ProviderPptExplainerPresenterMode[];
-    finalComposition: boolean;
-    /** Explicit opt-in: the binding clones a supplied sample before narration. */
-    referenceAudioVoiceCloning?: boolean;
-  };
-  /** Multipart mapping for voice-cloning samples. Required when capability is enabled. */
-  referenceAudio?: {
-    fieldName: string;
-    acceptedMimeTypes?: string[];
-  };
-  responsePaths: {
-    submit: ProviderPptExplainerResponsePaths & { remoteId: string };
-    poll: ProviderPptExplainerResponsePaths & {
-      status: string;
-      finalVideoUrl: string;
-    };
-    cancel?: ProviderPptExplainerResponsePaths;
-  };
-  statusMapping: ProviderPptExplainerStatusMapping;
-  progressScale?: 'percent' | 'ratio';
-  idempotencyHeader?: string;
-  cancel?: {
-    pathTemplate: string;
-    method: ProviderPptExplainerCancelMethod;
-  };
-}
 
 export interface ProviderVideoBindingMetadata {
   /** Optional channel limits; supportedParameters is informational, not a gate. */
@@ -143,7 +86,6 @@ export interface ProviderBindingMetadata {
   image?: ProviderImageBindingMetadata;
   video?: ProviderVideoBindingMetadata;
   audio?: ProviderAudioBindingMetadata;
-  pptExplainer?: ProviderPptExplainerBindingMetadata;
   /** Explicit opt-in for native semantic layer decomposition. */
   layerDecomposition?: {
     enabled: boolean;

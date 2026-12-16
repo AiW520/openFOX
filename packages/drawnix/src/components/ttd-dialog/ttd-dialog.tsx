@@ -228,9 +228,6 @@ const TTDDialogComponent = ({
     initialAspectRatio?: string; // 选中 Frame 时自动匹配的宽高比
     targetFrameId?: string; // 目标 Frame ID（用于将生成结果插入到 Frame 内部）
     targetFrameDimensions?: { width: number; height: number }; // Frame 尺寸
-    pptSlideImage?: boolean;
-    pptSlidePrompt?: string;
-    pptReplaceElementId?: string;
     replaceElementId?: string;
     targetElementId?: string;
     anchorId?: string;
@@ -263,9 +260,6 @@ const TTDDialogComponent = ({
         initialAspectRatio: imageDialogInitialData.initialAspectRatio,
         targetFrameId: imageDialogInitialData.targetFrameId,
         targetFrameDimensions: imageDialogInitialData.targetFrameDimensions,
-        pptSlideImage: imageDialogInitialData.pptSlideImage,
-        pptSlidePrompt: imageDialogInitialData.pptSlidePrompt,
-        pptReplaceElementId: imageDialogInitialData.pptReplaceElementId,
         replaceElementId: imageDialogInitialData.replaceElementId,
         targetElementId: imageDialogInitialData.targetElementId,
         anchorId: imageDialogInitialData.anchorId,
@@ -439,9 +433,6 @@ const TTDDialogComponent = ({
             initialAspectRatio: imageDialogInitialData.initialAspectRatio,
             targetFrameId: imageDialogInitialData.targetFrameId,
             targetFrameDimensions: imageDialogInitialData.targetFrameDimensions,
-            pptSlideImage: imageDialogInitialData.pptSlideImage,
-            pptSlidePrompt: imageDialogInitialData.pptSlidePrompt,
-            pptReplaceElementId: imageDialogInitialData.pptReplaceElementId,
             replaceElementId: imageDialogInitialData.replaceElementId,
             targetElementId: imageDialogInitialData.targetElementId,
             anchorId: imageDialogInitialData.anchorId,
@@ -889,9 +880,6 @@ const TTDDialogComponent = ({
               initialAspectRatio={resolvedAiImageData.initialAspectRatio}
               targetFrameId={resolvedAiImageData.targetFrameId}
               targetFrameDimensions={resolvedAiImageData.targetFrameDimensions}
-              pptSlideImage={resolvedAiImageData.pptSlideImage}
-              pptSlidePrompt={resolvedAiImageData.pptSlidePrompt}
-              pptReplaceElementId={resolvedAiImageData.pptReplaceElementId}
               replaceElementId={resolvedAiImageData.replaceElementId}
               targetElementId={resolvedAiImageData.targetElementId}
               anchorId={resolvedAiImageData.anchorId}

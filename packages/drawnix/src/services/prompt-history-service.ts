@@ -15,9 +15,7 @@ export type PromptHistoryCategory =
   | 'video'
   | 'audio'
   | 'text'
-  | 'agent'
-  | 'ppt-common'
-  | 'ppt-slide';
+  | 'agent';
 
 export type PromptHistoryResultPreview =
   | {
@@ -159,10 +157,6 @@ export function inferPromptHistoryCategory(
     return metaCategory;
   }
 
-  if (task.params.pptSlideImage || task.params.pptSlidePrompt?.trim()) {
-    return 'ppt-slide';
-  }
-
   if (task.type === TaskType.IMAGE) return 'image';
   if (task.type === TaskType.VIDEO) return 'video';
   if (task.type === TaskType.AUDIO) return 'audio';
@@ -200,7 +194,7 @@ export function buildPromptHistoryResultPreview(
     };
   }
 
-  if (category === 'image' || category === 'ppt-slide') {
+  if (category === 'image') {
     const url = result.thumbnailUrls?.[0] || result.thumbnailUrl || result.urls?.[0] || result.url;
     return url
       ? { kind: 'image', url, title: result.title }
@@ -263,7 +257,6 @@ export function taskSummaryToPromptHistoryRecord(
   const sentPrompt = compactText(
     stripKnowledgeContextFromPrompt(
       meta?.sentPrompt ||
-        (category === 'ppt-slide' ? task.params.pptSlidePrompt : undefined) ||
         task.params.prompt
     )
   );

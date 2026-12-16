@@ -132,11 +132,6 @@ import {
   type IdlePrefetchGroup,
 } from './utils/startup-prefetch';
 import { DRAWER_PIN_KEYS, getDrawerPinned } from './utils/drawer-pin';
-import {
-  PPT_EDITOR_OPEN_EVENT,
-  requestOpenPPTEditor,
-} from './services/ppt/ppt-ui-events';
-import { syncEditedPPTSlideImage } from './utils/frame-insertion-utils';
 import type { MediaLibraryModalProps } from './types/asset.types';
 import { SelectionMode } from './types/asset.types';
 import { normalizeLegacyCanvasLocation } from './utils/legacy-canvas-location';
@@ -277,26 +272,12 @@ export type DrawnixProps = {
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'>;
 
 const DEFAULT_IDLE_PREFETCH_GROUPS: IdlePrefetchGroup[] = [];
-const PROJECT_DRAWER_ACTIVE_TAB_KEY = 'project-drawer-active-tab';
-const PROJECT_DRAWER_PPT_EDIT_TAB = 'frames';
-
-const isProjectDrawerInPPTEditMode = (): boolean => {
-  try {
-    return (
-      localStorage.getItem(PROJECT_DRAWER_ACTIVE_TAB_KEY) ===
-      PROJECT_DRAWER_PPT_EDIT_TAB
-    );
-  } catch {
-    return false;
-  }
-};
-
 const shouldAutoCloseProjectDrawer = (): boolean => {
   return !getDrawerPinned(DRAWER_PIN_KEYS.project);
 };
 
 const shouldAutoCloseProjectDrawerOnCanvasClick = (): boolean =>
-  shouldAutoCloseProjectDrawer() && !isProjectDrawerInPPTEditMode();
+  shouldAutoCloseProjectDrawer();
 
 const shouldAutoCloseToolboxDrawer = (): boolean =>
   !getDrawerPinned(DRAWER_PIN_KEYS.toolbox);
@@ -560,24 +541,6 @@ export const Drawnix: React.FC<DrawnixProps> = ({
     setMediaLibraryOpen(false);
     setProjectDrawerOpen(true);
   }, [enableToolWindows, projectDrawerOpen]);
-
-  useEffect(() => {
-    const handleOpenPPTEditor = () => {
-      enableToolWindows(TOOL_WINDOW_GROUPS);
-      if (shouldAutoCloseToolboxDrawer()) {
-        setToolboxDrawerOpen(false);
-      }
-      if (shouldAutoCloseTaskDrawer()) {
-        setTaskPanelExpanded(false);
-      }
-      setMediaLibraryOpen(false);
-      setProjectDrawerOpen(true);
-    };
-
-    window.addEventListener(PPT_EDITOR_OPEN_EVENT, handleOpenPPTEditor);
-    return () =>
-      window.removeEventListener(PPT_EDITOR_OPEN_EVENT, handleOpenPPTEditor);
-  }, [enableToolWindows]);
 
   // 处理工具箱抽屉切换（互斥逻辑）
   const handleToolboxDrawerToggle = useCallback(() => {
@@ -919,13 +882,6 @@ export const Drawnix: React.FC<DrawnixProps> = ({
         const elementIds = selectedElements
           .map((el: any) => el.id)
           .filter(Boolean);
-
-        if (
-          selectedElements.some(isFrameElement) &&
-          (!projectDrawerOpen || !isProjectDrawerInPPTEditMode())
-        ) {
-          requestOpenPPTEditor();
-        }
 
         // 更新lastSelectedElementIds（包括清空的情况）
         // console.log('Selection changed, saving element IDs:', elementIds);
@@ -1465,7 +1421,6 @@ const DrawnixContent: React.FC<DrawnixContentProps> = ({
             } as any,
             [elementIndex]
           );
-          syncEditedPPTSlideImage(board, elementId, stableUrl);
         }
       } catch (error) {
         console.error('Failed to update image:', error);

@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Check, Zap, Plus, Image, Video, Presentation, Music } from 'lucide-react';
+import { ChevronDown, Check, Zap, Plus, Image, Video, Music } from 'lucide-react';
 import { ATTACHED_ELEMENT_CLASS_NAME } from '@plait/core';
 import { Z_INDEX } from '../../constants/z-index';
 import { SYSTEM_SKILLS, SKILL_AUTO_ID } from '../../constants/skills';
@@ -269,9 +269,6 @@ export const SkillDropdown: React.FC<SkillDropdownProps> = ({
                         )}
                         {option.outputType === 'video' && (
                           <Video size={12} className="skill-dropdown__item-image-icon" />
-                        )}
-                        {option.outputType === 'ppt' && (
-                          <Presentation size={12} className="skill-dropdown__item-image-icon" />
                         )}
                         {option.outputType === 'audio' && (
                           <Music size={12} className="skill-dropdown__item-image-icon" />

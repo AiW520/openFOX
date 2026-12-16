@@ -8,7 +8,6 @@ import React, {
 import {
   ArrowDown,
   ArrowUp,
-  Download,
   FileArchive,
   FileText,
   FileUp,
@@ -109,11 +108,7 @@ import {
   getComicScenarioPromptContext,
   isComicScenarioTemplatePrompt,
 } from './scenario-presets';
-import {
-  exportComicAsPdf,
-  exportComicAsPptx,
-  exportComicAsZip,
-} from './export-service';
+import { exportComicAsPdf, exportComicAsZip } from './export-service';
 import {
   DEFAULT_COMIC_IMAGE_SIZE,
   DEFAULT_COMIC_PAGE_COUNT,
@@ -715,7 +710,7 @@ const ComicCreator: React.FC = () => {
     total: number;
     message: string;
   }>({ running: false, stopping: false, current: 0, total: 0, message: '' });
-  const [exporting, setExporting] = useState<'zip' | 'pptx' | 'pdf' | null>(
+  const [exporting, setExporting] = useState<'zip' | 'pdf' | null>(
     null
   );
   const [libraryTargetPageId, setLibraryTargetPageId] = useState<string | null>(
@@ -2044,7 +2039,7 @@ const ComicCreator: React.FC = () => {
     }));
   }, [generationMode]);
 
-  const handleExport = useCallback(async (kind: 'zip' | 'pptx' | 'pdf') => {
+  const handleExport = useCallback(async (kind: 'zip' | 'pdf') => {
     const record = latestRecordRef.current;
     if (!record) return;
     const imageSources =
@@ -2071,7 +2066,6 @@ const ComicCreator: React.FC = () => {
     try {
       const options = { imageSources };
       if (kind === 'zip') await exportComicAsZip(record, options);
-      if (kind === 'pptx') await exportComicAsPptx(record, options);
       if (kind === 'pdf') await exportComicAsPdf(record, options);
       trackComicCreatorEvent('export', {
         status: 'success',
@@ -2953,14 +2947,6 @@ const ComicCreator: React.FC = () => {
             >
               <FileArchive size={24} />
               <span>{exporting === 'zip' ? '导出中...' : 'ZIP'}</span>
-            </button>
-            <button
-              className="comic-export-card"
-              disabled={!!exporting || generatedImageCount === 0}
-              onClick={() => void handleExport('pptx')}
-            >
-              <Download size={24} />
-              <span>{exporting === 'pptx' ? '导出中...' : 'PPTX'}</span>
             </button>
             <button
               className="comic-export-card"

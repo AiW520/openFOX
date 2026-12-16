@@ -12,7 +12,6 @@ export enum InspirationCategory {
   IMAGE = '图片生成',
   MINDMAP = '思维导图',
   FLOWCHART = '流程图',
-  PPT = 'PPT大纲',
   GRID = '宫格图',
   SVG = 'SVG矢量图',
 }

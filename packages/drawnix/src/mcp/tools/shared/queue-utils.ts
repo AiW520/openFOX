@@ -35,9 +35,6 @@ export interface BaseGenerationParams {
   autoInsertToCanvas?: boolean;
   targetFrameId?: string;
   targetFrameDimensions?: { width: number; height: number };
-  pptSlideImage?: boolean;
-  pptSlidePrompt?: string;
-  pptReplaceElementId?: string;
   promptMeta?: PromptLineageMeta;
   workflowGenerationTarget?: unknown;
 }

@@ -20,8 +20,6 @@ export type PromptOptimizationScenarioId =
   | 'ai-input.agent'
   | 'tool.image'
   | 'tool.video'
-  | 'ppt.common'
-  | 'ppt.slide'
   | 'music.create-song';
 
 export interface PromptOptimizationScenario {
@@ -110,24 +108,6 @@ const SCENARIOS: Record<PromptOptimizationScenarioId, PromptOptimizationScenario
     noteTitle: '工具-视频生成',
     focus: '面向视频生成工具，突出镜头序列、运动方式、时长、首尾帧关系、主体一致性和节奏。',
   },
-  'ppt.common': {
-    id: 'ppt.common',
-    name: 'PPT 公共提示词',
-    type: 'image',
-    historyType: 'ppt-common',
-    defaultMode: 'polish',
-    noteTitle: 'PPT-公共提示词',
-    focus: '优化整套 PPT 的统一视觉方向、受众、版式规则、品牌语气、图文密度和风格约束。',
-  },
-  'ppt.slide': {
-    id: 'ppt.slide',
-    name: 'PPT 单页提示词',
-    type: 'image',
-    historyType: 'image',
-    defaultMode: 'structured',
-    noteTitle: 'PPT-单页提示词',
-    focus: '优化单页幻灯片的页面目标、标题层级、内容区块、视觉重点、版式和生成可控性。',
-  },
   'music.create-song': {
     id: 'music.create-song',
     name: '爆款音乐歌曲创作',
@@ -149,7 +129,6 @@ const FALLBACK_SCENARIO_BY_TYPE: Record<PromptOptimizeType, PromptOptimizationSc
 const VISUAL_STRUCTURED_PROMPT_SCENARIOS = new Set<PromptOptimizationScenarioId>([
   'ai-input.image',
   'tool.image',
-  'ppt.slide',
 ]);
 
 function getSourceUrl(scenarioId: PromptOptimizationScenarioId): string {

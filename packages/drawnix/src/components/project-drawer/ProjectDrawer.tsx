@@ -60,10 +60,6 @@ import { FramePanel } from './FramePanel';
 import { LayerPanel } from './LayerPanel';
 import { DRAWER_PIN_KEYS } from '../../utils/drawer-pin';
 import type { MediaLibraryConfig } from '../../types/asset.types';
-import {
-  PPT_EDITOR_OPEN_EVENT,
-  type PPTEditorOpenEventDetail,
-} from '../../services/ppt/ppt-ui-events';
 import { analytics } from '../../utils/umami-analytics';
 import './project-drawer.scss';
 
@@ -1099,23 +1095,6 @@ export const ProjectDrawer: React.FC<ProjectDrawerProps> = ({
     saveProjectDrawerTab(tab);
   }, []);
 
-  useEffect(() => {
-    const handleOpenPPTEditor = (
-      event: Event | CustomEvent<PPTEditorOpenEventDetail>
-    ) => {
-      const detail = (event as CustomEvent<PPTEditorOpenEventDetail>).detail;
-      if (detail?.viewMode === 'outline' || detail?.viewMode === 'slides') {
-        handleTabChange('frames');
-      } else {
-        handleTabChange('frames');
-      }
-    };
-
-    window.addEventListener(PPT_EDITOR_OPEN_EVENT, handleOpenPPTEditor);
-    return () =>
-      window.removeEventListener(PPT_EDITOR_OPEN_EVENT, handleOpenPPTEditor);
-  }, [handleTabChange]);
-
   // Handle creating new board
   const handleCreateBoard = useCallback(
     async (folderId?: string) => {
@@ -1651,7 +1630,7 @@ export const ProjectDrawer: React.FC<ProjectDrawerProps> = ({
         onClick={() => handleTabChange('frames')}
       >
         <Presentation size={16} strokeWidth={1.8} />
-        PPT 编辑
+          Frame
       </button>
       <button
         type="button"
@@ -1783,11 +1762,7 @@ export const ProjectDrawer: React.FC<ProjectDrawerProps> = ({
         {activeTab === 'layers' ? (
           <LayerPanel />
         ) : activeTab === 'frames' ? (
-          <FramePanel
-            currentBoardId={currentBoard?.id}
-            currentBoardName={currentBoard?.name}
-            onOpenMediaLibrary={onOpenMediaLibrary}
-          />
+          <FramePanel />
         ) : isLoading ? (
           <div className="project-drawer__loading">加载中...</div>
         ) : filteredTree.length === 0 ? (
