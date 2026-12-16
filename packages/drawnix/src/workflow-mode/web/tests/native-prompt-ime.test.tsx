@@ -17,7 +17,7 @@ describe.each(['prompt', 'composer'] as const)('%s Chinese input', (kind) => {
             const onChange = (next: string) => { changed(next); setValue(next); };
             return kind === 'prompt'
                 ? <CanvasPromptChipInput value={value} references={[]} onChange={onChange} onSubmit={submit} placeholder={placeholder} />
-                : <CanvasConfigComposer nodeId="test" nodes={[]} inputs={[]} value={value} onChange={onChange} onClose={() => {}} />;
+                : <CanvasConfigComposer nodeId="test" nodes={[]} inputs={[]} value={value} onChange={onChange} onClose={() => undefined} />;
         }
         const view = render(<Editor />);
         const editor = view.container.querySelector('[contenteditable="true"]') as HTMLDivElement;
@@ -69,8 +69,8 @@ describe.each(['prompt', 'composer'] as const)('%s Chinese input', (kind) => {
     it('applies an external value arriving during composition without emitting stale DOM', () => {
         const changed = vi.fn();
         const viewFor = (value: string) => kind === 'prompt'
-            ? <CanvasPromptChipInput value={value} references={[]} onChange={changed} onSubmit={() => {}} />
-            : <CanvasConfigComposer nodeId="test" nodes={[]} inputs={[]} value={value} onChange={changed} onClose={() => {}} />;
+            ? <CanvasPromptChipInput value={value} references={[]} onChange={changed} onSubmit={() => undefined} />
+            : <CanvasConfigComposer nodeId="test" nodes={[]} inputs={[]} value={value} onChange={changed} onClose={() => undefined} />;
         const view = render(viewFor('original'));
         const editor = view.container.querySelector('[contenteditable="true"]') as HTMLDivElement;
         editor.focus();

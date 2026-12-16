@@ -1,3 +1,4 @@
+import { HoverTip } from '../../shared/hover';
 import React from 'react';
 import {
   deleteFragment,
@@ -51,17 +52,16 @@ export function GenerationNodeActions({
           {zh ? '复制' : 'Duplicate'}
         </button>
       )}
-      <button
+      <HoverTip content={
+          zh ? '删除选中项，可撤销恢复' : 'Delete selection; undo to restore'
+        }><button
         type="button"
         className="generation-node-actions__delete"
-        title={
-          zh ? '删除选中项，可撤销恢复' : 'Delete selection; undo to restore'
-        }
         onClick={() => deleteFragment(board)}
       >
         <Trash2 size={16} aria-hidden="true" />
         {zh ? '删除' : 'Delete'}
-      </button>
+      </button></HoverTip>
     </div>
   );
 }

@@ -154,10 +154,10 @@ function mockFetchImages() {
   const calls: string[] = [];
   global.fetch = vi.fn(async (input: RequestInfo | URL) => {
     calls.push(String(input));
-    return new Response(new Blob(['image'], { type: 'image/png' }), {
-      status: 200,
-      headers: { 'content-type': 'image/png' },
-    });
+    return {
+      ok: true, status: 200,
+      blob: async () => new Blob(['image'], { type: 'image/png' }),
+    } as Response;
   }) as unknown as typeof fetch;
   return calls;
 }
@@ -399,10 +399,10 @@ describe('comic export service pure helpers', () => {
       activeFetchCounts.push(activeFetches);
       await Promise.resolve();
       activeFetches -= 1;
-      return new Response(new Blob(['image'], { type: 'image/jpeg' }), {
-        status: 200,
-        headers: { 'content-type': 'image/jpeg' },
-      });
+      return {
+        ok: true, status: 200,
+        blob: async () => new Blob(['image'], { type: 'image/jpeg' }),
+      } as Response;
     }) as unknown as typeof fetch;
 
     await exportComicAsPdf(record, {

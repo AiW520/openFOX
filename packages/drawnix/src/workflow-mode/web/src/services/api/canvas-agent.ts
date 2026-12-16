@@ -57,7 +57,7 @@ export async function postState(endpoint: string, token: string, clientId: strin
 export async function activateAgentClient(endpoint: string, token: string, clientId: string) {
     try {
         await fetch(`${endpoint}/canvas/activate?token=${encodeURIComponent(token)}&clientId=${encodeURIComponent(clientId)}`, { method: "POST" });
-    } catch {}
+    } catch { /* Optional data may be unavailable. */ }
 }
 
 export async function postToolResult(endpoint: string, token: string, clientId: string, body: { requestId: string; result?: unknown; error?: string }) {

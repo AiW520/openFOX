@@ -26,7 +26,7 @@ export enum CanvasNodeType {
 }
 
 // Node types are open strings: built-ins use CanvasNodeType and plugins use "<pluginId>:<name>".
-export type CanvasNodeTypeId = CanvasNodeType | (string & {});
+export type CanvasNodeTypeId = CanvasNodeType | (string & Record<never, never>);
 
 export type CanvasNodeStatus = "idle" | "success" | "loading" | "error";
 export type CanvasGenerationMode = "text" | "image" | "video" | "audio";

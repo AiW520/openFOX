@@ -879,7 +879,7 @@ function InfiniteCanvasPage() {
         [nodeImageSettingsOpen],
     );
 
-    const hideNodeToolbar = useCallback(() => {}, []);
+    const hideNodeToolbar = useCallback(() => undefined, []);
 
     const connectNodes = useCallback(
         (current: ConnectionHandle, targetNodeId: string) => {
@@ -3480,6 +3480,22 @@ function InfiniteCanvasPage() {
         [configInputsById, confirmStopGeneration, handleConfigNodeChange, handleGenerateNode, runningNodeId],
     );
 
+    // Compute room in screen pixels without forcing layout while panning.
+    const editingNode = dialogNodeId ? nodeById.get(dialogNodeId) : undefined;
+    const panelLayout = (() => {
+        if (!editingNode || compactScreen) return {};
+        const bottom = viewport.y + (editingNode.position.y + editingNode.height) * viewport.k;
+        const center = viewport.x + (editingNode.position.x + editingNode.width / 2) * viewport.k;
+        const margin = Math.min(size.width / 2, 316);
+        // Leave space above the dock and keep the editor reachable on short screens.
+        const top = Math.max(56, Math.min(bottom, size.height - 88 - 180));
+        return {
+            "--node-panel-room": Math.max(0, size.height - 88 - top) + "px",
+            "--node-panel-x": Math.max(margin - center, Math.min(0, size.width - margin - center)) + "px",
+            "--node-panel-y": top - bottom + "px",
+        };
+    })();
+
     const mobileEditorNode = compactScreen ? nodes.find(node => node.id === dialogNodeId && node.type !== CanvasNodeType.Group && !getNodeDefinition(node.type)?.hidePanel) : undefined;
     const mobileSelectedNode = compactScreen && selectedNodeIds.size === 1 && !referencePickerNodeId
         ? nodes.find(node => selectedNodeIds.has(node.id)) : undefined;
@@ -3523,7 +3539,7 @@ function InfiniteCanvasPage() {
     return (
         <main className={`workflow-canvas-page relative flex h-full min-h-0 overflow-hidden${compactScreen ? ' workflow-canvas-page--compact' : ''}`} style={{ background: theme.canvas.background, color: theme.node.text }}>
             <CanvasSidePanel onBrowseFolders={() => setAssetPickerOpen(true)} nodes={nodes} selectedNodeIds={selectedNodeIds} onFocusNode={focusNode} onPreviewNode={id => { setPreviewImageId(null); setPreviewNodeId(id); }} onHoverNode={setHoverPreviewNodeId} onInsertAsset={handleAssetInsert} />
-            <section className="relative min-w-0 flex-1 overflow-hidden" style={{ containerType: "inline-size" }}>
+            <section className="relative min-w-0 flex-1 overflow-hidden" style={{ containerType: "inline-size", ...panelLayout }}>
                 <CanvasTopBar
                     title={projectTitle || t("canvas.projectPage.untitledCanvas")}
                     titleDraft={titleDraft}

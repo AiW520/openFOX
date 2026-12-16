@@ -1461,7 +1461,7 @@ function acquireAgentClientId() {
             if (!storedClientId) saveAgentClientId(clientId);
             return clientId;
         }
-        while (true) {
+        for (;;) {
             const acquired = await new Promise<boolean>((resolve, reject) => {
                 void navigator.locks.request(`infinite-canvas-agent:${clientId}`, { ifAvailable: true }, async (lock) => {
                     if (!lock) return resolve(false);

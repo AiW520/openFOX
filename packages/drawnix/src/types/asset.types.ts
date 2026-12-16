@@ -292,7 +292,8 @@ export interface AssetContextActions {
     file: File | Blob,
     type: AssetType,
     source: AssetSource,
-    name?: string
+    name?: string,
+    options?: { silentSuccess?: boolean }
   ) => Promise<Asset>;
   removeAsset: (id: string) => Promise<void>;
   removeAssets: (ids: string[]) => Promise<void>;

@@ -112,7 +112,7 @@ export function isInspirationBoardTask(params: TaskParams): boolean {
  * 获取默认插入位置
  */
 export function getDefaultInsertionPoint(
-  offset: number = 800,
+  offset = 800,
   board: PlaitBoard | null = getCanvasBoard()
 ): Point | undefined {
   if (!board) return undefined;

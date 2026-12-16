@@ -82,7 +82,7 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
 
           // Compress if file is 10-25MB
           if (!keepOriginal && file.size > COMPRESSION_THRESHOLD_BYTES) {
-            const { compressImageBlob, getCompressionStrategy } = await import('@aitu/utils');
+            const { compressImageBlob, getCompressionStrategy } = await import('../../../utils/lazy-image');
             const strategy = getCompressionStrategy(file.size / (1024 * 1024));
             const msgId = MessagePlugin.loading({
               content:
@@ -216,7 +216,7 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
     }
 
     if (!keepOriginal && blob.size > COMPRESSION_THRESHOLD_BYTES) {
-      const { compressImageBlob, getCompressionStrategy } = await import('@aitu/utils');
+      const { compressImageBlob, getCompressionStrategy } = await import('../../../utils/lazy-image');
       const strategy = getCompressionStrategy(blob.size / (1024 * 1024));
       blob = await compressImageBlob(blob, strategy.targetSizeMB);
     }

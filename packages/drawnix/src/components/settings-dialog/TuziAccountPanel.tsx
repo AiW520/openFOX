@@ -279,10 +279,9 @@ function GeneratedImagePreview({ log }: { log: TuziUsageLog }) {
 
   return (
     <span className="tuzi-account-panel__log-preview">
-      <img
+      <HoverTip content="拖到画布中使用"><img
         src={previewUrl}
         alt="生成图片预览，可拖到画布"
-        title="拖到画布中使用"
         draggable
         loading="lazy"
         decoding="async"
@@ -297,7 +296,7 @@ function GeneratedImagePreview({ log }: { log: TuziUsageLog }) {
             `<img src="${escapeHtmlAttribute(previewUrl)}" alt="">`
           );
         }}
-      />
+      /></HoverTip>
       {urls.length > 1 ? (
         <span aria-label={`共 ${urls.length} 张生成图片`}>{urls.length}</span>
       ) : null}
@@ -2014,23 +2013,19 @@ export function TuziAccountPanel({
                               if (column.id === 'channel') {
                                 const channel = logChannelLabel(log);
                                 return (
-                                  <span
-                                    key={column.id}
+                                  <HoverTip key={column.id} content={channel}><span
                                     className="tuzi-account-panel__log-badge"
                                     data-tone={logBadgeTone(channel)}
-                                    title={channel}
                                   >
                                     {channel}
-                                  </span>
+                                  </span></HoverTip>
                                 );
                               }
                               if (column.id === 'user') {
                                 const user = logUserLabel(log, account);
                                 return (
-                                  <span
-                                    key={column.id}
+                                  <HoverTip key={column.id} content={user}><span
                                     className="tuzi-account-panel__log-user"
-                                    title={user}
                                   >
                                     <span
                                       className="tuzi-account-panel__log-user-avatar"
@@ -2042,7 +2037,7 @@ export function TuziAccountPanel({
                                         : user.charAt(0).toUpperCase()}
                                     </span>
                                     <span>{user}</span>
-                                  </span>
+                                  </span></HoverTip>
                                 );
                               }
                               if (
@@ -2054,27 +2049,23 @@ export function TuziAccountPanel({
                                     ? logTokenLabel(log)
                                     : logGroupLabel(log);
                                 return (
-                                  <span
-                                    key={column.id}
+                                  <HoverTip key={column.id} content={value}><span
                                     className="tuzi-account-panel__log-badge tuzi-account-panel__log-badge--muted"
                                     data-tone={logBadgeTone(value)}
-                                    title={value}
                                   >
                                     {value}
-                                  </span>
+                                  </span></HoverTip>
                                 );
                               }
                               if (column.id === 'model') {
                                 const model = log.modelName || '系统记录';
                                 return (
-                                  <span
-                                    key={column.id}
+                                  <HoverTip key={column.id} content={model}><span
                                     className="tuzi-account-panel__log-model"
-                                    title={model}
                                   >
                                     <Activity size={14} aria-hidden="true" />
                                     <strong>{model}</strong>
-                                  </span>
+                                  </span></HoverTip>
                                 );
                               }
                               if (column.id === 'preview') {
@@ -2105,13 +2096,11 @@ export function TuziAccountPanel({
                               }
                               if (column.id === 'details') {
                                 return (
-                                  <span
-                                    key={column.id}
+                                  <HoverTip key={column.id} content={logSummary(log)}><span
                                     className="tuzi-account-panel__log-summary"
-                                    title={logSummary(log)}
                                   >
                                     {logSummary(log)}
-                                  </span>
+                                  </span></HoverTip>
                                 );
                               }
                               if (column.id === 'amount') {

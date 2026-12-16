@@ -3,6 +3,10 @@
   "ignorePatterns": ["!**/*"],
   "overrides": [
     {
+      "files": ["public/sw-debug/**/*.js"],
+      "env": { "es2020": true }
+    },
+    {
       "files": ["*.ts", "*.tsx", "*.js", "*.jsx"],
       "rules": {}
     },

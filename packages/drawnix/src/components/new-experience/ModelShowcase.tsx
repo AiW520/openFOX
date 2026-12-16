@@ -1,3 +1,4 @@
+import { HoverTip } from '../shared/hover';
 import React, {
   useEffect,
   useMemo,
@@ -51,7 +52,14 @@ function ModelCard({
 }) {
   const brand = getModelVendorPalette(model.vendor);
   return (
-    <button
+    <HoverTip content={[
+        model.label,
+        model.description,
+        model.sourceProfileName,
+        !compact && artworkCredit,
+      ]
+        .filter(Boolean)
+        .join(' · ')}><button
       type="button"
       className={`model-showcase__card${
         compact ? ' model-showcase__card--compact' : ''
@@ -63,14 +71,6 @@ function ModelCard({
       tabIndex={copy ? -1 : undefined}
       onPointerDown={copy ? (event) => event.preventDefault() : undefined}
       onClick={() => onSelect(model)}
-      title={[
-        model.label,
-        model.description,
-        model.sourceProfileName,
-        !compact && artworkCredit,
-      ]
-        .filter(Boolean)
-        .join(' · ')}
       style={
         {
           '--model-accent': brand.accent,
@@ -146,7 +146,7 @@ function ModelCard({
           )}
         </span>
       </span>
-    </button>
+    </button></HoverTip>
   );
 }
 

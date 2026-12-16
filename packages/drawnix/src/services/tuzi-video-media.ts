@@ -1,6 +1,7 @@
 import { isVirtualMediaUrl } from '../utils/virtual-media-url';
 
 export function isPublicVideoMediaUrl(value: string): boolean {
+  if (!/^https?:/i.test(value.trimStart())) return false;
   try {
     const url = new URL(value);
     return (
@@ -56,7 +57,10 @@ export function parseVideoMediaData(
   } catch {
     throw new Error('参考素材 Base64 无效');
   }
-  const bytes = Uint8Array.from(decoded, (char) => char.charCodeAt(0));
+  const bytes = new Uint8Array(decoded.length);
+  for (let index = 0; index < decoded.length; index += 1) {
+    bytes[index] = decoded.charCodeAt(index);
+  }
   if (!bytes.length) throw new Error('参考素材不能为空');
   const signature = String.fromCharCode(...bytes.subarray(0, 12));
   const detected =

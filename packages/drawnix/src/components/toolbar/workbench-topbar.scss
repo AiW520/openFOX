@@ -156,7 +156,7 @@
   }
   .drawnix .unified-toolbar.unified-toolbar--workbench {
     width: 56px; max-width: 56px;
-    max-height: calc(var(--opentu-visible-height, 100dvh) - 150px) !important;
+    max-height: calc(var(--opentu-visible-height, 100dvh) - 70px - max(80px, var(--canvas-composer-clearance, 0px))) !important;
     overflow-y: auto !important;
     .unified-toolbar__collapsed-btn, .unified-toolbar__mobile-toggle { flex-direction: column; gap: 2px; width: 100%; height: auto; min-height: 48px; margin: 0; }
     .unified-toolbar__mobile-label { display: block; font-size: 11px; line-height: 16px; }

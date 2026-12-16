@@ -64,7 +64,7 @@ describe('ImageGenerationErrorDetails', () => {
     );
     const button = screen.getByRole('button', { name: '复制 全部错误信息' });
     fireEvent.click(button);
-    await waitFor(() => expect(button.title).toBe('已复制'));
+    await waitFor(() => expect(button.getAttribute('aria-description')).toBe('已复制'));
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(writeText).toHaveBeenCalledWith(
@@ -88,7 +88,7 @@ describe('ImageGenerationErrorDetails', () => {
     fireEvent.click(screen.getByRole('button', { name: '复制 全部错误信息' }));
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: '复制 全部错误信息' }).title
+        screen.getByRole('button', { name: '复制 全部错误信息' }).getAttribute('aria-description')
       ).toContain('复制失败')
     );
   });

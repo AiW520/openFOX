@@ -72,8 +72,9 @@ const TTDDialogComponent = ({
     string | null
   >(null);
 
-  // 移动端和平板端不显示批量出图
-  const showBatchTab = !isMobile && !isTablet;
+  // Keep an explicitly opened batch session mounted across viewport changes.
+  const showBatchTab = (!isMobile && !isTablet) ||
+    imageDialogInitialData?.imageGenerationMode === 'batch';
 
   // 使用ref来防止多次并发处理
   const isProcessingRef = useRef(false);
@@ -304,12 +305,11 @@ const TTDDialogComponent = ({
   const shouldUseInitialImageMode =
     !!imageDialogInitialData &&
     imageDialogManualModeKey !== imageDialogSessionKey;
-  const imageDialogRenderMode: ImageGenerationMode =
-    !showBatchTab
-      ? 'single'
-      : shouldUseInitialImageMode
-      ? imageDialogInitialData?.imageGenerationMode || 'single'
-      : imageGenerationMode;
+  const imageDialogRenderMode: ImageGenerationMode = !showBatchTab
+    ? 'single'
+    : shouldUseInitialImageMode
+    ? imageDialogInitialData?.imageGenerationMode || 'single'
+    : imageGenerationMode;
 
   useEffect(() => {
     setImageDialogManualModeKey(null);
@@ -830,8 +830,11 @@ const TTDDialogComponent = ({
             ? Math.min(780, Math.round(viewportHeight * 0.82))
             : '60%'
         }
-        minWidth={800}
-        minHeight={canvasLayout === 'workbench' ? 520 : 500}
+        minWidth={Math.min(800, viewportWidth)}
+        minHeight={Math.min(
+          canvasLayout === 'workbench' ? 520 : 500,
+          viewportHeight
+        )}
         x="center"
         y="center"
         modal={false}
@@ -916,8 +919,8 @@ const TTDDialogComponent = ({
         onClose={handleVideoDialogClose}
         width="70%"
         height="60%"
-        minWidth={800}
-        minHeight={600}
+        minWidth={Math.min(800, viewportWidth)}
+        minHeight={Math.min(600, viewportHeight)}
         x="center"
         y="center"
         modal={false}

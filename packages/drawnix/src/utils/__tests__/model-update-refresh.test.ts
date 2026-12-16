@@ -11,17 +11,17 @@ const mock = vi.hoisted(() => ({
 vi.mock('../../services/publisher-transport', () => ({ publisherAwareFetch: mock.fetch }));
 vi.mock('../settings-manager', () => ({
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-  settingsManager: { waitForInitialization: async () => {}, addListener: () => {} },
+  settingsManager: { waitForInitialization: async () => undefined, addListener: () => undefined },
   geminiSettings: {
     get: () => mock.config,
     addListener: (fn: () => void) => mock.listeners.add(fn),
     removeListener: (fn: () => void) => mock.listeners.delete(fn),
   },
-  providerProfilesSettings: { get: () => [{ id: 'legacy-default', enabled: true, ...mock.config }], addListener: () => {} },
-  invocationPresetsSettings: { addListener: () => {}, update: mock.defaults },
+  providerProfilesSettings: { get: () => [{ id: 'legacy-default', enabled: true, ...mock.config }], addListener: () => undefined },
+  invocationPresetsSettings: { addListener: () => undefined, update: mock.defaults },
   providerCatalogsSettings: {
     get: () => mock.catalogs,
-    addListener: () => {},
+    addListener: () => undefined,
     update: mock.save,
   },
 }));

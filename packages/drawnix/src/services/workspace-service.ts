@@ -51,7 +51,7 @@ class WorkspaceService {
   private boards: Map<string, Board> = new Map();
   private state: WorkspaceState;
   private events$: Subject<WorkspaceEvent> = new Subject();
-  private initialized: boolean = false;
+  private initialized = false;
   private initializationPromise: Promise<void> | null = null;
 
   private constructor() {
@@ -580,7 +580,7 @@ class WorkspaceService {
     const folderSiblings = this.getFolderChildren(targetFolder);
 
     // Build ordered list of all items
-    let allItems: Array<{ id: string; type: 'board' | 'folder' }> = [
+    const allItems: Array<{ id: string; type: 'board' | 'folder' }> = [
       ...folderSiblings.map((f) => ({ id: f.id, type: 'folder' as const })),
       ...boardSiblings.map((b) => ({ id: b.id, type: 'board' as const })),
     ].sort((a, b) => {
@@ -690,7 +690,7 @@ class WorkspaceService {
     const boardSiblings = this.getBoardsInFolder(targetParentId);
 
     // Build ordered list of all items
-    let allItems: Array<{ id: string; type: 'board' | 'folder' }> = [
+    const allItems: Array<{ id: string; type: 'board' | 'folder' }> = [
       ...folderSiblings.map((f) => ({ id: f.id, type: 'folder' as const })),
       ...boardSiblings.map((b) => ({ id: b.id, type: 'board' as const })),
     ].sort((a, b) => {

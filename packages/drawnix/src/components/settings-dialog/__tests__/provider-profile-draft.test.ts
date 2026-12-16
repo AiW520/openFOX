@@ -9,15 +9,15 @@ describe('createProviderProfileDraft', () => {
         href: 'https://example.com/app',
       },
       history: {
-        replaceState: () => {},
+        replaceState: () => undefined,
       },
       dispatchEvent: () => true,
     });
     vi.stubGlobal('localStorage', {
       getItem: () => null,
-      setItem: () => {},
-      removeItem: () => {},
-      clear: () => {},
+      setItem: () => undefined,
+      removeItem: () => undefined,
+      clear: () => undefined,
     });
   });
 

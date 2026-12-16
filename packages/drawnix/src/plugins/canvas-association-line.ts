@@ -1,4 +1,4 @@
-import { readGenerationOrigin } from '../services/generation-node-lifecycle';
+import { readGenerationOrigin } from '../services/generation-origin';
 import {
   getElementById,
   getRectangleByElements,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Blob as NodeBlob } from 'node:buffer';
+import { Blob as NodeBlob, atob, btoa } from 'node:buffer';
 import { buildTuziVideoRequest } from './tuzi-video-request';
 import { submitVideoGeneration } from './media-api/video-api';
 import {
@@ -30,6 +30,9 @@ let draw: ReturnType<typeof vi.fn>;
 let encode: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  // Use native codecs for multi-megabyte fixtures instead of jsdom's JS polyfills.
+  vi.stubGlobal('atob', atob);
+  vi.stubGlobal('btoa', btoa);
   vi.stubGlobal('Blob', NodeBlob);
   settings.keepOriginal.mockReturnValue(false);
   close = vi.fn();

@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { useEffect, useState } from "react";
 import { Drawer, Segmented, Switch } from "antd";
 import { Focus, Group, Image, MoreHorizontal, Music2, Palette, Plus, Redo2, Settings2, Trash2, Type, Undo2, Upload, Video } from "lucide-react";
@@ -8,8 +9,10 @@ import { useThemeStore } from "@/stores/use-theme-store";
 import { getNodePluginId, listNodeDefinitions } from "@/lib/canvas/node-registry";
 import type { CanvasToolbarProps } from "./canvas-toolbar";
 import { workflowRoot } from "@/integration/workflow-dom";
+import { accents, chooseAccent, currentAccent, subscribeAccent, type Accent } from "../../../../../utils/ui-accent";
 
 export function MobileCanvasToolbar(props: CanvasToolbarProps) {
+    const selectedAccent = useSyncExternalStore(subscribeAccent, currentAccent, currentAccent);
     const { t } = useTranslation();
     const [panel, setPanel] = useState<"add" | "more">('add');
     const [open, setOpen] = useState(false);
@@ -50,6 +53,13 @@ export function MobileCanvasToolbar(props: CanvasToolbarProps) {
                 <p>拖动空白处移动画布，双指在空白处缩放。轻点节点选中，再点“编辑”；拖动节点可调整位置。</p>
                 <button type="button" disabled={!props.selectedCount} onClick={() => run(props.onFocusSelected)}><Focus size={18} />{t("canvas.toolbar.focus")}</button>
                 <label><Palette size={18} /><span>{t("canvas.toolbar.themeMode")}</span><Switch checked={colorTheme === "dark"} onChange={dark => setTheme(dark ? "dark" : "light")} /></label>
+                <fieldset className="grid grid-cols-2 gap-2 rounded-lg border p-3">
+                    <legend className="px-1 text-xs">{t("canvas.toolbar.themeMode")} · 配色</legend>
+                    {(Object.keys(accents) as Accent[]).map(accent => <button key={accent} type="button" aria-pressed={selectedAccent === accent} className="flex min-h-10 items-center gap-2 rounded-lg border px-2 text-xs" style={selectedAccent === accent ? { borderColor: theme.toolbar.activeText, background: theme.toolbar.activeBg } : undefined} onClick={() => chooseAccent(accent)}>
+                        <span aria-hidden="true" className="size-4 shrink-0 rounded-full" style={{ background: accents[accent][colorTheme] }} />
+                        {accents[accent].name}{selectedAccent === accent ? " ✓" : ""}
+                    </button>)}
+                </fieldset>
                 <Segmented block value={props.backgroundMode} onChange={value => props.onBackgroundModeChange(value as CanvasToolbarProps["backgroundMode"])} options={[{ value: "dots", label: t("canvas.toolbar.dots") }, { value: "lines", label: t("canvas.toolbar.lines") }, { value: "blank", label: t("canvas.toolbar.blank") }]} />
                 <label><span>{t("canvas.toolbar.imageInfo")}</span><Switch checked={props.showImageInfo} onChange={props.onShowImageInfoChange} /></label>
                 <button type="button" disabled={!props.selectedCount} onClick={() => run(props.onDelete)}><Trash2 size={18} />{t("canvas.deleteSelected")}</button>

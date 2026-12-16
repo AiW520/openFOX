@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RectangleClient, type PlaitBoard } from '@plait/core';
 
+import {
+  executeCanvasInsertion,
+  insertAIFlow,
+  insertImageGroup,
+} from './canvas-insertion';
+
 const mocks = vi.hoisted(() => ({
   insertImageFromUrl: vi.fn(),
   insertImageNodeAtPoint: vi.fn(),
@@ -119,12 +125,6 @@ vi.mock('./canvas-board-ref', () => ({
   getCanvasBoard: vi.fn(() => mocks.canvasBoard),
   setCanvasBoard: vi.fn(),
 }));
-
-import {
-  executeCanvasInsertion,
-  insertAIFlow,
-  insertImageGroup,
-} from './canvas-insertion';
 
 function createBoard(): PlaitBoard {
   return { children: [] } as unknown as PlaitBoard;

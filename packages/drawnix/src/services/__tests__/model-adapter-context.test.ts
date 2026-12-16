@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { sendAdapterRequest } from '../model-adapters/context';
+
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
 }));
@@ -9,8 +11,6 @@ vi.mock('../provider-routing', () => ({
     send: mocks.send,
   },
 }));
-
-import { sendAdapterRequest } from '../model-adapters/context';
 
 function createImageContext(
   pollPathTemplate?: string

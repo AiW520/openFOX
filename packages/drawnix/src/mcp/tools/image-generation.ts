@@ -258,7 +258,7 @@ async function executeAsync(
     );
 
     const { getFileExtension, normalizeImageDataUrl } = await import(
-      '@aitu/utils'
+      '../../utils/lazy-download'
     );
     const imageUrl = normalizeImageDataUrl(result.url);
     const format = getFileExtension(imageUrl) || result.format || 'png';

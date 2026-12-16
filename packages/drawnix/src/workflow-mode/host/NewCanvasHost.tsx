@@ -86,7 +86,7 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
 
 
     const currentProjectId = pathname.match(/^\/workflow\/canvas\/([^/]+)$/)?.[1];
-    return <section className={`new-canvas-host${compactScreen ? ' new-canvas-host--compact' : ''}`} aria-label="无限画布" style={{ '--workbench-menu-bg': theme.toolbar.panel, '--workbench-menu-border': theme.toolbar.border, '--workbench-menu-text': theme.toolbar.item, background: theme.canvas.background, color: theme.node.text } as CSSProperties}>
+    return <section className={`new-canvas-host${compactScreen ? ' new-canvas-host--compact' : ''}`} aria-label="无限画布" style={{ '--switch-track': theme.toolbar.border, '--switch-text': theme.toolbar.item, '--switch-active': theme.node.text, '--switch-surface': theme.toolbar.panel, '--workbench-menu-bg': theme.toolbar.panel, '--workbench-menu-border': theme.toolbar.border, '--workbench-menu-text': theme.toolbar.item, background: theme.canvas.background, color: theme.node.text } as CSSProperties}>
         <header className="new-canvas-host__header" data-testid="workbench-topbar">
             <div className="new-canvas-host__brand" aria-label="OpenFox">{!compactScreen && <img src="/brand/openfox-mark.png" alt="" width={24} height={24} style={{ borderRadius: 6 }} />}<span>OpenFox</span></div>
             <div className="new-canvas-host__version" role="group" aria-label="切换画布">

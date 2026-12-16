@@ -64,11 +64,10 @@ function PreviewImage({ src, alt, language, allowRetry }: {
       onLoadSuccess={() => setLoaded(true)}
       onLoadFailure={() => setFailed(true)}
       fallback={allowRetry ? (
-        <button
+        <HoverTip content={retryLabel}><button
           type="button"
           className="selected-content-preview__retry"
           aria-label={retryLabel}
-          title={retryLabel}
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
             event.stopPropagation();
@@ -78,7 +77,7 @@ function PreviewImage({ src, alt, language, allowRetry }: {
           }}
         >
           <RotateCcw size={16} aria-hidden="true" />
-        </button>
+        </button></HoverTip>
       ) : (
         <span
           role="img"
@@ -280,14 +279,13 @@ export const SelectedContentPreview: React.FC<SelectedContentPreviewProps> = ({
                   </span>
                 </div>
               ) : item.type === 'audio' ? (
-                <div
+                <HoverTip content={item.name}><div
                   className="selected-content-preview__video-placeholder"
                   role="img"
                   aria-label={item.name}
-                  title={item.name}
                 >
                   <Music size={20} aria-hidden="true" />
-                </div>
+                </div></HoverTip>
               ) : item.type === 'video' ? (
                 // Video preview with icon placeholder
                 <>

@@ -1,3 +1,4 @@
+import { HoverTip } from './hover';
 import React, {
   useCallback,
   useEffect,
@@ -420,18 +421,17 @@ export const KnowledgeNoteContextSelector: React.FC<
         </div>
       ) : null}
 
-      <button
+      <HoverTip content={
+          isCompact
+            ? compactState.selectedTitleText || compactState.triggerLabel
+            : undefined
+        }><button
         type="button"
         className="knowledge-note-context-selector__trigger"
         onClick={() => !disabled && setOpen((prev) => !prev)}
         disabled={disabled}
         aria-expanded={open}
         aria-label={compactState.triggerLabel}
-        title={
-          isCompact
-            ? compactState.selectedTitleText || compactState.triggerLabel
-            : undefined
-        }
       >
         <BookOpen size={isCompact ? 18 : 15} />
         {!isCompact ? (
@@ -452,7 +452,7 @@ export const KnowledgeNoteContextSelector: React.FC<
             {compactState.badgeText}
           </span>
         ) : null}
-      </button>
+      </button></HoverTip>
 
       {isCompact && selectedRefs.length > 0 ? (
         <div

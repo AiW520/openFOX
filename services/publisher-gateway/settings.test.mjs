@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergePublisherSettings, removePublisherSettings } from '../../apps/web/src/app/publisher-settings.ts';
+import { mergePublisherSettings, removePublisherSettings } from '../../packages/drawnix/src/services/publisher-settings.ts';
 
 const profile = { id: 'publisher-shared', apiKey: 'opentu-publisher:shared' };
 const catalog = { profileId: profile.id, selectedModelIds: ['gpt-image-2'] };

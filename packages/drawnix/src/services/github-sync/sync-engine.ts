@@ -300,7 +300,7 @@ class SyncEngine {
       });
       
       let remoteManifest: SyncManifest | null = null;
-      let remoteFiles: Record<string, string> = {};
+      const remoteFiles: Record<string, string> = {};
 
       // 标记是否需要用本地覆盖远程（解密失败时）
       let shouldOverwriteRemote = false;
@@ -2124,7 +2124,7 @@ class SyncEngine {
       }
 
       const manifestJson = await cryptoService.decryptOrPassthrough(manifestContent, config.gistId, customPassword || undefined);
-      let manifest: SyncManifest = JSON.parse(manifestJson);
+      const manifest: SyncManifest = JSON.parse(manifestJson);
 
       if (type === 'board') {
         // 检查画板是否存在且已删除
@@ -2203,7 +2203,7 @@ class SyncEngine {
       }
 
       const manifestJson = await cryptoService.decryptOrPassthrough(manifestContent, config.gistId, customPassword || undefined);
-      let manifest: SyncManifest = JSON.parse(manifestJson);
+      const manifest: SyncManifest = JSON.parse(manifestJson);
 
       // 收集所有需要删除的画板文件
       const filesToDelete: string[] = [];

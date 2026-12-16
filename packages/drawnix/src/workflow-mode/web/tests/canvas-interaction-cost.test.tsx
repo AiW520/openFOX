@@ -5,16 +5,16 @@ import { CanvasNode } from '../src/components/canvas/canvas-node';
 import { hydrateNodeGenerationContext, yieldGenerationPreparation, type NodeGenerationContext } from '../src/components/canvas/canvas-node-generation';
 import { CanvasNodeType } from '../src/types/canvas';
 
-const state = vi.hoisted(() => ({ image: vi.fn(() => ({ source: 'https://example.test/image.png', onError: () => {} })), convert: vi.fn(async () => 'data:image/png;base64,AA==') }));
+const state = vi.hoisted(() => ({ image: vi.fn(() => ({ source: 'https://example.test/image.png', onError: () => undefined })), convert: vi.fn(async () => 'data:image/png;base64,AA==') }));
 vi.mock('../src/hooks/use-stored-media', () => ({ useStoredImage: state.image, useStoredMedia: () => undefined }));
-vi.mock('../src/services/image-storage', () => ({ imageToDataUrl: state.convert, subscribeImagePreviews: () => () => {}, getImagePreviewRevision: () => 0 }));
+vi.mock('../src/services/image-storage', () => ({ imageToDataUrl: state.convert, subscribeImagePreviews: () => () => undefined, getImagePreviewRevision: () => 0 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../src/i18n', () => ({ default: { t: (key: string) => key, language: 'zh-CN' } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('deterministic canvas interaction workload (not browser FPS)', () => {
   it('does not render the image body for 20 zoom steps within the same preview tier', () => {
-    const handler = () => {};
+    const handler = () => undefined;
     const props = { data: { id: 'image', type: CanvasNodeType.Image, title: 'Image', position: { x: 0, y: 0 }, width: 300, height: 200, metadata: { content: 'https://example.test/image.png' } },
       isSelected: false, isRelated: false, isFocusRelated: false, isConnectionTarget: false, isConnecting: false, showPanel: false, showImageInfo: false,
       onMouseDown: handler, onHoverStart: handler, onHoverEnd: handler, onConnectStart: handler, onResizeStart: handler, onResize: handler, onResizeEnd: handler, onContentChange: handler, onTitleChange: handler };

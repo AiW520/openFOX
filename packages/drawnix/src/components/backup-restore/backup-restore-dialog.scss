@@ -404,6 +404,7 @@
     padding: 16px;
     width: calc(100vw - 24px);
 
+    &__tab { min-width: 0; padding: 10px 2px; font-size: 13px; }
     &__options {
       grid-template-columns: 1fr;
     }

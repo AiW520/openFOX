@@ -1,0 +1,4 @@
+# Generated service worker and bundled third-party libraries only.
+/public/sw.js
+/public/sw-debug/jszip.min.js
+/public/sw-debug/postmessage-duplex.js

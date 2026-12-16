@@ -71,7 +71,7 @@ export const MultiImageUpload: React.FC<MultiImageUploadProps> = ({
 
     // Compress if file is 10-25MB
     if (!keepOriginal && file.size > 10 * 1024 * 1024) {
-      const { compressImageBlob, getCompressionStrategy } = await import('@aitu/utils');
+      const { compressImageBlob, getCompressionStrategy } = await import('../../../utils/lazy-image');
       const strategy = getCompressionStrategy(file.size / (1024 * 1024));
       const msgId = MessagePlugin.loading({
         content: `正在压缩图片 (${(file.size / 1024 / 1024).toFixed(1)}MB)...`,

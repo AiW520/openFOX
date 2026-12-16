@@ -25,6 +25,13 @@
     color: var(--openfox-muted);
     line-height: 1.6;
   }
+  label,
+  input,
+  select,
+  .openfox-profile-list,
+  .openfox-profile-list > button {
+    min-width: 0;
+  }
   label {
     display: grid;
     gap: 7px;
@@ -93,6 +100,7 @@
   .openfox-api-settings__actions {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 14px;
   }
@@ -297,30 +305,12 @@
   }
 }
 
-.openfox-settings-dialog {
-  nav {
-    margin-top: 18px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid #ece9e3;
-  }
-  nav button {
-    border-radius: 8px;
-    color: #77736a;
-    cursor: pointer;
-  }
-  nav button[aria-pressed='true'] {
-    background: #f2eee5;
-    color: #302c25;
-    font-weight: 600;
-  }
-}
-
 @media (max-width: 760px) {
   .openfox-api-settings {
     padding: 16px;
   }
   .openfox-api-settings .openfox-api-settings__layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .openfox-api-settings .openfox-profile-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -333,7 +323,7 @@
   }
   .openfox-api-settings .openfox-api-settings__fields,
   .openfox-api-settings .openfox-model-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .openfox-api-settings .openfox-api-settings__wide {
     grid-column: auto;
@@ -342,9 +332,6 @@
     padding: 15px;
   }
   .openfox-api-settings .openfox-profile-list {
-    grid-template-columns: 1fr;
-  }
-  .openfox-settings-dialog .openfox-api-settings {
-    padding: 12px 0;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -107,8 +107,8 @@ export function createMockTasks(): Task[] {
  * Usage: window.addMockTasks()
  */
 if (typeof window !== 'undefined') {
-  (window as any).addMockTasks = () => {
-    const { taskQueueService } = require('../services/task-queue-service');
+  (window as any).addMockTasks = async () => {
+    const { taskQueueService } = await import('../services/task-queue-service');
     const mockTasks = createMockTasks();
     taskQueueService.restoreTasks(mockTasks);
     // console.log('Added mock tasks:', mockTasks.length);

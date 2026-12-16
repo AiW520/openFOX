@@ -337,7 +337,7 @@
     @include tablet-landscape-and-below {
       left: $mobile-spacing;
       top: auto;
-      bottom: calc(#{$safe-area-bottom} + 70px); // 给 AI 输入栏留出空间
+      bottom: max(calc(#{$safe-area-bottom} + 70px), var(--canvas-composer-clearance, 0px)); // 给 AI 输入栏留出空间
       height: auto;
       max-height: calc(100vh - 160px); // 限制最大高度
       width: 38px; // 固定宽度，确保收起和展开状态一致（以收起状态为准）
@@ -373,7 +373,7 @@
     // 移动端竖屏 (max-width: 640px) - 最小化工具栏
     @include mobile {
       left: $mobile-spacing;
-      bottom: calc(#{$safe-area-bottom} + 80px); // 更多空间给 AI 输入栏
+      bottom: max(calc(#{$safe-area-bottom} + 80px), var(--canvas-composer-clearance, 0px)); // 更多空间给 AI 输入栏
       max-height: calc(100vh - 180px);
 
       // 更紧凑的布局

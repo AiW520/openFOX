@@ -4,7 +4,7 @@ export const OPENFOX_KEYS_URL = OPENFOX_API_ORIGIN + '/keys';
 export const OPENFOX_WALLET_URL = OPENFOX_API_ORIGIN + '/wallet';
 
 // Recognize only the two OpenFox hosts when migrating saved credentials.
-export function isSavedOpenFoxBaseUrl(value: string = ''): boolean {
+export function isSavedOpenFoxBaseUrl(value = ''): boolean {
   return typeof value === 'string' && /^https:\/\/api\.(?:aiw520\.com|openfox\.vip)(?:\/v1(?:\/models)?)?\/*$/i.test(value.trim());
 }
 

@@ -11,6 +11,20 @@
 }
 
 .winbox-react {
+  max-width: 100vw;
+  max-height: var(--opentu-visible-height, 100dvh);
+  box-sizing: border-box;
+  @media (max-width: 940px), (max-height: 590px) {
+    &.winbox-ai-generation:not(.min),
+    &.winbox-media-library:not(.min) {
+      left: 0 !important;
+      top: 0 !important;
+      width: 100vw !important;
+      height: var(--opentu-visible-height, 100dvh) !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+    }
+  }
   // 自定义圆角
   border-radius: 16px !important;
   overflow: hidden;
@@ -681,17 +695,15 @@
         touch-action: manipulation !important;
         -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
         min-height: 40px;
-        padding: 10px 14px;
+        position: relative;
+        padding: 8px clamp(4px, 2vw, 12px);
         cursor: pointer;
         
-        // 确保触摸区域
+        // Keep the hit area inside the header and away from adjacent tabs.
         &::before {
           content: '';
           position: absolute;
-          top: -5px;
-          left: -5px;
-          right: -5px;
-          bottom: -5px;
+          inset: 0;
         }
       }
     }

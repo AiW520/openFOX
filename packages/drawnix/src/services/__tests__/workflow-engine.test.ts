@@ -194,42 +194,24 @@ describe('WorkflowEngine Module', () => {
   });
 
   describe('WorkflowEngine Class', () => {
+    // Mock the public dependencies the engine imports, avoiding real media startup.
     beforeEach(() => {
       vi.resetModules();
+      vi.doMock('../media-executor', () => ({
+        executorFactory: { getExecutor: vi.fn() },
+        taskStorageWriter: {},
+      }));
+      vi.doMock('../media-generation', () => ({
+        generateImage: vi.fn(),
+        generateVideo: vi.fn(),
+        TaskStatus: {},
+      }));
+      vi.doMock('../workflow-engine/workflow-storage-writer', () => ({
+        workflowStorageWriter: { saveWorkflow: vi.fn() },
+      }));
     });
 
     it('should export WorkflowEngine class', async () => {
-      vi.doMock('../media-executor/factory', () => ({
-        executorFactory: {
-          getExecutor: async () => ({
-            name: 'Mock',
-            isAvailable: async () => true,
-            generateImage: async () => {},
-            generateVideo: async () => {},
-            aiAnalyze: async () => {},
-            generateText: async () => ({ content: 'test' }),
-          }),
-        },
-      }));
-
-      vi.doMock('../workflow-engine/workflow-storage-writer', () => ({
-        workflowStorageWriter: {
-          isAvailable: async () => true,
-          createWorkflow: async () => {},
-          updateWorkflowStatus: async () => {},
-          updateStepStatus: async () => {},
-          completeWorkflow: async () => {},
-          failWorkflow: async () => {},
-        },
-      }));
-
-      vi.doMock('../media-executor/task-polling', () => ({
-        waitForTaskCompletion: async () => ({
-          success: true,
-          task: { id: 'test', status: 'completed' },
-        }),
-      }));
-
       const { WorkflowEngine } = await import('../workflow-engine/engine');
 
       expect(WorkflowEngine).toBeDefined();
@@ -237,37 +219,6 @@ describe('WorkflowEngine Module', () => {
     });
 
     it('should create engine with event handler', async () => {
-      vi.doMock('../media-executor/factory', () => ({
-        executorFactory: {
-          getExecutor: async () => ({
-            name: 'Mock',
-            isAvailable: async () => true,
-            generateImage: async () => {},
-            generateVideo: async () => {},
-            aiAnalyze: async () => {},
-            generateText: async () => ({ content: 'test' }),
-          }),
-        },
-      }));
-
-      vi.doMock('../workflow-engine/workflow-storage-writer', () => ({
-        workflowStorageWriter: {
-          isAvailable: async () => true,
-          createWorkflow: async () => {},
-          updateWorkflowStatus: async () => {},
-          updateStepStatus: async () => {},
-          completeWorkflow: async () => {},
-          failWorkflow: async () => {},
-        },
-      }));
-
-      vi.doMock('../media-executor/task-polling', () => ({
-        waitForTaskCompletion: async () => ({
-          success: true,
-          task: { id: 'test', status: 'completed' },
-        }),
-      }));
-
       const { WorkflowEngine } = await import('../workflow-engine/engine');
 
       const events: WorkflowEvent[] = [];
@@ -279,115 +230,22 @@ describe('WorkflowEngine Module', () => {
     });
 
     it('should have submitWorkflow method', async () => {
-      vi.doMock('../media-executor/factory', () => ({
-        executorFactory: {
-          getExecutor: async () => ({
-            name: 'Mock',
-            isAvailable: async () => true,
-            generateImage: async () => {},
-            generateVideo: async () => {},
-            aiAnalyze: async () => {},
-            generateText: async () => ({ content: 'test' }),
-          }),
-        },
-      }));
-
-      vi.doMock('../workflow-engine/workflow-storage-writer', () => ({
-        workflowStorageWriter: {
-          isAvailable: async () => true,
-          createWorkflow: async () => {},
-          updateWorkflowStatus: async () => {},
-          updateStepStatus: async () => {},
-          completeWorkflow: async () => {},
-          failWorkflow: async () => {},
-        },
-      }));
-
-      vi.doMock('../media-executor/task-polling', () => ({
-        waitForTaskCompletion: async () => ({
-          success: true,
-          task: { id: 'test', status: 'completed' },
-        }),
-      }));
-
       const { WorkflowEngine } = await import('../workflow-engine/engine');
-      const engine = new WorkflowEngine({ onEvent: () => {} });
+      const engine = new WorkflowEngine({ onEvent: () => undefined });
 
       expect(typeof engine.submitWorkflow).toBe('function');
     });
 
     it('should have getWorkflow method', async () => {
-      vi.doMock('../media-executor/factory', () => ({
-        executorFactory: {
-          getExecutor: async () => ({
-            name: 'Mock',
-            isAvailable: async () => true,
-            generateImage: async () => {},
-            generateVideo: async () => {},
-            aiAnalyze: async () => {},
-            generateText: async () => ({ content: 'test' }),
-          }),
-        },
-      }));
-
-      vi.doMock('../workflow-engine/workflow-storage-writer', () => ({
-        workflowStorageWriter: {
-          isAvailable: async () => true,
-          createWorkflow: async () => {},
-          updateWorkflowStatus: async () => {},
-          updateStepStatus: async () => {},
-          completeWorkflow: async () => {},
-          failWorkflow: async () => {},
-        },
-      }));
-
-      vi.doMock('../media-executor/task-polling', () => ({
-        waitForTaskCompletion: async () => ({
-          success: true,
-          task: { id: 'test', status: 'completed' },
-        }),
-      }));
-
       const { WorkflowEngine } = await import('../workflow-engine/engine');
-      const engine = new WorkflowEngine({ onEvent: () => {} });
+      const engine = new WorkflowEngine({ onEvent: () => undefined });
 
       expect(typeof engine.getWorkflow).toBe('function');
     });
 
     it('should return undefined for non-existent workflow', async () => {
-      vi.doMock('../media-executor/factory', () => ({
-        executorFactory: {
-          getExecutor: async () => ({
-            name: 'Mock',
-            isAvailable: async () => true,
-            generateImage: async () => {},
-            generateVideo: async () => {},
-            aiAnalyze: async () => {},
-            generateText: async () => ({ content: 'test' }),
-          }),
-        },
-      }));
-
-      vi.doMock('../workflow-engine/workflow-storage-writer', () => ({
-        workflowStorageWriter: {
-          isAvailable: async () => true,
-          createWorkflow: async () => {},
-          updateWorkflowStatus: async () => {},
-          updateStepStatus: async () => {},
-          completeWorkflow: async () => {},
-          failWorkflow: async () => {},
-        },
-      }));
-
-      vi.doMock('../media-executor/task-polling', () => ({
-        waitForTaskCompletion: async () => ({
-          success: true,
-          task: { id: 'test', status: 'completed' },
-        }),
-      }));
-
       const { WorkflowEngine } = await import('../workflow-engine/engine');
-      const engine = new WorkflowEngine({ onEvent: () => {} });
+      const engine = new WorkflowEngine({ onEvent: () => undefined });
 
       const result = engine.getWorkflow('non-existent-id');
       expect(result).toBeUndefined();

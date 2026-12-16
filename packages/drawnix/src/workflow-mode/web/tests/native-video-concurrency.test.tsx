@@ -8,12 +8,12 @@ import { defaultConfig, useConfigStore } from '../src/stores/use-config-store';
 import { createVideoGenerationTask, pollVideoGenerationTask, storeGeneratedVideo, type VideoGenerationTaskState } from '../src/services/api/video';
 import { mediaLeaseCache } from '../src/services/media-leases';
 
-vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => 'owner', subscribeDocumentBatchScope: () => () => {} }));
+vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => 'owner', subscribeDocumentBatchScope: () => () => undefined }));
 vi.mock('../src/services/workflow-task-target', () => ({ registerWorkflowTaskTarget: vi.fn() }));
 vi.mock('../../../services/media-executor/task-storage-writer', () => ({ taskStorageWriter: { getTask: vi.fn(async () => null), findWorkflowTask: vi.fn(async () => null) } }));
 vi.mock('../src/services/api/video', () => ({ createVideoGenerationTask: vi.fn(), pollVideoGenerationTask: vi.fn(), storeGeneratedVideo: vi.fn(), isVideoTaskFailed: (e: Error) => e.name === 'VideoTaskFailed', videoTaskFailed: (text: string) => Object.assign(new Error(text), { name: 'VideoTaskFailed' }) }));
 vi.mock('../src/services/file-storage', () => ({ getMediaBlob: vi.fn(async (key: string) => new File(['video'], key.slice(key.lastIndexOf('/') + 1), { type: 'video/mp4' })), resolveMediaUrl: vi.fn(async (key, url) => url || key), deleteStoredMedia: vi.fn(), uploadMediaFile: vi.fn() }));
-vi.mock('../src/services/image-storage', () => ({ resolveImageUrl: vi.fn(async (_key, url) => url), ensureImagePreview: vi.fn(), subscribeImagePreviews: () => () => {}, getImagePreviewRevision: () => 0, previewUrlFor: vi.fn(), uploadImage: vi.fn() }));
+vi.mock('../src/services/image-storage', () => ({ resolveImageUrl: vi.fn(async (_key, url) => url), ensureImagePreview: vi.fn(), subscribeImagePreviews: () => () => undefined, getImagePreviewRevision: () => 0, previewUrlFor: vi.fn(), uploadImage: vi.fn() }));
 vi.mock('../src/components/canvas/asset-picker-modal', () => ({ AssetPickerModal: () => null }));
 vi.mock('../src/components/prompts/prompt-select-dialog', () => ({ PromptSelectDialog: () => null }));
 vi.mock('../src/components/video-settings-panel', async importOriginal => ({ ...await importOriginal<object>(), VideoSettingsPanel: () => null }));
@@ -46,8 +46,8 @@ beforeEach(async () => {
     });
     const style = window.getComputedStyle(document.createElement('div'));
     vi.spyOn(window, 'getComputedStyle').mockReturnValue(style);
-    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
-    vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal('ResizeObserver', class { observe() { /* test stub */ } unobserve() { /* test stub */ } disconnect() { /* test stub */ } });
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() { /* test stub */ }, removeListener() { /* test stub */ }, addEventListener() { /* test stub */ }, removeEventListener() { /* test stub */ } }));
     useConfigStore.setState({ config: { ...defaultConfig, model: 'video', videoModel: 'video', channels: [], baseUrl: defaultConfig.baseUrl, apiKey: 'test' }, isAiConfigReady: () => true });
     vi.mocked(createVideoGenerationTask).mockImplementation(async (_config, prompt) => ({ id: prompt, model: 'video', provider: 'openai' }));
     vi.mocked(pollVideoGenerationTask).mockImplementation(async (_config, task) => new Promise(resolve => pending.set(task.id, resolve)));

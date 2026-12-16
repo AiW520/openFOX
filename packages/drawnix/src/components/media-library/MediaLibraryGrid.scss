@@ -1053,7 +1053,10 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  padding: 48px 24px;
+  padding: clamp(16px, 5vh, 48px) 20px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  justify-content: safe center;
   text-align: center;
   background: var(--aitu-ui-surface, #ffffff);
 

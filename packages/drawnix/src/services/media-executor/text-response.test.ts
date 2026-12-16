@@ -10,71 +10,30 @@ import {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Tuzi text compatibility', () => {
-  it('supports root and versioned addresses without overriding custom paths', () => {
-    expect(textCompletionPath('https://api.tu-zi.com')).toBe(
-      '/v1/chat/completions'
-    );
-    expect(
-      textCompletionPath('https://api.tu-zi.com', '/chat/completions')
-    ).toBe('/v1/chat/completions');
-    expect(textCompletionPath('https://api.tu-zi.com/v1/')).toBe(
-      '/v1/chat/completions'
-    );
-    expect(textCompletionPath('https://api.tu-zi.com', undefined, true)).toBe(
-      '/v1/responses'
-    );
-    expect(
-      textCompletionPath(
-        'https://api.tu-zi.com/v1',
-        '/v1/chat/completions',
-        true
-      )
-    ).toBe('/v1/responses');
-    expect(textCompletionPath('https://api.tu-zi.com', '/custom')).toBe(
-      '/custom'
-    );
-    expect(textCompletionPath('https://other.test')).toBe('/chat/completions');
+  it('keeps explicit paths and requires callers to select the Responses endpoint', () => {
+    for (const base of ['https://api.aiw520.com', 'https://api.tu-zi.com', 'https://other.test']) {
+      expect(textCompletionPath(base)).toBe('/chat/completions');
+      expect(textCompletionPath(base, '/v1/chat/completions', true)).toBe('/v1/chat/completions');
+      expect(textCompletionPath(base, '/v1/responses', true)).toBe('/v1/responses');
+      expect(textCompletionPath(base, '/custom')).toBe('/custom');
+    }
   });
-  it('uses the local proxy only for the exact Tuzi chat endpoint', async () => {
+  it('preserves URLs and options without restoring the retired Tuzi proxy', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', fetcher);
-    vi.stubGlobal('window', {
-      location: { hostname: '127.0.0.1', origin: 'http://127.0.0.1:7200' },
-    });
-    const init = {
-      method: 'POST',
-      body: '{}',
-      signal: new AbortController().signal,
-    };
-    await fetchTextCompletion(
-      'https://api.tu-zi.com/v1/chat/completions',
-      init
-    );
-    expect(fetcher).toHaveBeenLastCalledWith(
-      '/__opentu_tuzi_session__/v1/chat/completions?ch=2',
-      init
-    );
-    await fetchTextCompletion('https://api.tu-zi.com/v1/responses', init);
-    expect(fetcher).toHaveBeenLastCalledWith(
-      '/__opentu_tuzi_session__/v1/responses?ch=2',
-      init
-    );
-    await fetchTextCompletion('https://other.test/v1/chat/completions', init);
-    expect(fetcher).toHaveBeenLastCalledWith(
-      'https://other.test/v1/chat/completions',
-      init
-    );
-    vi.stubGlobal('window', {
-      location: { hostname: 'example.com', origin: 'https://example.com' },
-    });
-    await fetchTextCompletion(
-      'https://api.tu-zi.com/v1/chat/completions',
-      init
-    );
-    expect(fetcher).toHaveBeenLastCalledWith(
-      'https://api.tu-zi.com/v1/chat/completions?ch=0',
-      init
-    );
+    const init = { method: 'POST', body: '{}', signal: new AbortController().signal };
+    for (const hostname of ['127.0.0.1', 'example.com']) {
+      vi.stubGlobal('window', { location: { hostname, origin: 'https://' + hostname } });
+      for (const url of [
+        'https://api.aiw520.com/v1/chat/completions',
+        'https://api.tu-zi.com/v1/chat/completions',
+        'https://api.tu-zi.com/v1/responses',
+        'https://other.test/v1/chat/completions',
+      ]) {
+        await fetchTextCompletion(url, init);
+        expect(fetcher).toHaveBeenLastCalledWith(url, init);
+      }
+    }
   });
   it('maps system, assistant and image inputs plus output parameters to Responses', () => {
     const body = textRequestBody('/v1/responses', {

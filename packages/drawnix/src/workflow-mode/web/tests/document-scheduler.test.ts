@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {prepareBatchGeneration,batchTaskProjection,reconcileBatchItems,batchImageParams} from '../src/services/document-batch-scheduler';
+import type {DocumentBatch,BatchWorkItem} from '../src/types/document-batch';
+import type {Task} from '../../../types/shared/core.types';
 const mocks=vi.hoisted(()=>({scope:'scope',plan:vi.fn(),catalog:vi.fn(),get:vi.fn(),list:vi.fn(),project:vi.fn(),recover:vi.fn(),bind:vi.fn()}));
 vi.mock('../src/services/document-batch-scope',()=>({getDocumentBatchScope:()=>mocks.scope}));
 vi.mock('../src/services/document-batch-repository',()=>({planBatch:mocks.plan,listBatchItems:mocks.list,projectBatchItem:mocks.project,getDocumentBatch:vi.fn(),setBatchActive:vi.fn(),claimBatchTicket:vi.fn()}));
@@ -7,9 +10,6 @@ vi.mock('../../../services/task-queue-service',()=>({taskQueueService:{isTaskExe
 vi.mock('../../../services/document-batch-task-bridge',()=>({documentBatchTaskBridge:{getPersisted:mocks.get,bindScope:mocks.bind,recover:mocks.recover}}));
 vi.mock('../src/stores/use-config-store',()=>({decodeChannelModel:(model:string)=>{const [channelId,...parts]=model.split('::');return {channelId,model:parts.join('::')};}}));
 vi.mock('../src/services/document-batch-export',()=>({loadBatchReference:vi.fn(),blobDataUrl:vi.fn()}));
-import {prepareBatchGeneration,batchTaskProjection,reconcileBatchItems,batchImageParams} from '../src/services/document-batch-scheduler';
-import type {DocumentBatch,BatchWorkItem} from '../src/types/document-batch';
-import type {Task} from '../../../types/shared/core.types';
 const batch=():DocumentBatch=>({id:'b',scopeId:'scope',schemaVersion:1,title:'b',diagnostics:[],rows:[{id:'r',title:'r',prompt:'draw',references:[],source:'s',status:'ready',diagnostics:[],results:[],order:0,updatedAt:1}],defaults:{model:'opentu-native-profile::image-model',count:2,nativeParams:JSON.stringify({'image::opentu-native-profile::image-model':{quality:'high',n:3}})},createdAt:1,updatedAt:1});
 beforeEach(()=>{vi.clearAllMocks();mocks.scope='scope';mocks.catalog.mockResolvedValue({channels:[{id:'opentu-native-profile',opentuProfileId:'actual-profile',models:[{name:'image-model',capability:'image',parameters:[{id:'quality',valueType:'enum',options:[{value:'high'}]},{id:'n',valueType:'number',min:1,max:4}],referenceInputs:{images:{maxCount:1}}}]}]});mocks.plan.mockResolvedValue({id:'run'});});
 describe('document scheduler contracts',()=>{

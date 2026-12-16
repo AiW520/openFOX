@@ -317,7 +317,7 @@ async function prepareReference(
   if (blob.size > MAX_REFERENCE_BYTES)
     throw new Error('Seedream Flash 单张参考图不能超过 30 MiB');
   context.signal?.throwIfAborted();
-  const { blobToDataUrl } = await import('@aitu/utils');
+  const { blobToDataUrl } = await import('../../utils/lazy-media');
   return blobToDataUrl(
     blob.type.startsWith('image/')
       ? blob

@@ -263,7 +263,7 @@ export function MediaLibraryModal({
           // 上传解压出的文件
           for (const extracted of result.files) {
             const type = extracted.type === 'image' ? AssetType.IMAGE : AssetType.VIDEO;
-            await addAsset(extracted.blob, type, AssetSource.LOCAL, extracted.name);
+            await addAsset(extracted.blob, type, AssetSource.LOCAL, extracted.name, { silentSuccess: true });
             zipExtractedCount++;
           }
 
@@ -282,7 +282,7 @@ export function MediaLibraryModal({
           const isImage = !!getSupportedImageFileMimeType(file);
           const isAudio = file.type.startsWith('audio/');
           const type = isImage ? AssetType.IMAGE : isAudio ? AssetType.AUDIO : AssetType.VIDEO;
-          await addAsset(file, type, AssetSource.LOCAL);
+          await addAsset(file, type, AssetSource.LOCAL, undefined, { silentSuccess: true });
         }
 
         const totalCount = validFiles.length + zipExtractedCount;
@@ -352,8 +352,8 @@ export function MediaLibraryModal({
         onClose={onClose}
         width="85%"
         height="85%"
-        minWidth={800}
-        minHeight={500}
+        minWidth={Math.min(800, window.innerWidth)}
+        minHeight={Math.min(500, window.innerHeight)}
         x="center"
         y="center"
         maximizable={true}

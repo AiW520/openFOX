@@ -27,6 +27,7 @@ export default defineConfig(({ mode }) => {
     publicDir: false, // 禁用 publicDir，避免将 public 目录下的文件复制到 outDir (也是 public)
     resolve: {
       alias: {
+        '@drawnix/drawnix': path.resolve(__dirname, '../../packages/drawnix/src'),
         '@aitu/utils': path.resolve(__dirname, '../../packages/utils/src/index.ts'),
       },
     },

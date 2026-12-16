@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
+import { TuziTokenPicker } from './TuziTokenPicker';
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   ensure: vi.fn(),
@@ -50,7 +51,6 @@ vi.mock('../../services/tuzi-token-auth', () => ({
 vi.mock('../../utils/settings-manager', () => ({
   providerProfilesSettings: { get: mocks.profiles },
 }));
-import { TuziTokenPicker } from './TuziTokenPicker';
 const token = (id: number, extra = {}) => ({
   token_id: id,
   token_name: `日常令牌 ${id}`,

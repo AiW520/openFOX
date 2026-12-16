@@ -2202,7 +2202,7 @@ export const PopupToolbar = () => {
                     const { unifiedCacheService } = await import(
                       '../../../services/unified-cache-service'
                     );
-                    const { downloadFromBlob } = await import('@aitu/utils');
+                    const { downloadFromBlob } = await import('../../../utils/lazy-download');
 
                     const processedItems: BatchDownloadItem[] = [];
 

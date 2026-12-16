@@ -133,8 +133,8 @@ declare module 'winbox' {
     constructor(title: string, options?: WinBoxOptions);
 
     /** 创建新窗口 */
-    static new(options?: WinBoxOptions): WinBox;
-    static new(title: string, options?: WinBoxOptions): WinBox;
+    static 'new'(options?: WinBoxOptions): WinBox;
+    static 'new'(title: string, options?: WinBoxOptions): WinBox;
 
     /** 获取所有窗口栈（按焦点顺序） */
     static stack(): WinBox[];
@@ -189,3 +189,5 @@ declare module 'winbox' {
 
   export default WinBox;
 }
+
+declare module 'winbox/dist/winbox.bundle.min.js';

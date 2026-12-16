@@ -12,7 +12,7 @@ import { pollVideoGenerationTask, type VideoGenerationTask } from '../src/servic
 const scope = vi.hoisted(() => ({ id: 'owner' }));
 vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => scope.id, subscribeDocumentBatchScope: () => () => undefined }));
 vi.mock('../src/services/file-storage', () => ({ resolveMediaUrl: vi.fn(async (_key, url) => url), deleteStoredMedia: vi.fn(), uploadMediaFile: vi.fn() }));
-vi.mock('../src/services/image-storage', () => ({ resolveImageUrl: vi.fn(async (_key, url) => url), ensureImagePreview: vi.fn(), subscribeImagePreviews: vi.fn(() => () => {}), getImagePreviewRevision: vi.fn(() => 0), previewUrlFor: vi.fn(), uploadImage: vi.fn() }));
+vi.mock('../src/services/image-storage', () => ({ resolveImageUrl: vi.fn(async (_key, url) => url), ensureImagePreview: vi.fn(), subscribeImagePreviews: vi.fn(() => () => undefined), getImagePreviewRevision: vi.fn(() => 0), previewUrlFor: vi.fn(), uploadImage: vi.fn() }));
 const config = { ...defaultConfig, model: 'MiniMax-H3', videoModel: 'MiniMax-H3', baseUrl: defaultConfig.baseUrl, apiKey: 'fictional-key', channels: [] };
 const remote: VideoGenerationTask = { id: 'upstream', provider: 'openai', protocol: 'minimax-h3-v2', model: config.model };
 const log = () => ({ ...buildLog({ prompt: 'video', model: config.model, config, references: [], durationMs: 0, status: 'pending' }), id: 'log', scopeId: 'owner' });

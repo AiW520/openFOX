@@ -40,6 +40,7 @@ vi.mock('./image-generation-anchor.transforms', () => ({
 
 vi.mock('../retry-image', () => ({ RetryImage: () => null }));
 vi.mock('tdesign-react', () => ({
+  Tooltip: ({ children }: React.PropsWithChildren) => children,
   MessagePlugin: { success: vi.fn(), error: vi.fn() },
 }));
 

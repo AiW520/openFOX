@@ -99,7 +99,7 @@ function getDeviceName(): string {
     return 'Linux';
   }
   
-  // @ts-ignore: navigator.platform is deprecated but used as fallback
+
   return navigator.platform || 'Unknown';
 }
 
@@ -969,8 +969,8 @@ class DataSerializer {
     let tasksApplied = 0;
     let knowledgeBaseApplied = 0;
     let boardsDeleted = 0;
-    let promptsDeleted = 0;
-    let tasksDeleted = 0;
+    const promptsDeleted = 0;
+    const tasksDeleted = 0;
 
     // 应用文件夹
     if (data.workspace) {

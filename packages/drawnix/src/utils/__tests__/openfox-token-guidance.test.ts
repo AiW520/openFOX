@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API_AUTH_ERROR_EVENT, classifyApiAccountError, classifyApiCredentialError } from '../api-auth-error-event';
+import { initializeSettings, promptForApiKey, validateAndEnsureConfig } from '../gemini-api/auth';
 
 vi.mock('../settings-manager', () => ({ geminiSettings: { get: () => ({ apiKey: '' }), update: vi.fn() } }));
-import { initializeSettings, promptForApiKey, validateAndEnsureConfig } from '../gemini-api/auth';
 
 afterEach(() => { vi.restoreAllMocks(); window.history.replaceState({}, '', '/'); });
 

@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../media-executor/fallback-utils', () => ({
-  cacheRemoteUrl: vi.fn(async (url: string) => url),
-}));
-
 import { cacheRemoteUrl } from '../media-executor/fallback-utils';
 import {
   CanvasAudioPlaybackService,
@@ -12,6 +8,11 @@ import {
   EMPTY_AUDIO_WAVEFORM,
 } from '../canvas-audio-playback-service';
 import { ttsSettings } from '../../utils/settings-manager';
+import { createReadingPlaybackSource } from '../reading-playback-source';
+
+vi.mock('../media-executor/fallback-utils', () => ({
+  cacheRemoteUrl: vi.fn(async (url: string) => url),
+}));
 
 beforeEach(async () => {
   vi.mocked(cacheRemoteUrl)
@@ -26,7 +27,6 @@ beforeEach(async () => {
     voicesByLanguage: {},
   });
 });
-import { createReadingPlaybackSource } from '../reading-playback-source';
 
 class MockAudioElement extends EventTarget {
   src = '';

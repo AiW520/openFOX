@@ -322,7 +322,7 @@ export const VersionInfo = () => {
   return (
     <MenuItem
       data-track="toolbar_click_menu_version"
-      onSelect={() => {}}
+      onSelect={() => undefined}
       aria-label={t('menu.version')}
     >
       <span

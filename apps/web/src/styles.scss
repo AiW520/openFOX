@@ -270,3 +270,95 @@ a {
     transition-duration: 0.01ms !important;
   }
 }
+
+// Optional interface accents. Keep artwork and status tokens independent.
+// Only editor surfaces consume these colors. Never rewrite document fills.
+:root[data-openfox-accent] {
+  --fox-dot: color-mix(in srgb, var(--fox-light) 64%, transparent);
+  --fox-line: color-mix(in srgb, var(--fox-light) 29%, transparent);
+  --fox-night-dot: color-mix(in srgb, var(--fox-dark) 60%, transparent);
+  --fox-night-line: color-mix(in srgb, var(--fox-dark) 28%, transparent);
+  --fox-night-paper: color-mix(in srgb, var(--fox-light) 24%, #101116);
+  --fox-night-panel: color-mix(in srgb, var(--fox-light) 23%, #1c1e24);
+  --fox-night-node: color-mix(in srgb, var(--fox-light) 32%, #25272e);
+  --fox-night-edge: color-mix(in srgb, var(--fox-dark) 34%, #262830);
+  --fox-paper: color-mix(in srgb, var(--fox-light) 11%, white);
+  --fox-grid: color-mix(in srgb, var(--fox-light) 37%, white);
+  --fox-panel: color-mix(in srgb, var(--fox-light) 4%, white);
+  --fox-edge: color-mix(in srgb, var(--fox-light) 28%, white);
+  --fox-node: color-mix(in srgb, var(--fox-light) 17%, white);
+
+  .drawnix--workbench {
+    --aitu-canvas-background: var(--fox-paper);
+    --aitu-canvas-grid-color: var(--fox-grid);
+
+    :is(.workbench-topbar, .unified-toolbar, .zoom-toolbar, .popup-toolbar) {
+      --aitu-ui-surface: var(--fox-panel);
+      --aitu-ui-surface-muted: var(--fox-paper);
+      --aitu-ui-border-subtle: var(--fox-edge);
+    }
+    .ai-input-composer-shell--canvas {
+      background-color: var(--fox-panel);
+      border-color: var(--fox-edge);
+    }
+    .image-generation-anchor {
+      --anchor-accent: var(--fox-light);
+      --anchor-accent-strong: var(--brand-primary-dark);
+      --anchor-border: var(--fox-edge);
+      background: linear-gradient(145deg, var(--fox-panel), var(--fox-node));
+    }
+    .image-generation-anchor__glow {
+      background: radial-gradient(circle at 15% 15%, var(--fox-soft), transparent 55%);
+    }
+  }
+
+  .new-canvas-host__header {
+    background: var(--workbench-menu-bg);
+  }
+
+  --fox-accent: var(--fox-light);
+  --fox-soft: color-mix(in srgb, var(--fox-light) 10%, transparent);
+  &, .drawnix, .openfox-settings-dialog {
+    --brand-primary: var(--fox-light);
+    --brand-primary-dark: color-mix(in srgb, var(--fox-light) 88%, black);
+    --brand-primary-darker: color-mix(in srgb, var(--fox-light) 76%, black);
+    --brand-primary-light: color-mix(in srgb, var(--fox-light) 9%, white);
+    --brand-primary-light-darker: color-mix(in srgb, var(--fox-light) 18%, white);
+    --aitu-brand-primary: var(--brand-primary);
+    --aitu-brand-primary-dark: var(--brand-primary-dark);
+    --aitu-brand-primary-darker: var(--brand-primary-darker);
+    --color-primary: var(--brand-primary);
+    --color-primary-hover: var(--brand-primary-dark);
+    --color-ring: var(--brand-primary);
+    --td-brand-color: var(--brand-primary);
+    --td-brand-color-hover: var(--brand-primary-dark);
+    --td-brand-color-active: var(--brand-primary-darker);
+    --td-brand-color-focus: var(--brand-primary);
+    --td-brand-color-light: var(--fox-soft);
+    --td-brand-color-light-hover: color-mix(in srgb, var(--fox-light) 16%, transparent);
+    --td-brand-color-light-active: color-mix(in srgb, var(--fox-light) 22%, transparent);
+    --aitu-ui-brand: var(--brand-primary);
+    --aitu-ui-brand-text: var(--brand-primary);
+    --aitu-ui-brand-hover: var(--brand-primary-dark);
+    --aitu-ui-brand-active: var(--brand-primary-darker);
+    --aitu-ui-brand-soft: var(--fox-soft);
+    --aitu-ui-brand-softer: color-mix(in srgb, var(--fox-light) 6%, transparent);
+    --aitu-ui-brand-border: color-mix(in srgb, var(--fox-light) 52%, transparent);
+    --aitu-ui-brand-border-soft: color-mix(in srgb, var(--fox-light) 28%, transparent);
+    --aitu-ui-focus-ring: 0 0 0 3px var(--aitu-ui-brand-border-soft);
+    --aitu-ui-selected-bg: var(--fox-soft);
+    accent-color: var(--fox-light);
+  }
+  .openfox-settings-dialog nav button[aria-pressed='true'] {
+    color: var(--brand-primary);
+    background: var(--fox-soft);
+  }
+  #opentu-workflow-root.dark {
+    --fox-accent: var(--fox-dark);
+    --fox-soft: color-mix(in srgb, var(--fox-dark) 12%, transparent);
+  }
+  :is(#opentu-workflow-root, .drawnix, .openfox-settings-dialog) button:focus-visible {
+    outline: 2px solid var(--fox-accent);
+    outline-offset: 2px;
+  }
+}

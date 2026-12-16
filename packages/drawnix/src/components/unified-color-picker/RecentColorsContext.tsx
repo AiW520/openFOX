@@ -16,8 +16,8 @@ const MAX_RECENT_COLORS = 10;
 /** 默认上下文值 */
 const defaultContextValue: RecentColorsContextValue = {
   recentColors: [],
-  addRecentColor: () => {},
-  clearRecentColors: () => {},
+  addRecentColor: () => undefined,
+  clearRecentColors: () => undefined,
 };
 
 /** 最近使用颜色上下文 */

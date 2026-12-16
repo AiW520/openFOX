@@ -3,7 +3,7 @@ import { readNativeModels } from './native-models';
 import { resolveNativeParameters } from '../shared/native-parameters';
 
 vi.mock('../../utils/settings-manager', () => ({
-  settingsManager: { waitForInitialization: async () => {} },
+  settingsManager: { waitForInitialization: async () => undefined },
   providerProfilesSettings: {
     get: () => [
       { id: 'a', name: 'A', enabled: true },

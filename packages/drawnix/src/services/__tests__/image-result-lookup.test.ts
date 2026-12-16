@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { lookupOriginalImage } from '../image-result-lookup';
 
 // Exercise the transport independently of OpenFox's disabled legacy discovery.
 vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
@@ -8,7 +9,6 @@ vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
   return { ...actual, isTrustedTuziApiBaseUrl: accepts, isTuziRequestRecoveryBaseUrl: accepts,
     isTuziRequestIdCorsBaseUrl: accepts, isTuziCompatibleBaseUrl: accepts };
 });
-import { lookupOriginalImage } from '../image-result-lookup';
 
 const route = { baseUrl: 'https://primary.provider.test/coding/v1', apiKey: 'fictional-key' };
 afterEach(() => vi.unstubAllGlobals());

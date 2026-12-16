@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { mergePublisherSettings, removePublisherSettings } from '../../../../../../apps/web/src/app/publisher-settings';
+import { mergePublisherSettings, removePublisherSettings } from '../../../services/publisher-settings';
 import { getStaticModelConfig } from '../../../constants/model-config';
 import { settingsManager, createModelRef, createRouteConfig, resolveInvocationRoute } from '../../../utils/settings-manager';
 import { getAdapterContextFromSettings, resolveAdapterForInvocation } from '../../../services/model-adapters';

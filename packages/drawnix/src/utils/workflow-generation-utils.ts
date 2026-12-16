@@ -250,7 +250,7 @@ export async function exportWorkflowAssetsZip(
     getFileExtension,
     normalizeImageDataUrl,
     processBatchWithConcurrency,
-  } = await import('@aitu/utils');
+  } = await import('./lazy-download');
   const { unifiedCacheService } = await import(
     '../services/unified-cache-service'
   );

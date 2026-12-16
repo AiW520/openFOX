@@ -9,7 +9,6 @@ import {
   type PlaitElement,
   type Point,
 } from '@plait/core';
-import { generateUUID } from '@aitu/utils';
 import { loadImageElementForCanvas } from '../../data/image';
 import type { DataURL } from '../../types';
 import { cacheRemoteUrl } from '../media-executor/fallback-utils';
@@ -17,10 +16,8 @@ import {
   downloadAsZip,
   type BatchDownloadItem,
 } from '../../utils/download-utils';
-import {
-  buildLayerDecompositionManifest,
-  calculateLayerCanvasPlacements,
-} from '.';
+import { buildLayerDecompositionManifest } from './manifest';
+import { calculateLayerCanvasPlacements } from './geometry';
 import type {
   CanvasBounds,
   LayerArtifact,
@@ -105,6 +102,7 @@ export function getSemanticLayerElementPoints(
 }
 
 function createLayerElement(
+  id: string,
   artifact: CachedArtifact,
   bounds: CanvasBounds,
   sourceBounds: CanvasBounds,
@@ -131,7 +129,7 @@ function createLayerElement(
   };
   const angle = typeof source.angle === 'number' ? source.angle : 0;
   return {
-    id: generateUUID(),
+    id,
     type: 'image',
     points: getSemanticLayerElementPoints(bounds, sourceBounds, angle),
     url: artifact.url,
@@ -309,6 +307,7 @@ export async function insertLayerDecomposition(
   ) {
     throw new Error('分层重组质量未达标，源图片保持不变');
   }
+  const { generateUUID } = await import('../../utils/lazy-media');
   const cachedArtifacts = await cacheArtifactsSequentially(response, options);
   const pixelSize = await resolvePixelSize(response, cachedArtifacts[0].url);
   assertActive(options);
@@ -350,6 +349,7 @@ export async function insertLayerDecomposition(
   };
   const elements = placements.map(({ artifact, bounds }) =>
     createLayerElement(
+      generateUUID(),
       artifact as CachedArtifact,
       bounds,
       sourceBounds,

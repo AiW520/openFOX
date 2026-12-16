@@ -4528,7 +4528,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
             if (!keepOriginal && selectedModel !== SEEDREAM_FLASH_MODEL_ID && file.size > 10 * 1024 * 1024) {
               const { compressImageBlob, getCompressionStrategy } =
-                await import('@aitu/utils');
+                await import('../../utils/lazy-image');
               const strategy = getCompressionStrategy(
                 file.size / (1024 * 1024)
               );
@@ -8873,6 +8873,18 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         : {}),
     };
 
+    // Reserve space only for the docked composer, never a floating node editor.
+    useLayoutEffect(() => {
+      const bar = containerRef.current;
+      const canvas = bar?.closest<HTMLElement>('.drawnix');
+      if (!bar || !canvas || inputViewport.width > 1024 ||
+          generationEditorPosition || boundInputPosition) return;
+
+      const clearance = Math.ceil(window.innerHeight - bar.getBoundingClientRect().top) + 8;
+      canvas.style.setProperty('--canvas-composer-clearance', clearance + 'px');
+      return () => { canvas.style.removeProperty('--canvas-composer-clearance'); };
+    }, [boundInputLayoutTick, inputViewport, generationEditorPosition, boundInputPosition]);
+
     const selectedContentPreview =
       displayContent.length > 0 ? (
         <BoundImageContentPreview
@@ -8894,10 +8906,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 ? generationNodeEditor.activeId ? `${generationType === 'video' ? '视频' : '图片'}生成 · 自动保存` : '使用原生成输入，画布选中项不会自动加入参考'
                 : 'Using original inputs; canvas selection will not add references'}
             </span>
-            <button
+            <HoverTip content={generationNodeEditor.activeId ? '点击画布空白处也可收起' : undefined}><button
               type="button"
               aria-label={generationNodeEditor.activeId ? '收起生成卡片编辑器' : undefined}
-              title={generationNodeEditor.activeId ? '点击画布空白处也可收起' : undefined}
               onClick={() => {
                 if (generationNodeEditor.activeId) { generationNodeEditor.end(); return; }
                 inputIntentRef.current = undefined;
@@ -8907,7 +8918,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               }}
             >
               {generationNodeEditor.activeId ? <X size={15} /> : language === 'zh' ? '结束调整' : 'Finish editing'}
-            </button>
+            </button></HoverTip>
           </div>
         )}
         {generationNodeEditor.activeId && generationNodeEditor.missingReferences && <div className="ai-input-bar__bound-status ai-input-bar__bound-status--failed" role="alert">{generationNodeEditor.missingReferences} 的来源已删除，请移除或重新连接后生成</div>}

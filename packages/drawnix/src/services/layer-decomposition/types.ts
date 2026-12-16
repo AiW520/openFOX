@@ -56,7 +56,7 @@ export type LayerDecompositionPhase =
   | 'extracting'
   | 'inpainting'
   | 'validating'
-  | (string & {});
+  | (string & Record<never, never>);
 
 export type LayerDecompositionJobStatus =
   | 'pending'

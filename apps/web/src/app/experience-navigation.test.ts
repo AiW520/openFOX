@@ -41,7 +41,7 @@ describe('experience return navigation', () => {
     const switchTo = createExperienceNavigation({ getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); } });
     const legacy = switchTo(url('/workflow/canvas/p?board=a'), 'legacy', 'new');
     expect(switchTo(legacy, 'new', 'legacy').pathname).toBe('/workflow/canvas/p');
-    const invalid = createExperienceNavigation({ getItem: () => '//evil.example/path', setItem() {} });
+    const invalid = createExperienceNavigation({ getItem: () => '//evil.example/path', setItem() { return undefined; } });
     expect(invalid(url('/?board=a'), 'new', 'legacy').href).toBe(`${origin}/?board=a&experience=new&view=canvas`);
   });
 

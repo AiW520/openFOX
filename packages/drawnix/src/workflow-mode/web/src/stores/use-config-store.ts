@@ -24,6 +24,9 @@ export type ModelChannel = {
     apiKey: string;
     apiFormat: ApiCallFormat;
     models: ChannelModel[];
+    /** Optional named credentials for fixed channels. Keep these scoped to their original provider. */
+    credentials?: Array<{ id: string; label: string; apiKey: string; createdAt: number }>;
+    activeCredentialId?: string;
 };
 
 export type AiConfig = {
@@ -356,15 +359,17 @@ export function normalizeChannelModels(models: Array<string | ChannelModel> | un
 }
 
 export function createModelChannel(channel?: Partial<ModelChannel>): ModelChannel {
-    const apiFormat = normalizeApiFormat(channel?.apiFormat);
+    const keepKeys = !channel?.baseUrl || isSavedOpenFoxBaseUrl(channel.baseUrl);
     return {
         ...(channel?.opentuProfileId !== undefined ? { opentuProfileId: channel.opentuProfileId } : {}),
         id: channel?.id?.trim() || nanoid(),
         name: channel?.name?.trim() || i18n.t("config.channels.newName"),
         baseUrl: OPENFOX_API_BASE_URL,
-        apiKey: channel?.baseUrl && !isSavedOpenFoxBaseUrl(channel.baseUrl) ? "" : channel?.apiKey || "",
+        apiKey: keepKeys ? channel?.apiKey || "" : "",
         apiFormat: "openai",
         models: normalizeChannelModels(channel?.models),
+        ...(keepKeys && channel?.credentials ? { credentials: channel.credentials } : {}),
+        ...(keepKeys && channel?.activeCredentialId ? { activeCredentialId: channel.activeCredentialId } : {}),
     };
 }
 

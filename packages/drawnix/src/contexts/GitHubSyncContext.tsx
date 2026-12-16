@@ -94,17 +94,17 @@ const fallbackGitHubSyncContextValue: GitHubSyncContextValue = {
   userInfo: null,
   error: 'GitHub Sync context is unavailable',
   setToken: async () => false,
-  clearToken: () => {},
+  clearToken: () => undefined,
   sync: async () => emptySyncResult,
   pullFromRemote: async () => emptySyncResult,
   pushToRemote: async () => emptySyncResult,
   gistUrl: null,
   listGists: async () => [],
   switchGist: async () => emptySyncResult,
-  deleteGist: async () => {},
+  deleteGist: async () => undefined,
   createNewGist: async () => emptySyncResult,
   config: null,
-  updateConfig: async () => {},
+  updateConfig: async () => undefined,
 };
 
 /** Provider Props */
@@ -281,7 +281,7 @@ export function GitHubSyncProvider({ children }: GitHubSyncProviderProps) {
             const performAutoSync = async () => {
               try {
                 // 刷新媒体同步状态
-                mediaSyncService.refreshSyncStatus().catch(() => {});
+                mediaSyncService.refreshSyncStatus().catch(() => undefined);
                 
                 // 页面加载时自动从远程同步数据
                 // 使用 pullFromRemote 而不是双向 sync，以确保获取远程最新数据
@@ -334,7 +334,7 @@ export function GitHubSyncProvider({ children }: GitHubSyncProviderProps) {
         // 页面变为隐藏时，如果已连接且有未同步的变更，触发同步
         if (tokenService.hasToken() && syncEngine.hasPendingChanges()) {
           logDebug('Page hidden, triggering sync');
-          syncEngine.sync().catch(() => {});
+          syncEngine.sync().catch(() => undefined);
         }
       }
     };
@@ -351,7 +351,7 @@ export function GitHubSyncProvider({ children }: GitHubSyncProviderProps) {
       if (tokenService.hasToken() && syncEngine.hasPendingChanges()) {
         logDebug('Page unloading, triggering sync');
         // 使用同步方式触发，但不等待结果
-        syncEngine.sync().catch(() => {});
+        syncEngine.sync().catch(() => undefined);
       }
     };
 

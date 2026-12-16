@@ -71,7 +71,7 @@ interface Size {
 }
 
 async function loadDownloadUtils(): Promise<DownloadUtilsModule> {
-  return import('@aitu/utils') as unknown as Promise<DownloadUtilsModule>;
+  return import('../../utils/lazy-download') as unknown as Promise<DownloadUtilsModule>;
 }
 
 async function loadJSZipModule(): Promise<{ default: JSZipCtor }> {

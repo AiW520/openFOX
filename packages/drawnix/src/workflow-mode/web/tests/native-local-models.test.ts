@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import * as endpoints from "../../../services/provider-routing/tuzi-api-endpoints";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAllBuiltInModelConfigs } from "../../../constants/model-config";
 import { localModelContract } from "../../host/local-model-contract";
@@ -7,6 +8,12 @@ import { getNativeParameterValues, nativeModel, setNativeParameterValue } from "
 import { requestGeneration, requestImageQuestion } from "../src/services/api/image";
 import { requestAudioGeneration } from "../src/services/api/audio";
 import { queryLocalImageTask, requestLocalModelImage } from "../src/services/api/local-model";
+
+// Exercise legacy adapter serialization in isolation. Production discovery stays disabled.
+function simulateTuziAdapter() {
+    vi.spyOn(endpoints, "isTuziCompatibleBaseUrl").mockImplementation(url =>
+        url === "https://api.tu-zi.com" || url === "https://api.tu-zi.com/v1");
+}
 
 function configFor(name: string, capability: ModelCapability, values: Record<string, string | number | boolean> = {}, apiFormat: "openai" | "gemini" = "openai"): AiConfig {
     const config: AiConfig = {
@@ -93,7 +100,16 @@ describe("OpenTu complete local model parameters", () => {
             responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "16:9", imageSize: "2K" }, thinkingConfig: { thinkingLevel: "high" },
         });
     });
+    it("does not select the legacy Tuzi edit adapter by default", async () => {
+        const fetcher = vi.fn();
+        vi.stubGlobal("fetch", fetcher);
+        const config = configFor("gemini-nano-banana-2.1", "image");
+        config.channels[0].baseUrl = "https://api.tu-zi.com";
+        await expect(requestLocalModelImage(config, "edit", ["data:image/png;base64,AAAA"])).rejects.toThrow("参考图编辑接口");
+        expect(fetcher).not.toHaveBeenCalled();
+    });
     it.each(["https://api.tu-zi.com", "https://api.tu-zi.com/v1"])("uses the Nano Banana 2.1 binding on an OpenAI Tuzi channel %s", async (baseUrl) => {
+        simulateTuziAdapter();
         const fetcher = vi.fn().mockResolvedValue(json({ candidates: [{ content: { parts: [{ fileData: { fileUri: "https://result.example/image.jpg" } }] } }] }));
         vi.stubGlobal("fetch", fetcher);
         const config = configFor("gemini-nano-banana-2.1", "image", { quality: "1k", thinking: "minimal" });
@@ -121,6 +137,7 @@ describe("OpenTu complete local model parameters", () => {
         const fetcher = vi.fn().mockResolvedValue({ ok: true, body: null, json: async () => ({ output_text: "Answer" }) });
         vi.stubGlobal("fetch", fetcher);
         const config = configFor("gpt-5.6-sol", "text", { temperature: 0.2, top_p: 0.8, max_tokens: 123 });
+        config.channels[0].baseUrl = "https://api.aiw520.com/v1";
         config.systemPrompt = "Be precise";
         expect(await requestImageQuestion(config, [{ role: "user", content: "Question" }], vi.fn())).toBe("Answer");
         expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
@@ -137,6 +154,7 @@ describe("OpenTu complete local model parameters", () => {
         const fetcher = vi.fn().mockResolvedValue({ ok: true, body: null, json: async () => ({ output_text: "Answer" }) });
         vi.stubGlobal("fetch", fetcher);
         const config = configFor("deepseek-v4.1-preview", "text", { temperature: 0.3, top_p: 0.85, max_tokens: 777 });
+        config.channels[0].baseUrl = "https://api.aiw520.com/v1";
         config.reasoningEffort = "high";
         expect(nativeModel(config, "text")?.parameters?.map((parameter) => parameter.id)).toEqual(["temperature", "top_p", "max_tokens"]);
         await requestImageQuestion(config, [{ role: "user", content: "Question" }], vi.fn());
@@ -206,6 +224,7 @@ describe("OpenTu complete local model parameters", () => {
         expect(getNativeParameterValues(configFor("suno_lyrics", "audio"), "local::suno_lyrics", "audio").sunoAction).toBe("lyrics");
     });
     it("uses official edit multipart and Tuzi edit JSON without sharing their credentials", async () => {
+        simulateTuziAdapter();
         const fetcher = vi.fn().mockImplementation(async () => json({ data: [{ url: "https://result.example/image.png", width: 1024, height: 1024 }] }));
         vi.stubGlobal("fetch", fetcher);
         const config = configFor("gpt-image-2", "image");
@@ -222,6 +241,7 @@ describe("OpenTu complete local model parameters", () => {
         expect(JSON.parse(fetcher.mock.calls[1][1].body).image).toEqual([reference]);
     });
     it("rejects official-only GPT settings on Tuzi instead of silently dropping them", async () => {
+        simulateTuziAdapter();
         const fetcher = vi.fn();
         vi.stubGlobal("fetch", fetcher);
         const config = configFor("gpt-image-2", "image", { background: "transparent" });

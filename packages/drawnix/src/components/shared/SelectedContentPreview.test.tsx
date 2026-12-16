@@ -18,7 +18,9 @@ vi.mock('../../services/unified-cache-service', () => ({
   unifiedCacheService: { getCachedImageBlobWithThumbnailFallback: vi.fn() },
 }));
 vi.mock('./hover', () => ({
-  HoverTip: ({ children }: { children: React.ReactNode }) => children,
+  HoverTip: ({ children, content }: { children: React.ReactNode; content: string }) => (
+    <span data-hover-content={content}>{children}</span>
+  ),
 }));
 
 const items = [
@@ -52,7 +54,9 @@ describe('selected content previews', () => {
     const audio = { type: 'audio' as const, url: '/asset-library/beat.mp3', name: 'beat.mp3' };
     render(<SelectedContentPreview items={[audio]} />);
     fireEvent.mouseEnter(screen.getByRole('img', { name: 'beat.mp3' }));
-    expect(screen.getByTitle('beat.mp3')).toBeTruthy();
+    const icon = screen.getByRole('img', { name: 'beat.mp3' });
+    expect(icon.parentElement?.dataset.hoverContent).toBe('beat.mp3');
+    expect(icon.hasAttribute('title')).toBe(false);
     expect(document.querySelector('img')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     expect(readCache).not.toHaveBeenCalled();

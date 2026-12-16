@@ -56,7 +56,7 @@ export async function prepareImageGenerationReferences(options: {
       throw new Error('画板已切换，取消参考图准备，请重新发送');
   };
   assertCurrent();
-  const { normalizeImageDataUrl } = await import('@aitu/utils');
+  const { normalizeImageDataUrl } = await import('../../utils/lazy-media');
   assertCurrent();
   const keyFor = (url: string) => imageKey(normalizeImageDataUrl(url));
   const assertAssociations = () => {

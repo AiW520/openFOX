@@ -39,28 +39,28 @@ export type CanvasToolbarProps = {
 
 export function CanvasToolbar(props: CanvasToolbarProps) {
     const {
-    selectedCount,
-    onFocusSelected,
-    canvasTool,
-    canUndo,
-    canRedo,
-    backgroundMode,
-    showImageInfo,
-    onAddImage,
-    onAddVideo,
-    onAddAudio,
-    onAddText,
-    onAddConfig,
-    onAddGroup,
-    onAddExtensionNode,
-    onUndo,
-    onRedo,
-    onUpload,
-    onDelete,
-    onClear,
-    onCanvasToolChange,
-    onBackgroundModeChange,
-    onShowImageInfoChange,
+        selectedCount,
+        onFocusSelected,
+        canvasTool,
+        canUndo,
+        canRedo,
+        backgroundMode,
+        showImageInfo,
+        onAddImage,
+        onAddVideo,
+        onAddAudio,
+        onAddText,
+        onAddConfig,
+        onAddGroup,
+        onAddExtensionNode,
+        onUndo,
+        onRedo,
+        onUpload,
+        onDelete,
+        onClear,
+        onCanvasToolChange,
+        onBackgroundModeChange,
+        onShowImageInfoChange,
     } = props;
     const compactScreen = useCompactScreen();
     const wrapRef = useRef<HTMLDivElement>(null);
@@ -98,10 +98,25 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
 
     if (compactScreen) return <MobileCanvasToolbar {...props} />;
     return (
-        <div ref={rootRef} data-canvas-bottom-toolbar className="workflow-canvas-toolbar pointer-events-none absolute bottom-5 z-50 flex justify-center" style={{ left: 16, right: 16 }}>
+        <div ref={rootRef} data-canvas-bottom-toolbar className="workflow-canvas-toolbar pointer-events-none absolute bottom-5 z-50 flex justify-center" style={{
+            // Reserve the zoom strip, then center the dock once both margins fit.
+            left: 304,
+            right: "clamp(16px, 100% - 904px, 304px)",
+        }}>
             {tip ? <DockTip label={tip} x={tipX} theme={theme} /> : null}
             <div ref={wrapRef} className="thin-scrollbar pointer-events-auto flex h-14 max-w-full items-center gap-1 overflow-x-auto rounded-xl border px-2 shadow-lg backdrop-blur [&>*]:shrink-0" style={dockStyle}>
-                <ToolbarButton id={`tool-${canvasTool}`} label={t(`canvas.toolbar.${canvasTool}`)} active hovered={hovered} activeStyle={activeStyle} hoverStyle={hoverStyle} wrapRef={wrapRef} onTipX={setTipX} onHover={setHovered} onClick={() => onCanvasToolChange(canvasTool === "select" ? "pan" : "select")}>
+                <ToolbarButton
+                    id={`tool-${canvasTool}`}
+                    label={t(`canvas.toolbar.${canvasTool}`)}
+                    active
+                    hovered={hovered}
+                    activeStyle={activeStyle}
+                    hoverStyle={hoverStyle}
+                    wrapRef={wrapRef}
+                    onTipX={setTipX}
+                    onHover={setHovered}
+                    onClick={() => onCanvasToolChange(canvasTool === "select" ? "pan" : "select")}
+                >
                     {canvasTool === "select" ? <MousePointer2 className="size-4.5" /> : <Hand className="size-4.5" />}
                 </ToolbarButton>
                 <ToolbarButton id="tool-undo" label={t("canvas.undo")} disabled={!canUndo} hovered={hovered} hoverStyle={hoverStyle} wrapRef={wrapRef} onTipX={setTipX} onHover={setHovered} onClick={onUndo}>
@@ -191,7 +206,7 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
             {extensionsOpen && extensionDefs.length ? (
                 <div
                     className="thin-scrollbar pointer-events-auto absolute bottom-[72px] z-30 max-h-[50vh] w-[240px] -translate-x-1/2 overflow-y-auto rounded-xl border p-2 shadow-xl backdrop-blur"
-                    style={{ left: extPanelX || "50%", background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
+                    style={{ left: `min(${extPanelX}px, 100% - 120px)`, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
                 >
                     <div className="px-1.5 pb-1.5 text-[11px] font-medium opacity-50">{t("canvas.toolbar.extensions")}</div>
                     <div className="grid gap-0.5">
@@ -221,7 +236,7 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
             {appearanceOpen ? (
                 <div
                     className="pointer-events-auto absolute bottom-[72px] z-30 w-[248px] -translate-x-1/2 rounded-xl border p-2.5 shadow-xl backdrop-blur"
-                    style={{ left: panelX || "50%", background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
+                    style={{ left: `min(${panelX}px, 100% - 124px)`, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
                 >
                     <div className="px-1 pb-2 text-sm font-medium opacity-65">{t("canvas.toolbar.appearance")}</div>
                     <div className="px-1 pb-1.5 text-[11px] font-medium opacity-50">{t("canvas.toolbar.themeMode")}</div>
@@ -245,7 +260,8 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
                                 value: "dots",
                                 label: (
                                     <span className="inline-flex items-center gap-1.5">
-                                        <CircleDot className="size-4" />{t("canvas.toolbar.dots")}
+                                        <CircleDot className="size-4" />
+                                        {t("canvas.toolbar.dots")}
                                     </span>
                                 ),
                             },
@@ -253,7 +269,8 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
                                 value: "lines",
                                 label: (
                                     <span className="inline-flex items-center gap-1.5">
-                                        <Grid2x2 className="size-4" />{t("canvas.toolbar.lines")}
+                                        <Grid2x2 className="size-4" />
+                                        {t("canvas.toolbar.lines")}
                                     </span>
                                 ),
                             },
@@ -337,7 +354,7 @@ function Divider({ theme }: { theme: CanvasTheme }) {
 function CanvasThemeButton({ colorTheme, targetTheme, onThemeChange, children }: { colorTheme: CanvasColorTheme; targetTheme: CanvasColorTheme; onThemeChange: (theme: CanvasColorTheme) => void; children: ReactNode }) {
     const theme = canvasThemes[colorTheme];
     const active = colorTheme === targetTheme;
-    const activeStyle = colorTheme === "light" ? { background: "#111111", color: "#ffffff" } : { background: theme.toolbar.activeBg, color: theme.toolbar.activeText };
+    const activeStyle = colorTheme === "light" ? { background: "var(--fox-accent, #111111)", color: "#ffffff" } : { background: theme.toolbar.activeBg, color: theme.toolbar.activeText };
     const { t } = useTranslation();
     const label = targetTheme === "dark" ? t("topNav.darkTheme") : t("topNav.lightTheme");
 

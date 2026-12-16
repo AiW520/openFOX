@@ -26,7 +26,7 @@ vi.mock('../settings-manager', () => ({
 // Helper function
 const createSelection = (
   texts: string[] = [],
-  imageCount: number = 0
+  imageCount = 0
 ): SelectionInfo => ({
   texts,
   images: Array(imageCount).fill('mock-image-url'),

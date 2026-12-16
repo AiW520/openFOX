@@ -7,6 +7,8 @@ import path from 'path';
 import crypto from 'crypto';
 import { createRequire } from 'module';
 import { visualizer } from 'rollup-plugin-visualizer';
+// Vite loads this config before workspace aliases are available. The imported module is pure build-time data.
+// eslint-disable-next-line @nx/enforce-module-boundaries
 import { selectHomeRelease } from '../../packages/drawnix/src/components/new-experience/release-highlights';
 
 const require = createRequire(import.meta.url);
@@ -265,23 +267,6 @@ async function createRevisionWithFdRetry(fullPath: string): Promise<string> {
     .update(new Uint8Array(content as Buffer))
     .digest('hex')
     .substring(0, 8);
-}
-
-function createContentRevision(content: string | Uint8Array): string {
-  return crypto.createHash('md5').update(content).digest('hex').substring(0, 8);
-}
-
-function createBundleFileRevision(file: OutputAsset | OutputChunk): string {
-  if (file.type === 'asset') {
-    const source = file.source ?? '';
-    return createContentRevision(
-      typeof source === 'string' || source instanceof Uint8Array
-        ? source
-        : String(source)
-    );
-  }
-
-  return createContentRevision(file.code);
 }
 
 function shouldExcludeStaticScanUrl(url: string): boolean {
@@ -564,7 +549,7 @@ function chunkBelongsToIdlePrefetchGroup(
 function collectIdlePrefetchGroupEntriesFromBundle(
   bundle: OutputBundle,
   group: IdlePrefetchGroup
-): ManifestEntry[] {
+): string[] {
   if (group === 'runtime-static-assets' || group === 'offline-static-assets') {
     return [];
   }
@@ -593,18 +578,14 @@ function collectIdlePrefetchGroupEntriesFromBundle(
 
   const visitedChunkFileNames = new Set<string>();
   const pendingCssFileNames = new Set<string>();
-  const entriesByUrl = new Map<string, ManifestEntry>();
+  const urls = new Set<string>();
 
   const addBundleEntry = (file: OutputAsset | OutputChunk) => {
     if (!shouldIncludeIdlePrefetchBundleFile(file.fileName)) {
       return;
     }
 
-    const entry = {
-      url: toManifestUrl(file.fileName),
-      revision: createBundleFileRevision(file),
-    };
-    entriesByUrl.set(entry.url, entry);
+    urls.add(toManifestUrl(file.fileName));
   };
 
   while (pendingChunkFileNames.length > 0) {
@@ -670,9 +651,7 @@ function collectIdlePrefetchGroupEntriesFromBundle(
     }
   }
 
-  return Array.from(entriesByUrl.values()).sort((a, b) =>
-    a.url.localeCompare(b.url)
-  );
+  return [...urls].sort((a, b) => a.localeCompare(b));
 }
 
 function resolveIdlePrefetchGroup(id: string): IdlePrefetchGroup | undefined {
@@ -944,20 +923,20 @@ function precacheManifestPlugin(): Plugin {
 }
 
 function idlePrefetchManifestPlugin(): Plugin {
-  let bundleGroupEntries = Object.fromEntries(
-    IDLE_PREFETCH_GROUPS.map((group) => [group, [] as ManifestEntry[]])
-  ) as Record<IdlePrefetchGroup, ManifestEntry[]>;
+  let bundleGroupUrls = Object.fromEntries(
+    IDLE_PREFETCH_GROUPS.map((group) => [group, [] as string[]])
+  ) as Record<IdlePrefetchGroup, string[]>;
 
   return {
     name: 'idle-prefetch-manifest',
     apply: 'build',
     generateBundle(_options, bundle) {
-      bundleGroupEntries = Object.fromEntries(
+      bundleGroupUrls = Object.fromEntries(
         IDLE_PREFETCH_GROUPS.map((group) => [
           group,
           collectIdlePrefetchGroupEntriesFromBundle(bundle, group),
         ])
-      ) as Record<IdlePrefetchGroup, ManifestEntry[]>;
+      ) as Record<IdlePrefetchGroup, string[]>;
     },
     closeBundle: {
       sequential: true,
@@ -1001,21 +980,27 @@ function idlePrefetchManifestPlugin(): Plugin {
           }
         }
 
+        // Vite can rewrite JS and CSS after generateBundle. Hash final bytes once per URL.
+        const revisions = new Map<string, string>();
         if (fs.existsSync(assetsDir)) {
           for (const group of IDLE_PREFETCH_GROUPS) {
-            if (group === 'offline-static-assets') {
+            if (group === 'offline-static-assets' || group === 'runtime-static-assets') continue;
+            const urls = bundleGroupUrls[group];
+            if (!urls.length) {
+              groups[group] = collectNamedGroupEntriesFromOutputDir(assetsDir, group)
+                .filter(({ url }) => !precachedUrls.has(url));
               continue;
             }
-
-            const expandedEntries =
-              bundleGroupEntries[group].length > 0
-                ? bundleGroupEntries[group]
-                : collectNamedGroupEntriesFromOutputDir(assetsDir, group);
-
-            groups[group] = expandedEntries.filter((entry) => {
-              const fullPath = path.join(outDir, entry.url.replace(/^\//, ''));
-              return fs.existsSync(fullPath) && !precachedUrls.has(entry.url);
-            });
+            for (const url of urls) {
+              // CSS-only chunks can lose their empty JS wrapper during Vite finalization.
+              if (precachedUrls.has(url) || !fs.existsSync(path.join(outDir, url))) continue;
+              let revision = revisions.get(url);
+              if (!revision) {
+                revision = await createRevisionWithFdRetry(path.join(outDir, url));
+                revisions.set(url, revision);
+              }
+              groups[group].push({ url, revision });
+            }
           }
         }
 
@@ -1108,7 +1093,7 @@ function deferEntryAssetsPlugin(): Plugin {
 // 检测是否在 watch 模式下运行（命令行包含 --watch）
 const isWatchMode = process.argv.includes('--watch');
 const isServeMode = process.argv.includes('serve');
-const reactNodeEnv = isWatchMode || isServeMode ? 'development' : 'production';
+const reactNodeEnv = process.env.VITEST ? 'test' : isWatchMode || isServeMode ? 'development' : 'production';
 
 // Local dev mirrors the publisher build so the trial gate is visible on the
 // usual 7200/7206 URL. Set VITE_PERSONAL_MODE=1 to work without the gate.
@@ -1137,6 +1122,30 @@ const publisherDevProxy: ProxyOptions | undefined = publisherProxyTarget ? {
     });
   },
 } : undefined;
+
+// The standalone debug page loads native ESM at fixed URLs in dev and production.
+function sharedBackupScripts(): Plugin {
+  const scripts = ['backup-core.js', 'backup-part-manager-core.js'].map(name => ({
+    fileName: 'sw-debug/shared/' + name,
+    sourcePath: path.join(workspaceRoot, 'packages/drawnix/src/services/backup-restore/shared', name),
+  }));
+  return {
+    name: 'shared-backup-scripts',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const script = scripts.find(item => '/' + item.fileName === req.url?.split('?')[0]);
+        if (!script) return next();
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        fs.createReadStream(script.sourcePath).on('error', next).pipe(res);
+      });
+    },
+    generateBundle() {
+      for (const { fileName, sourcePath } of scripts) {
+        this.emitFile({ type: 'asset', fileName, source: fs.readFileSync(sourcePath) });
+      }
+    },
+  };
+}
 
 export default defineConfig({
   root: __dirname,
@@ -1191,6 +1200,7 @@ export default defineConfig({
   },
 
   plugins: [
+    sharedBackupScripts(),
     react(),
     nxViteTsPaths(),
     workflowAssetsPlugin(),

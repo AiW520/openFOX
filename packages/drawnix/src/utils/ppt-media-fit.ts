@@ -159,7 +159,7 @@ function loadImageAspectRatio(url: string): Promise<number | null> {
 
   return new Promise((resolve) => {
     const image = new Image();
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
 
     const cleanup = () => {
       if (timeoutId) {
@@ -184,7 +184,7 @@ function loadImageAspectRatio(url: string): Promise<number | null> {
       cleanup();
       resolve(null);
     };
-    timeoutId = setTimeout(() => {
+    const timeoutId = setTimeout(() => {
       cleanup();
       resolve(null);
     }, 3000);

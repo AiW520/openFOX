@@ -1,0 +1,222 @@
+.openfox-settings-dialog {
+  --settings-line: var(--color-border, #e8e6e1);
+  --settings-pad: clamp(16px, 3vw, 32px);
+  --settings-accent: var(--fox-light, #99520e);
+  background: var(--color-surface, white);
+  color: var(--color-text, #282622);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(960px, calc(100vw - 24px));
+  height: min(720px, calc(100dvh - 32px));
+  overflow: hidden;
+  border-radius: 18px;
+  box-shadow: 0 18px 80px #0003;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+
+  .fox-settings-heading,
+  nav {
+    flex: none;
+    display: flex;
+    align-items: center;
+    padding: 0 var(--settings-pad);
+  }
+  .fox-settings-heading {
+    justify-content: space-between;
+    padding-top: 16px;
+    padding-bottom: 12px;
+    h2 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 650;
+    }
+    button {
+      width: 36px;
+      height: 36px;
+      font-size: 24px;
+    }
+  }
+  .fox-settings-heading button,
+  nav button {
+    border: 0;
+    border-radius: 8px;
+    color: #645f57;
+    background: transparent;
+    cursor: pointer;
+    &:hover {
+      background: #f6f5f2;
+    }
+  }
+  nav {
+    gap: 4px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--settings-line);
+    button {
+      padding: 8px 16px;
+      min-height: 38px;
+      font-size: 14px;
+    }
+    button[aria-pressed='true'] {
+      color: var(--settings-accent);
+      background: color-mix(in srgb, var(--settings-accent) 9%, transparent);
+      font-weight: 600;
+    }
+  }
+  .fox-settings-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 22px var(--settings-pad) 28px;
+  }
+  .openfox-api-settings,
+  .project-drawer-tts {
+    padding: 0;
+  }
+  .project-drawer-tts__toolbar-actions {
+    flex-wrap: wrap;
+  }
+  .project-drawer-tts__section-title {
+    font-size: 16px;
+  }
+  .project-drawer-tts__range {
+    min-width: 0;
+  }
+  .project-drawer-tts__range:focus-visible {
+    outline: 2px solid var(--settings-accent);
+  }
+  .project-drawer-tts__hint,
+  .project-drawer-tts__empty {
+    font-size: 13px;
+    color: #696661;
+  }
+  .fox-settings-section {
+    margin-top: 22px;
+    padding-top: 20px;
+    border-top: 1px solid var(--settings-line);
+    h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    p {
+      margin: 6px 0 14px;
+      font-size: 13px;
+      color: #696661;
+    }
+  }
+  .settings-dialog__image-tool-grid,
+  .fox-display-options {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+  .fox-display-options {
+    margin-top: 10px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .fox-setting-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 0 10px;
+    cursor: pointer;
+    border-radius: 8px;
+    background: #f8f8f6;
+    &:hover {
+      background: color-mix(in srgb, var(--settings-accent) 8%, transparent);
+    }
+    input {
+      margin: 0;
+      width: 16px;
+      height: 16px;
+      flex: none;
+      cursor: pointer;
+      accent-color: var(--settings-accent);
+    }
+  }
+  .fox-model-visibility {
+    margin-top: 16px;
+  }
+  @media (max-width: 850px) {
+    .settings-dialog__image-tool-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 630px) {
+    .settings-dialog__image-tool-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .fox-display-options {
+      grid-template-columns: 1fr;
+    }
+    nav button {
+      flex: 1;
+      padding: 6px 2px;
+      font-size: 13px;
+    }
+    .fox-settings-heading {
+      padding-top: 10px;
+      padding-bottom: 6px;
+    }
+    .fox-settings-body {
+      padding-top: 16px;
+    }
+  }
+  @media (max-width: 410px) {
+    .settings-dialog__image-tool-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+}
+
+// Workflow settings render through a portal outside the themed canvas.
+body:has(#opentu-workflow-root.dark) .openfox-settings-dialog {
+  color-scheme: dark;
+  --color-surface: #211f1d;
+  --color-text: #f5f5f4;
+  --color-text-secondary: #cbc7c2;
+  --color-border: #504c47;
+  --color-surface-hover: #302d29;
+  --settings-accent: var(--fox-dark, #ffc577);
+  --td-bg-color-container: var(--color-surface-hover);
+  --td-bg-color-page: var(--color-surface);
+  --td-text-color-primary: var(--color-text);
+  --td-text-color-secondary: var(--color-text-secondary);
+  --td-border-level-1-color: var(--color-border);
+  .openfox-api-settings { --openfox-accent: var(--settings-accent); }
+  .fox-setting-check, nav button:hover, .fox-settings-heading button:hover {
+    background: var(--color-surface-hover);
+  }
+  nav button, .fox-settings-heading button, .fox-palette p, .fox-settings-section p,
+  .project-drawer-tts__hint, .project-drawer-tts__empty, .project-drawer-tts__voice-meta {
+    color: var(--color-text-secondary);
+  }
+  .fox-palette span { border-color: var(--color-border); }
+  .fox-palette input:checked + span, .project-drawer-tts__slider-value,
+  nav button[aria-pressed='true'] {
+    color: var(--settings-accent);
+    border-color: currentColor;
+  }
+}
+
+// TDesign renders its own backgrounds inside the settings portal.
+body:has(#opentu-workflow-root.dark) .openfox-settings-dialog .project-drawer-tts__toolbar {
+  .t-input,
+  .t-button:not(.t-button--variant-text) {
+    background-color: var(--color-surface);
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .t-input__inner {
+    color: var(--color-text);
+    &::placeholder { color: var(--color-text-secondary); }
+  }
+
+  .t-button:hover:not(:disabled) {
+    color: var(--settings-accent);
+    border-color: currentColor;
+  }
+}

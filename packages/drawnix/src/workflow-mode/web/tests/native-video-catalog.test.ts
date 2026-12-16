@@ -82,13 +82,16 @@ describe("complete OpenTu local video catalog", () => {
         await expect(createVideoGenerationTask(configFor("kling-video-o1"), "test")).rejects.toThrow("适配器");
         expect(fetcher).not.toHaveBeenCalled();
     });
-    it.each(["veo3.1-components-4k", "omni-flash", "sora-2-4s"])("uses OpenTu form contract for %s", async (name) => {
-        const post = vi.spyOn(axios, "post").mockResolvedValue({ data: { id: "remote" } });
-        await createVideoGenerationTask(configFor(name), "test");
-        const body = post.mock.calls[0][1] as FormData;
+    it.each(["veo3.1-components-4k", "omni-flash", "sora-2-4s"])("uses OpenFox form contract for %s", async (name) => {
+        const fetcher = mockSubmit();
+        const config = configFor(name);
+        config.channels[0].baseUrl = "https://api.aiw520.com/v1";
+        await createVideoGenerationTask(config, "test");
+        expect(fetcher.mock.calls[0][0]).toBe("https://api.aiw520.com/v1/videos");
+        const body = fetcher.mock.calls[0][1].body as FormData;
         expect(body.get("model")).toBe(name);
         expect(body.has("resolution_name")).toBe(false);
-        if (name === "sora-2-4s") expect(body.has("seconds")).toBe(false);
+        if (name === "sora-2-4s") expect(body.get("seconds")).toBe("4");
     });
     it("does not infer a contract for an arbitrary unknown video model", () => {
         expect(localVideoContract("private-unknown-video")).toBeUndefined();

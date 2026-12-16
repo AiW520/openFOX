@@ -2,6 +2,7 @@
  * 分析页 - 视频输入 + AI 分析 + 结果摘要
  */
 
+import { HoverTip } from '../../shared/hover';
 import React, {
   useState,
   useCallback,
@@ -859,9 +860,9 @@ export const AnalyzePage: React.FC<AnalyzePageProps> = ({
                   </button>
                   {pdfAttachment ? (
                     <div className="va-pdf-chip">
-                      <span title={pdfAttachment.name}>
+                      <HoverTip content={pdfAttachment.name}><span>
                         {pdfAttachment.name} · {formatSize(pdfAttachment.size)}
-                      </span>
+                      </span></HoverTip>
                       <button
                         type="button"
                         aria-label="移除 PDF"

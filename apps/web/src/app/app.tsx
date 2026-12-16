@@ -1,6 +1,6 @@
 import { PendingPersistence } from './pending-persistence';
-import { OPENFOX_KEYS_URL, OPENFOX_WALLET_URL } from '../../../../packages/drawnix/src/utils/provider-base-url';
-import { API_AUTH_ERROR_EVENT, type ApiAuthErrorDetail, classifyApiAccountError } from '../../../../packages/drawnix/src/utils/api-auth-error-event';
+import { OPENFOX_KEYS_URL, OPENFOX_WALLET_URL } from '@drawnix/drawnix/utils/provider-base-url';
+import { API_AUTH_ERROR_EVENT, type ApiAuthErrorDetail, classifyApiAccountError } from '@drawnix/drawnix/utils/api-auth-error-event';
 import {
   useState,
   useEffect,
@@ -43,33 +43,24 @@ import {
 } from './experience-version';
 import styles from './app.module.scss';
 import { createExperienceNavigation } from './experience-navigation';
-import { useCompactScreen } from '../../../../packages/drawnix/src/hooks/use-compact-screen';
-import { createCachedLoader } from '../../../../packages/drawnix/src/utils/cached-loader';
+import { useCompactScreen } from '@drawnix/drawnix/hooks/use-compact-screen';
+import { createCachedLoader } from '@drawnix/drawnix/utils/cached-loader';
 import { useEntryTransition, type EntryTarget } from './use-entry-transition';
 
 const loadHome = createCachedLoader(() =>
-  import('../../../../packages/drawnix/src/components/new-experience/NewExperienceHome').then((module) => ({
-    default: module.NewExperienceHome,
-  }))
+  import('./home-entry')
 );
 const NewExperienceHome = lazy(loadHome);
 const NewExperienceSettingsOverlay = lazy(() =>
-  import('../../../../packages/drawnix/src/components/new-experience/NewExperienceSettingsOverlay').then((module) => ({
-    default: module.NewExperienceSettingsOverlay,
-  }))
+  import('./settings-entry')
 );
 
 const loadDrawnix = createCachedLoader(() =>
-  import('@drawnix/drawnix').then((module) => ({
-    default: module.Drawnix,
-  }))
+  import('./legacy-canvas-entry')
 );
 const Drawnix = lazy(loadDrawnix);
 const loadNewCanvasHost = createCachedLoader(() =>
-  import('../../../../packages/drawnix/src/workflow-mode/host/NewCanvasHost').then(module => ({
-    default: module.NewCanvasHost,
-    preload: module.preloadWorkflowCanvas,
-  }))
+  import('./workflow-canvas-entry')
 );
 const NewCanvasHost = lazy(loadNewCanvasHost);
 
@@ -161,7 +152,7 @@ function getBoardIdFromUrl(): string | null {
  */
 function updateBoardIdInUrl(
   boardId: string | null,
-  replace: boolean = false
+  replace = false
 ): void {
   const url = new URL(window.location.href);
   if (url.pathname === '/workflow' || url.pathname.startsWith('/workflow/')) return;
@@ -693,7 +684,7 @@ export function App() {
 
   // Handle board switching
   const handleBoardSwitch = useCallback(
-    async (board: Board, skipUrlUpdate: boolean = false) => {
+    async (board: Board, skipUrlUpdate = false) => {
       try {
         // 立即更新 URL 和 sessionStorage，确保刷新页面时能恢复到正确的画板
         // 必须在任何异步操作之前执行，避免刷新时丢失画板选择

@@ -88,9 +88,9 @@ class LongVideoChainService {
   /** 最近成功插入的批次，防止清理后的迟到完成通知重复合并 */
   private completedBatchIds = new Set<string>();
   /** 服务初始化时间戳，用于过滤旧任务 */
-  private initTimestamp: number = 0;
+  private initTimestamp = 0;
 
-  private constructor() {}
+  private constructor() { /* Singleton: use getInstance(). */ }
 
   static getInstance(): LongVideoChainService {
     if (!LongVideoChainService.instance) {

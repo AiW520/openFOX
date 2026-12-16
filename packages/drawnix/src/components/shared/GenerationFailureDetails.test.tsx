@@ -58,7 +58,7 @@ describe('compact generation failure details', () => {
     ).length;
     const button = screen.getByRole('button', { name: '复制 全部错误信息' });
     fireEvent.click(button);
-    await waitFor(() => expect(button.title).toBe('已复制'));
+    await waitFor(() => expect(button.getAttribute('aria-description')).toBe('已复制'));
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(writeText).toHaveBeenCalledWith(
       'Request ID：provider-id\n错误：[HTTP 404 · model_not_found] Model not found\n模型：actual-model\n任务 ID：remote-task'

@@ -16,7 +16,7 @@ class MCPRegistry {
   /** 是否使用 SW 执行工具（默认 true，可通过 setUseSW 切换） */
   private useSW = true;
 
-  private constructor() {}
+  private constructor() { /* Singleton: use getInstance(). */ }
 
   /**
    * 获取单例实例

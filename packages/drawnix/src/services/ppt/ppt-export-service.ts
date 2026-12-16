@@ -1023,7 +1023,7 @@ async function responseToLimitedBlob(
   let total = 0;
 
   try {
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       if (!value) continue;
@@ -1192,7 +1192,7 @@ async function resolveMediaCover(
       if (normalizedData.startsWith('data:image/')) {
         return await imageToPngCover(data, size, descriptor.kind);
       }
-    } catch {}
+    } catch { /* Optional data may be unavailable. */ }
   }
 
   if (!allowGeneratedCover) {
@@ -1481,7 +1481,7 @@ async function addFrameSlide(
         h: '100%',
         transparency: 70,
       });
-    } catch {}
+    } catch { /* Optional data may be unavailable. */ }
   }
 
   const ordered = sortElementsByPosition(board, children as PlaitElement[]);
@@ -1516,7 +1516,7 @@ async function addFrameSlide(
         try {
           const data = await ensureBase64Image(url);
           slide.addImage({ data, x: pos.x, y: pos.y, w: pos.w, h: pos.h });
-        } catch {}
+        } catch { /* Optional data may be unavailable. */ }
         continue;
       }
 

@@ -18,7 +18,7 @@ export function bindGenerationThumbnail(
   image.addEventListener('load', loaded);
   const load = async () => {
     try {
-      const { normalizeImageDataUrl } = await import('@aitu/utils');
+      const { normalizeImageDataUrl } = await import('../utils/lazy-media');
       if (disposed) return;
       url = normalizeImageDataUrl(originalUrl);
       if (!url.startsWith('data:') && !url.startsWith('blob:')) {

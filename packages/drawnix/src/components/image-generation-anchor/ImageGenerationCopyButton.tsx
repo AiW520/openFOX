@@ -1,3 +1,4 @@
+import { HoverTip } from '../shared/hover';
 import React, { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 
@@ -16,20 +17,19 @@ export const ImageGenerationCopyButton: React.FC<{
     return () => window.clearTimeout(timer);
   }, [state]);
   const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+  const feedback = state === 'copied'
+          ? '已复制'
+          : state === 'failed'
+          ? '复制失败，请选中文字手动复制'
+          : `复制 ${label}`;
   return (
-    <button
+    <HoverTip content={feedback}><button
       type="button"
       className={className || `image-generation-anchor__copy-button${
         detail ? ' image-generation-anchor__copy-button--detail' : ''
       }`}
       aria-label={`复制 ${label}`}
-      title={
-        state === 'copied'
-          ? '已复制'
-          : state === 'failed'
-          ? '复制失败，请选中文字手动复制'
-          : `复制 ${label}`
-      }
+      aria-description={feedback}
       onPointerDown={(event) => {
         stop(event);
         event.preventDefault();
@@ -52,6 +52,6 @@ export const ImageGenerationCopyButton: React.FC<{
       }}
     >
       {state === 'copied' ? <Check size={12} /> : <Copy size={12} />}
-    </button>
+    </button></HoverTip>
   );
 };

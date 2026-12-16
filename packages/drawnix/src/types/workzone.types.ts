@@ -1,4 +1,4 @@
-import type { GenerationOrigin } from '../services/generation-node-lifecycle';
+import type { GenerationOrigin } from '../services/generation-origin';
 /**
  * WorkZone 类型定义
  *

@@ -16,6 +16,7 @@ import {
   type CharacterPollingOptions,
   type CharacterStatus,
 } from '../types/character.types';
+import { fetchWithTuziClientChannel } from './tuzi-client-attribution';
 
 // Create logger for this module
 const log = createLogger('CharacterAPI');
@@ -302,4 +303,3 @@ class CharacterAPIService {
 
 // Export singleton instance
 export const characterAPIService = new CharacterAPIService();
-import { fetchWithTuziClientChannel } from './tuzi-client-attribution';

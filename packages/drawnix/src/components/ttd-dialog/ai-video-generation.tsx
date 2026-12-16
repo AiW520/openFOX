@@ -1,3 +1,4 @@
+import { HoverTip } from '../shared/hover';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Music2, X } from 'lucide-react';
 import './ttd-dialog.scss';
@@ -1454,15 +1455,14 @@ const AIVideoGeneration = ({
                   disabled={isGenerating}
                 />
                 {referenceAudioUrl && (
-                  <button
+                  <HoverTip content={language === 'zh' ? '清除参考音频' : 'Clear audio'}><button
                     type="button"
                     className="seedance-reference-audio__remove"
                     onClick={() => setReferenceAudioUrl('')}
                     disabled={isGenerating}
-                    title={language === 'zh' ? '清除参考音频' : 'Clear audio'}
                   >
                     <X size={14} />
-                  </button>
+                  </button></HoverTip>
                 )}
               </div>
             )}

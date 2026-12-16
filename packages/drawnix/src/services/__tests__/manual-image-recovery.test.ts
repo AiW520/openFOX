@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { recoverOriginalImage } from '../manual-image-recovery';
 const state = vi.hoisted(() => ({ scope: 'owner', read: vi.fn(), write: vi.fn(), lookup: vi.fn(), sync: vi.fn() }));
 vi.mock('../media-executor/task-storage-writer', () => ({ taskStorageWriter: { getTask: state.read, completeRecoveredImage: state.write } }));
 vi.mock('../image-result-lookup', () => ({ lookupOriginalImage: state.lookup }));
@@ -6,7 +7,6 @@ vi.mock('../provider-routing', () => ({ resolveInvocationPlanFromRoute: vi.fn() 
 vi.mock('../task-invocation-route', () => ({ resolveTaskInvocationRouteModel: vi.fn(), assertTaskInvocationRouteAvailable: vi.fn() }));
 vi.mock('../task-queue-service', () => ({ taskQueueService: { syncTaskFromStorage: state.sync } }));
 vi.mock('../../workflow-mode/web/src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => state.scope }));
-import { recoverOriginalImage } from '../manual-image-recovery';
 const route = { baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'fictional' };
 beforeEach(() => {
   state.scope = 'owner';

@@ -25,7 +25,6 @@ export function ProviderApiKeyField({ value, onChange, onFetchModels, loading = 
         maxLength={512} placeholder={placeholder} />
       <HoverTip content={visible ? '隐藏 API Key' : '查看 API Key'} showArrow={false}>
         <button type="button" className="settings-dialog__secret-toggle"
-          title={visible ? '隐藏 API Key' : '查看 API Key'}
           aria-label={visible ? '隐藏 API Key' : '查看 API Key'}
           onMouseDown={(event) => event.preventDefault()} onClick={() => setVisible(!visible)}>
           {visible ? <EyeOff size={16} /> : <Eye size={16} />}

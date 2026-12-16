@@ -1,6 +1,10 @@
 import './utils/permissions-policy-fix';
 import { tryRecoverDynamicImportError } from './utils/lazy-asset-recovery';
 
+import { restoreAccent } from '@drawnix/drawnix/utils/ui-accent';
+
+restoreAccent();
+
 interface BootProgressOptions {
   title?: string;
   tip?: string;

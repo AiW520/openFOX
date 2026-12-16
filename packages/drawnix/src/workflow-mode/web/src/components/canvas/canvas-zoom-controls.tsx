@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Compass, Focus, HelpCircle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Modal, Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 import { useCompactScreen } from "@/hooks/use-compact-screen";
@@ -20,6 +20,11 @@ type CanvasZoomControlsProps = {
 export function CanvasZoomControls({ scale, onScaleChange, onReset, isMiniMapOpen, onToggleMiniMap }: CanvasZoomControlsProps) {
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
     const compact = useCompactScreen();
+    useEffect(() => {
+        const close = () => setShortcutsOpen(false);
+        window.addEventListener("opentu:workflow:close-overlays", close);
+        return () => window.removeEventListener("opentu:workflow:close-overlays", close);
+    }, []);
     const { t } = useTranslation();
     const colorTheme = useThemeStore((state) => state.theme);
     const theme = canvasThemes[colorTheme];

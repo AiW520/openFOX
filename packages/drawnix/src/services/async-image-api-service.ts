@@ -396,14 +396,14 @@ class AsyncImageAPIService {
         return;
       }
 
-      let timeoutId: ReturnType<typeof setTimeout>;
+
       const onAbort = () => {
         clearTimeout(timeoutId);
         signal?.removeEventListener('abort', onAbort);
         reject(new Error('Async image generation cancelled'));
       };
 
-      timeoutId = setTimeout(() => {
+      const timeoutId = setTimeout(() => {
         signal?.removeEventListener('abort', onAbort);
         resolve();
       }, ms);

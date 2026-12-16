@@ -3,11 +3,11 @@ import { LogIn, LogOut, KeyRound } from 'lucide-react';
 import {
   settingsManager, createModelRef, createRouteConfig,
   type ProviderProfile, type InvocationPreset,
-} from '../../../../packages/drawnix/src/utils/settings-manager';
-import { getStaticModelConfig, ModelVendor, type ModelType } from '../../../../packages/drawnix/src/constants/model-config';
-import { PUBLISHER_CREDENTIAL_MARKER } from '../../../../packages/drawnix/src/services/publisher-transport';
-import { runtimeModelDiscovery } from '../../../../packages/drawnix/src/utils/runtime-model-discovery';
-import { mergePublisherSettings, removePublisherSettings, SHARED_PROFILE_ID, SHARED_PRESET_ID } from './publisher-settings';
+} from '@drawnix/drawnix/utils/settings-manager';
+import { getStaticModelConfig, ModelVendor, type ModelType } from '@drawnix/drawnix/constants/model-config';
+import { PUBLISHER_CREDENTIAL_MARKER } from '@drawnix/drawnix/services/publisher-transport';
+import { runtimeModelDiscovery } from '@drawnix/drawnix/utils/runtime-model-discovery';
+import { mergePublisherSettings, removePublisherSettings, SHARED_PROFILE_ID, SHARED_PRESET_ID } from '@drawnix/drawnix/services/publisher-settings';
 import './publisher-gate.scss';
 
 type SharedConfig = {
@@ -87,7 +87,7 @@ export function PublisherGate({ children }: { children: ReactNode }) {
       setEntry(!hasSharedSession);
     }).catch(() => {
       if (cancelled) return;
-      clearSharedSettings().catch(() => {});
+      clearSharedSettings().catch(() => undefined);
       setGateState('required');
       setEntry(true);
     });

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { accents, currentAccent, subscribeAccent } from "../../../../../utils/ui-accent";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App, ConfigProvider } from "antd";
 import enUS from "antd/es/locale/en_US";
@@ -28,6 +29,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
     const { i18n, t } = useTranslation();
     const theme = useThemeStore((state) => state.theme);
     const dark = theme === "dark";
+    const accent = useSyncExternalStore(subscribeAccent, currentAccent, currentAccent);
+    const primary = accent === "original" ? undefined : accents[accent][theme];
     const locale = i18n.resolvedLanguage as AppLocale;
 
     useEffect(() => {
@@ -41,7 +44,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     }, [locale, t]);
 
     return (
-        <ConfigProvider locale={locale === "zh-CN" ? zhCN : enUS} theme={getAntThemeConfig(dark)} getPopupContainer={workflowRoot}>
+        <ConfigProvider locale={locale === "zh-CN" ? zhCN : enUS} theme={getAntThemeConfig(dark, primary)} getPopupContainer={workflowRoot}>
                 <App className="h-full" message={{ getContainer: workflowRoot }} notification={{ getContainer: workflowRoot }}>
                     <QueryClientProvider client={queryClient}>
                         <ClientRootInit>{children}</ClientRootInit>

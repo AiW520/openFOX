@@ -317,7 +317,7 @@ function replaceToolCallPlaceholders(
 class AgentExecutor {
   private static instance: AgentExecutor;
 
-  private constructor() {}
+  private constructor() { /* Singleton: use getInstance(). */ }
 
   /**
    * 获取单例实例

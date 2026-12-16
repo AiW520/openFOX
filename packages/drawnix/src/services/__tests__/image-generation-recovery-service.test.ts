@@ -1,13 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-// Exercise the transport independently of OpenFox's disabled legacy discovery.
-vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
-  const actual = await importOriginal<typeof import('../provider-routing/tuzi-api-endpoints')>();
-  const origins = new Set(['https://primary.provider.test', 'https://secondary.provider.test', 'https://fallback.provider.test']);
-  const accepts = (url?: string | null) => origins.has(actual.normalizeTuziApiEndpointUrl(url));
-  return { ...actual, isTrustedTuziApiBaseUrl: accepts, isTuziRequestRecoveryBaseUrl: accepts,
-    isTuziRequestIdCorsBaseUrl: accepts, isTuziCompatibleBaseUrl: accepts };
-});
 import {
   TaskExecutionPhase,
   TaskStatus,
@@ -25,6 +16,15 @@ import {
   isCurrentImageRecoveryAttempt,
 } from '../image-generation-recovery-service';
 import { PUBLISHER_CREDENTIAL_MARKER } from '../publisher-transport';
+
+// Exercise the transport independently of OpenFox's disabled legacy discovery.
+vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
+  const actual = await importOriginal<typeof import('../provider-routing/tuzi-api-endpoints')>();
+  const origins = new Set(['https://primary.provider.test', 'https://secondary.provider.test', 'https://fallback.provider.test']);
+  const accepts = (url?: string | null) => origins.has(actual.normalizeTuziApiEndpointUrl(url));
+  return { ...actual, isTrustedTuziApiBaseUrl: accepts, isTuziRequestRecoveryBaseUrl: accepts,
+    isTuziRequestIdCorsBaseUrl: accepts, isTuziCompatibleBaseUrl: accepts };
+});
 
 function createPlan() {
   return {

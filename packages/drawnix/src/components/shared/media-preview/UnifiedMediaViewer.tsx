@@ -397,7 +397,7 @@ export const UnifiedMediaViewer: React.FC<UnifiedMediaViewerProps> = ({
     // 处理 blob: URL（可能是从 IndexedDB 缓存的视频）
     if (url.startsWith('blob:')) {
       const { unifiedCacheService } = await import('../../../services/unified-cache-service');
-      const { downloadFromBlob } = await import('@aitu/utils');
+      const { downloadFromBlob } = await import('../../../utils/lazy-download');
 
       const hashIndex = url.indexOf('#');
       const taskId = hashIndex > 0 ? url.substring(hashIndex + 1) : null;

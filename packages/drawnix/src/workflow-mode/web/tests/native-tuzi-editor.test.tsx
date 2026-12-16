@@ -11,7 +11,7 @@ beforeEach(() => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })));
     const style = window.getComputedStyle(document.createElement('div'));
     vi.spyOn(window, 'getComputedStyle').mockReturnValue(style);
-    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class { observe() { /* test stub */ } unobserve() { /* test stub */ } disconnect() { /* test stub */ } });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const channel = createModelChannel({ providerKind: 'tuzi-fixed', models: [{ name: 'old-model', capability: 'image' }] });

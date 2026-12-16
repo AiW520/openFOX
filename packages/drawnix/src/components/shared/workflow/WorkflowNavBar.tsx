@@ -1,3 +1,4 @@
+import { HoverTip } from '../hover';
 import React from 'react';
 import { History, Star } from 'lucide-react';
 import { WorkflowStepBar, type WorkflowStepConfig } from './WorkflowStepBar';
@@ -54,26 +55,24 @@ export function WorkflowNavBar<TStepId extends string>({
             steps={steps}
           />
           <div className="va-nav-actions">
-            <button
+            <HoverTip content="历史"><button
               className={`va-nav-btn va-nav-btn--history ${
                 recordsCount > 0 ? 'has-count' : ''
               }`}
               onClick={onOpenHistory}
               aria-label="history"
-              title="历史"
             >
               <History size={17} strokeWidth={2.2} aria-hidden="true" />
               {recordsCount > 0 && (
                 <span className="va-nav-count">{recordsCount}</span>
               )}
-            </button>
-            <button
+            </button></HoverTip>
+            <HoverTip content="收藏"><button
               className={`va-nav-btn va-nav-btn--starred ${
                 starredCount > 0 ? 'has-count' : ''
               }`}
               onClick={onOpenStarred}
               aria-label="starred"
-              title="收藏"
             >
               <Star
                 size={17}
@@ -84,7 +83,7 @@ export function WorkflowNavBar<TStepId extends string>({
               {starredCount > 0 && (
                 <span className="va-nav-count">{starredCount}</span>
               )}
-            </button>
+            </button></HoverTip>
           </div>
         </>
       )}

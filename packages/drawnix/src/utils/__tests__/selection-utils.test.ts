@@ -56,12 +56,12 @@ function createMockMaskCanvas() {
     moveTo: vi.fn(),
     lineTo: vi.fn(),
     stroke: vi.fn(),
-    set fillStyle(_value: string) {},
-    set strokeStyle(_value: string) {},
-    set lineWidth(_value: number) {},
-    set lineCap(_value: CanvasLineCap) {},
-    set lineJoin(_value: CanvasLineJoin) {},
-    set globalCompositeOperation(_value: GlobalCompositeOperation) {},
+    set fillStyle(_value: string) { /* test stub */ },
+    set strokeStyle(_value: string) { /* test stub */ },
+    set lineWidth(_value: number) { /* test stub */ },
+    set lineCap(_value: CanvasLineCap) { /* test stub */ },
+    set lineJoin(_value: CanvasLineJoin) { /* test stub */ },
+    set globalCompositeOperation(_value: GlobalCompositeOperation) { /* test stub */ },
   } as unknown as CanvasRenderingContext2D;
 
   return {

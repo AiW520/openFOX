@@ -81,9 +81,9 @@ export const getImageDimensionsFromUrl = (
  */
 export const compressImageUrl = (
   imageUrl: string,
-  maxWidth: number = 512,
-  maxHeight: number = 512,
-  quality: number = 0.8
+  maxWidth = 512,
+  maxHeight = 512,
+  quality = 0.8
 ): Promise<string> => {
   return new Promise((resolve, reject) => {
     const canvas = document.createElement('canvas');
@@ -703,7 +703,7 @@ const copyFillDefsToElements = async (
 ): Promise<() => void> => {
   const host = PlaitBoard.getHost(board);
   const defs = host?.querySelector('defs');
-  if (!defs) return () => {};
+  if (!defs) return () => undefined;
 
   const addedDefs: { element: Element; defsClone: Element }[] = [];
 
@@ -1611,7 +1611,7 @@ export const getSmartInsertionPoint = (
 export const isPointInViewport = (
   board: PlaitBoard,
   point: Point,
-  margin: number = 50
+  margin = 50
 ): boolean => {
   try {
     const boardContainer = PlaitBoard.getBoardContainer(board);
@@ -1685,7 +1685,7 @@ export const scrollToPoint = (board: PlaitBoard, point: Point): void => {
 export const scrollToPointIfNeeded = (
   board: PlaitBoard,
   point: Point,
-  margin: number = 100
+  margin = 100
 ): void => {
   if (!isPointInViewport(board, point, margin)) {
     scrollToPoint(board, point);

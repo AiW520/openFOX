@@ -105,17 +105,17 @@ describe('Media Executor Module', () => {
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
           isAvailable: async () => true,
-          createTask: async () => {},
-          updateTaskStatus: async () => {},
-          completeTask: async () => {},
-          failTask: async () => {},
+          createTask: async () => undefined,
+          updateTaskStatus: async () => undefined,
+          completeTask: async () => undefined,
+          failTask: async () => undefined,
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
 
@@ -146,17 +146,17 @@ describe('Media Executor Module', () => {
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
           isAvailable: async () => true,
-          createTask: async () => {},
-          updateTaskStatus: async () => {},
-          completeTask: async () => {},
-          failTask: async () => {},
+          createTask: async () => undefined,
+          updateTaskStatus: async () => undefined,
+          completeTask: async () => undefined,
+          failTask: async () => undefined,
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../../utils/settings-manager', async (importOriginal) => {
@@ -213,10 +213,10 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateStatus: vi.fn(async () => {}),
-          updateImageRecovery: vi.fn(async () => {}),
+          updateStatus: vi.fn(async () => undefined),
+          updateImageRecovery: vi.fn(async () => undefined),
           completeTask,
-          failTask: vi.fn(async () => {}),
+          failTask: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
@@ -226,7 +226,7 @@ describe('Media Executor Module', () => {
             value: 'data:image/png;base64,abc',
           })),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../media-executor/fallback-utils', async (importOriginal) => {
@@ -427,9 +427,9 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateImageRecovery: vi.fn(async () => {}),
+          updateImageRecovery: vi.fn(async () => undefined),
           completeTask: vi.fn(async () => true),
-          failTask: vi.fn(async () => {}),
+          failTask: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
@@ -543,17 +543,17 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateStatus: vi.fn(async () => {}),
-          updateImageRecovery: vi.fn(async () => {}),
-          completeTask: vi.fn(async () => {}),
-          failTask: vi.fn(async () => {}),
+          updateStatus: vi.fn(async () => undefined),
+          updateImageRecovery: vi.fn(async () => undefined),
+          completeTask: vi.fn(async () => undefined),
+          failTask: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
@@ -745,17 +745,17 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateStatus: vi.fn(async () => {}),
-          updateImageRecovery: vi.fn(async () => {}),
-          completeTask: vi.fn(async () => {}),
-          failTask: vi.fn(async () => {}),
+          updateStatus: vi.fn(async () => undefined),
+          updateImageRecovery: vi.fn(async () => undefined),
+          completeTask: vi.fn(async () => undefined),
+          failTask: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
@@ -857,17 +857,17 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateStatus: vi.fn(async () => {}),
-          updateImageRecovery: vi.fn(async () => {}),
-          completeTask: vi.fn(async () => {}),
-          failTask: vi.fn(async () => {}),
+          updateStatus: vi.fn(async () => undefined),
+          updateImageRecovery: vi.fn(async () => undefined),
+          completeTask: vi.fn(async () => undefined),
+          failTask: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
@@ -972,17 +972,17 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateStatus: vi.fn(async () => {}),
-          updateProgress: vi.fn(async () => {}),
-          completeTask: vi.fn(async () => {}),
-          failTask: vi.fn(async () => {}),
+          updateStatus: vi.fn(async () => undefined),
+          updateProgress: vi.fn(async () => undefined),
+          completeTask: vi.fn(async () => undefined),
+          failTask: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
         unifiedCacheService: {
           getImageForAI,
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
@@ -1157,8 +1157,8 @@ describe('Media Executor Module', () => {
             resolveSend = resolve;
           })
       );
-      const completeTask = vi.fn(async () => {});
-      const failTask = vi.fn(async () => {});
+      const completeTask = vi.fn(async () => undefined);
+      const failTask = vi.fn(async () => undefined);
 
       vi.doMock('../media-executor/llm-api-logger', () => ({
         startLLMApiLog: vi.fn(() => 'log-id'),
@@ -1167,8 +1167,8 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateStatus: vi.fn(async () => {}),
-          updateProgress: vi.fn(async () => {}),
+          updateStatus: vi.fn(async () => undefined),
+          updateProgress: vi.fn(async () => undefined),
           completeTask,
           failTask,
         },
@@ -1177,7 +1177,7 @@ describe('Media Executor Module', () => {
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
@@ -1244,9 +1244,9 @@ describe('Media Executor Module', () => {
     }, 15000);
 
     it('does not persist late video adapter callbacks after replacement', async () => {
-      const updateRemoteId = vi.fn(async () => {});
-      const completeTask = vi.fn(async () => {});
-      const failTask = vi.fn(async () => {});
+      const updateRemoteId = vi.fn(async () => undefined);
+      const completeTask = vi.fn(async () => undefined);
+      const failTask = vi.fn(async () => undefined);
       let finishAdapter!: () => void;
       let submitRemoteId!: (remoteId: string) => void;
 
@@ -1330,9 +1330,9 @@ describe('Media Executor Module', () => {
           })
       );
       const pollVideoStatus = vi.fn();
-      const updateRemoteId = vi.fn(async () => {});
-      const completeTask = vi.fn(async () => {});
-      const failTask = vi.fn(async () => {});
+      const updateRemoteId = vi.fn(async () => undefined);
+      const completeTask = vi.fn(async () => undefined);
+      const failTask = vi.fn(async () => undefined);
 
       vi.doMock('../media-executor/llm-api-logger', () => ({
         startLLMApiLog: vi.fn(() => 'log-id'),
@@ -1342,7 +1342,7 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateStatus: vi.fn(async () => {}),
+          updateStatus: vi.fn(async () => undefined),
           updateRemoteId,
           completeTask,
           failTask,
@@ -1352,7 +1352,7 @@ describe('Media Executor Module', () => {
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
@@ -1451,17 +1451,17 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateStatus: vi.fn(async () => {}),
-          updateProgress: vi.fn(async () => {}),
-          completeTask: vi.fn(async () => {}),
-          failTask: vi.fn(async () => {}),
+          updateStatus: vi.fn(async () => undefined),
+          updateProgress: vi.fn(async () => undefined),
+          completeTask: vi.fn(async () => undefined),
+          failTask: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
@@ -1771,17 +1771,17 @@ describe('Media Executor Module', () => {
       }));
       vi.doMock('../media-executor/task-storage-writer', () => ({
         taskStorageWriter: {
-          updateStatus: vi.fn(async () => {}),
-          updateProgress: vi.fn(async () => {}),
-          completeTask: vi.fn(async () => {}),
-          failTask: vi.fn(async () => {}),
+          updateStatus: vi.fn(async () => undefined),
+          updateProgress: vi.fn(async () => undefined),
+          completeTask: vi.fn(async () => undefined),
+          failTask: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../unified-cache-service', () => ({
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../task-invocation-route', async (importOriginal) => {
@@ -1847,8 +1847,8 @@ describe('Media Executor Module', () => {
       const updateRemoteId = vi.fn(async () => {
         if (storageFailure) throw new Error('storage unavailable');
       });
-      const completeTask = vi.fn(async () => {});
-      const failTask = vi.fn(async () => {});
+      const completeTask = vi.fn(async () => undefined);
+      const failTask = vi.fn(async () => undefined);
       const onProgress = vi.fn();
 
       vi.doMock('../media-executor/llm-api-logger', () => ({
@@ -1867,7 +1867,7 @@ describe('Media Executor Module', () => {
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
       vi.doMock('../../utils/api-auth-error-event', () => ({
@@ -2062,7 +2062,7 @@ describe('Media Executor Module', () => {
         unifiedCacheService: {
           getImageForAI: vi.fn(),
           isCached: vi.fn(async () => false),
-          cacheMediaFromBlob: vi.fn(async () => {}),
+          cacheMediaFromBlob: vi.fn(async () => undefined),
         },
       }));
 

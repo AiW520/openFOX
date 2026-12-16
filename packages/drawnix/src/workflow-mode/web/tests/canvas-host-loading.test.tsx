@@ -7,7 +7,7 @@ const fixture = vi.hoisted(() => ({
     storageError: null as string | null,
     openProject: vi.fn(),
     createProject: vi.fn(() => 'new-project'),
-    flush: vi.fn(async () => {}),
+    flush: vi.fn(async () => undefined),
 }));
 vi.mock('../src/stores/canvas/use-canvas-store', () => ({
     useCanvasStore: Object.assign((select: (state: typeof fixture) => unknown) => select(fixture), { getState: () => fixture }),
@@ -84,7 +84,7 @@ describe('canvas startup recovery', () => {
     it('continues rendering when the index cannot be written', async () => {
         fixture.hydrated = true;
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Quota exceeded', 'QuotaExceededError'); });
-        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         mount();
         expect(await screen.findByText('Ready canvas')).toBeTruthy();
         expect(fixture.flush).toHaveBeenCalled();

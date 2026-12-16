@@ -66,7 +66,7 @@ function localFilePath(value: string) {
     let decoded = value;
     try {
         decoded = decodeURI(value);
-    } catch {}
+    } catch { /* Optional data may be unavailable. */ }
     if (decoded.startsWith("file://")) {
         try {
             return decodeURIComponent(new URL(decoded).pathname);

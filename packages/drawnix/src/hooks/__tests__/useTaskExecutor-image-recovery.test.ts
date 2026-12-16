@@ -511,7 +511,7 @@ describe('useTaskExecutor image recovery', () => {
         finishOldAudio = resolve;
       })
     );
-    mocks.generate.mockReturnValue(new Promise(() => {}));
+    mocks.generate.mockReturnValue(new Promise(() => undefined));
     const { useTaskExecutor } = await import('../useTaskExecutor');
     const { unmount } = renderHook(() => useTaskExecutor());
 
@@ -980,7 +980,7 @@ describe('useTaskExecutor image recovery', () => {
       executionPhase: TaskExecutionPhase.SUBMITTING,
     };
     mocks.isTaskTimeout.mockReturnValue(true);
-    mocks.failImageAttempt.mockReturnValue(new Promise<boolean>(() => {}));
+    mocks.failImageAttempt.mockReturnValue(new Promise<boolean>(() => undefined));
 
     const { useTaskExecutor } = await import('../useTaskExecutor');
     const { unmount } = renderHook(() => useTaskExecutor());

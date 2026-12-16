@@ -74,6 +74,11 @@
     }
   }
 
+  .side-drawer__header-left {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+
   // Header Button
   .side-drawer__header-right .t-button {
     border-radius: 6px;

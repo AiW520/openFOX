@@ -21,7 +21,7 @@ class WinBoxManagerService {
   private windows = new Map<string, WinBoxEntry>();
   private counter = 0;
 
-  private constructor() {}
+  private constructor() { /* Singleton: use getInstance(). */ }
 
   static getInstance(): WinBoxManagerService {
     if (!WinBoxManagerService.instance) {

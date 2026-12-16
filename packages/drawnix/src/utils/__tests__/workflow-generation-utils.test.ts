@@ -23,6 +23,14 @@ vi.mock('@aitu/utils', async () => {
   };
 });
 
+// Node Response.blob() returns a Node Blob that jsdom's FileReader rejects.
+function audioResponse(content: string) {
+  const response = new Response(content, { headers: { 'Content-Type': 'audio/mpeg' } });
+  response.blob = async () => new Blob([content], { type: 'audio/mpeg' });
+  response.clone = () => audioResponse(content);
+  return response;
+}
+
 afterEach(() => {
   downloadFromBlobMock.mockReset();
   vi.unstubAllGlobals();
@@ -150,7 +158,7 @@ describe('workflow-generation-utils', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
-        new Response(new Blob(['audio-bytes'], { type: 'audio/mpeg' }))
+        audioResponse('audio-bytes')
       )
     );
 
@@ -183,9 +191,7 @@ describe('workflow-generation-utils', () => {
 
   it('exports cached audio when the remote URL cannot be fetched', async () => {
     const audioUrl = 'https://cdn.example.com/audio/download?expires=1';
-    const cachedResponse = new Response(
-      new Blob(['cached-audio-bytes'], { type: 'audio/mpeg' })
-    );
+    const cachedResponse = audioResponse('cached-audio-bytes');
     const matchMock = vi.fn(async (request: RequestInfo | URL) => {
       const key = String(request);
       return key === 'https://cdn.example.com/audio/download'

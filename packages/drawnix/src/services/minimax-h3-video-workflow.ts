@@ -138,7 +138,7 @@ async function materializeMiniMaxH3ReferenceVideos(
       materialized.push(reference);
       continue;
     }
-    const { blobToDataUrl } = await import('@aitu/utils');
+    const { blobToDataUrl } = await import('../utils/lazy-media');
     materialized.push(await blobToDataUrl(reference));
   }
 

@@ -997,7 +997,7 @@
     height: 38px !important;
     padding: 0 18px !important;
     border-radius: 8px !important;
-    background: #2768d8 !important;
+    background: var(--fox-accent, #2768d8) !important;
     box-shadow: none !important;
 
     &:hover:not(:disabled) {
@@ -1531,6 +1531,25 @@
       font-size: 13px !important;
     }
 
+    &--workbench {
+      height: auto;
+      .batch-main-content { overflow: visible; min-width: 0; }
+      .batch-toolbar .toolbar-right, .batch-toolbar .toolbar-left {
+        min-width: 0;
+        flex-wrap: wrap;
+        padding: 8px;
+        > * { max-width: 100%; }
+      }
+      .batch-toolbar .toolbar-right {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        .model-selector-wrapper { min-width: 0; }
+        .batch-generate-btn { grid-column: 1 / -1; width: 100%; }
+      }
+      .excel-table-container { flex: none; height: 50dvh; overflow: auto; }
+    }
     // 表格容器移动端优化
     .excel-table-container {
       border-radius: 6px;

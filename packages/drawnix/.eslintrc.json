@@ -3,6 +3,19 @@
   "ignorePatterns": ["!**/*"],
   "overrides": [
     {
+      "files": ["src/workflow-mode/{web,docs}/**/*.{ts,tsx}"],
+      "rules": {
+        "@nx/enforce-module-boundaries": [
+          "error",
+          {
+            "enforceBuildableLibDependency": true,
+            "allow": ["tdesign-react", "tdesign-react/*", "@/**"],
+            "depConstraints": [{ "sourceTag": "*", "onlyDependOnLibsWithTags": ["*"] }]
+          }
+        ]
+      }
+    },
+    {
       "files": ["*.ts", "*.tsx", "*.js", "*.jsx"],
       "rules": {}
     },

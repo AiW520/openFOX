@@ -34,7 +34,6 @@ import React, {
   Suspense,
 } from 'react';
 import { useCanvasBackground } from './hooks/useCanvasBackground';
-const FreeCanvasEnhancement = lazy(() => import('./components/image-enhancement/FreeCanvasEnhancement'));
 import { withGroup } from '@plait/common';
 import { withDraw, BasicShapes, DrawTransforms } from '@plait/draw';
 import { MindThemeColors, withMind } from '@plait/mind';
@@ -141,6 +140,7 @@ import { syncEditedPPTSlideImage } from './utils/frame-insertion-utils';
 import type { MediaLibraryModalProps } from './types/asset.types';
 import { SelectionMode } from './types/asset.types';
 import { normalizeLegacyCanvasLocation } from './utils/legacy-canvas-location';
+const FreeCanvasEnhancement = lazy(() => import('./components/image-enhancement/FreeCanvasEnhancement'));
 const PopupToolbar = lazy(() =>
   import('./components/toolbar/popup-toolbar/popup-toolbar').then((module) => ({
     default: module.PopupToolbar,

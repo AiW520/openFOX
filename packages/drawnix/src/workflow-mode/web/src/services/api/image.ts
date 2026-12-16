@@ -1000,7 +1000,7 @@ export async function fetchImageModels(config: Pick<AiConfig, "baseUrl" | "apiKe
                 .filter((id): id is string => Boolean(id))
                 .sort((a, b) => a.localeCompare(b));
         }
-        let modelsUrl = buildApiUrl(config.baseUrl, "/models");
+        const modelsUrl = buildApiUrl(config.baseUrl, "/models");
         const response = await axios.get<{ data?: Array<{ id?: string }>; error?: { message?: string } }>(modelsUrl, {
             headers: {
                 Authorization: `Bearer ${config.apiKey.trim()}`,

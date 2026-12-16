@@ -553,7 +553,7 @@ if (shouldUseServiceWorker) {
 
     swChannelClient.registerVideoThumbnailHandler(async (url, maxSize) => {
       try {
-        const { generateVideoThumbnailFromBlob } = await import('@aitu/utils');
+        const { generateVideoThumbnailFromBlob } = await import('./video-thumbnail');
 
         let videoBlob: Blob | null = null;
 

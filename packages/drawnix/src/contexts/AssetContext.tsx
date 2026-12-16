@@ -1039,7 +1039,8 @@ export function AssetProvider({ children }: AssetProviderProps) {
       file: File | Blob,
       type: AssetType,
       source: AssetSource,
-      name?: string
+      name?: string,
+      options?: { silentSuccess?: boolean }
     ): Promise<Asset> => {
       // console.log('[AssetContext] addAsset called with:', {
       //   fileName: file instanceof File ? file.name : 'Blob',
@@ -1082,10 +1083,12 @@ export function AssetProvider({ children }: AssetProviderProps) {
         // console.log('[AssetContext] Checking storage quota...');
         await checkStorageQuota();
 
-        MessagePlugin.success({
-          content: '素材添加成功',
-          duration: 2000,
-        });
+        if (!options?.silentSuccess) {
+          MessagePlugin.success({
+            content: '素材添加成功',
+            duration: 2000,
+          });
+        }
 
         // console.log('[AssetContext] addAsset completed successfully');
         return asset;
@@ -1147,7 +1150,7 @@ export function AssetProvider({ children }: AssetProviderProps) {
           // AI 生成的素材：删除任务 + 清理缓存
           taskQueueService.deleteTask(asset.taskId || id);
           if (asset.url) {
-            await unifiedCacheService.deleteCache(asset.url).catch((e) => {});
+            await unifiedCacheService.deleteCache(asset.url).catch((e) => undefined);
           }
         } else {
           if (cleanupTargets) {
@@ -1168,7 +1171,7 @@ export function AssetProvider({ children }: AssetProviderProps) {
             );
             await Promise.all(
               cacheOnlyUrls.map((url) =>
-                unifiedCacheService.deleteCache(url).catch((e) => {})
+                unifiedCacheService.deleteCache(url).catch((e) => undefined)
               )
             );
           } else {
@@ -1309,7 +1312,7 @@ export function AssetProvider({ children }: AssetProviderProps) {
             const asset = assets.find((a) => a.id === id);
             taskQueueService.deleteTask(asset?.taskId || id);
             if (asset?.url) {
-              await unifiedCacheService.deleteCache(asset.url).catch((e) => {});
+              await unifiedCacheService.deleteCache(asset.url).catch((e) => undefined);
             }
             await audioPlaylistService.removeAssetFromAllPlaylists(id);
             successIds.push(id);
@@ -1352,7 +1355,7 @@ export function AssetProvider({ children }: AssetProviderProps) {
             Array.from(localUrlSet)
               .filter((url) => !storedAssetUrls.has(normalizeAssetUrl(url)))
               .map((url) =>
-                unifiedCacheService.deleteCache(url).catch((e) => {})
+                unifiedCacheService.deleteCache(url).catch((e) => undefined)
               )
           );
 

@@ -21,7 +21,7 @@ export function sanitizeConfigForExport(config: AiConfig): AiConfig {
     return {
         ...config,
         apiKey: '',
-        channels: config.channels.map(c => ({ ...c, apiKey: '' })),
+        channels: config.channels.map(c => ({ ...c, apiKey: '', credentials: undefined, activeCredentialId: undefined })),
     };
 }
 

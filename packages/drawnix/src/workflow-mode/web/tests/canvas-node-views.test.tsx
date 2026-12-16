@@ -10,7 +10,7 @@ import { imageLeaseCache } from '../src/services/media-leases';
 import { CanvasNodeType, type CanvasNodeData } from '../src/types/canvas';
 
 const mocks = vi.hoisted(() => ({ preview: vi.fn(), original: vi.fn(), exportNodes: vi.fn(), compact: false }));
-vi.mock('../src/services/image-storage', () => ({ getImagePreviewBlob: mocks.preview, getImageBlob: mocks.original, subscribeImagePreviews: () => () => {}, getImagePreviewRevision: () => 0 }));
+vi.mock('../src/services/image-storage', () => ({ getImagePreviewBlob: mocks.preview, getImageBlob: mocks.original, subscribeImagePreviews: () => () => undefined, getImagePreviewRevision: () => 0 }));
 vi.mock('../src/services/file-storage', () => ({ getMediaBlob: vi.fn() }));
 vi.mock('../../../../services/memory-monitor-service', () => ({ memoryMonitorService: { registerCleanupHandler: vi.fn() } }));
 vi.mock('../src/lib/canvas/canvas-export', () => ({ exportCanvasNodes: mocks.exportNodes }));
@@ -37,8 +37,8 @@ beforeEach(async () => {
     mocks.preview.mockResolvedValue(new Blob(['thumbnail']));
     mocks.original.mockResolvedValue(new Blob(['original']));
     mocks.exportNodes.mockResolvedValue(undefined);
-    vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() { /* test stub */ }, removeListener() { /* test stub */ }, addEventListener() { /* test stub */ }, removeEventListener() { /* test stub */ } }));
+    vi.stubGlobal('ResizeObserver', class { observe() { /* test stub */ } disconnect() { /* test stub */ } });
     vi.stubGlobal('IntersectionObserver', class {
         item: { element?: Element; callback: IntersectionObserverCallback };
         constructor(callback: IntersectionObserverCallback) { this.item = { callback }; observers.push(this.item); }

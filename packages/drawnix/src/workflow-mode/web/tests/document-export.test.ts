@@ -28,7 +28,7 @@ describe('document image loading boundary', () => {
             : new Response(png)));
         const downloads: Blob[] = [];
         vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (blob: Blob) => { downloads.push(blob); return 'blob:download'; }, revokeObjectURL: vi.fn() }));
-        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
         const batch = { id: 'b', scopeId: 'owner', title: 'export' } as DocumentBatch;
         const items = [{ batchId: 'b', scopeId: 'owner', runId: 'run', slot: 0, snapshot: { title: 'row', rowId: 'r', source: 'sheet!2' }, results: [{ id: 'slow', url: 'https://example.com/slow.png' }, { id: 'good', url: 'https://example.com/good.png' }] }] as BatchWorkItem[];
         const pending = exportBatchResults(batch, items, ['slow', 'good']);

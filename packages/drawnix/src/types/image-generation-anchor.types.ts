@@ -1,4 +1,4 @@
-import type { GenerationOrigin } from '../services/generation-node-lifecycle';
+import type { GenerationOrigin } from '../services/generation-origin';
 import type { PlaitElement, Point } from '@plait/core';
 
 export type ImageGenerationAnchorType = 'frame' | 'ratio' | 'ghost' | 'stack';

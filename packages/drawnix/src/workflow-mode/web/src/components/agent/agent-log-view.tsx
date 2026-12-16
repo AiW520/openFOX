@@ -421,7 +421,7 @@ function logSignature(value: string) {
 }
 
 function stripAnsi(value: string) {
-    return value.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, "");
+    return value.replace(new RegExp(String.fromCharCode(27) + "\\[[0-?]*[ -/]*[@-~]", "g"), "");
 }
 
 function safeString(value: unknown) {

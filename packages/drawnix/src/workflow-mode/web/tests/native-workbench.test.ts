@@ -5,7 +5,7 @@ import { buildLog as buildVideoLog, buildVideoConfig, normalizeLog as normalizeV
 import { nativeImageCount, singleImageConfig, getNativeParameterValues } from "../src/integration/native-parameters";
 
 vi.mock("../src/services/file-storage", () => ({ resolveMediaUrl: vi.fn(async (key, fallback) => key ? `blob:restored-${key}` : fallback), deleteStoredMedia: vi.fn(), uploadMediaFile: vi.fn() }));
-vi.mock("../src/services/image-storage", () => ({ resolveImageUrl: vi.fn(async (_key, fallback) => fallback), ensureImagePreview: vi.fn(), subscribeImagePreviews: vi.fn(() => () => {}), getImagePreviewRevision: vi.fn(() => 0), previewUrlFor: vi.fn(), uploadImage: vi.fn(), deleteStoredImages: vi.fn() }));
+vi.mock("../src/services/image-storage", () => ({ resolveImageUrl: vi.fn(async (_key, fallback) => fallback), ensureImagePreview: vi.fn(), subscribeImagePreviews: vi.fn(() => () => undefined), getImagePreviewRevision: vi.fn(() => 0), previewUrlFor: vi.fn(), uploadImage: vi.fn(), deleteStoredImages: vi.fn() }));
 
 const imageModel = "native::image";
 const videoModel = "native::video";

@@ -42,6 +42,18 @@ import {
   shouldDownloadVideoContent,
 } from '../video-binding-utils';
 
+// 导入共享模块的工具函数
+import {
+  normalizeApiBase,
+  getExtensionFromUrl,
+  sizeToAspectRatio,
+  sleep,
+  parseErrorMessage,
+} from '../media-api';
+
+// 从共享模块导入异步图片生成
+import { generateImageAsync as sharedGenerateImageAsync } from '../media-api';
+
 /** 参考图转 base64 时最大体积（1MB），避免请求体过大 */
 export const MAX_REFERENCE_IMAGE_BYTES = 1 * 1024 * 1024;
 
@@ -139,15 +151,6 @@ export {
   extractPromptFromMessages,
   buildImageRequestBody,
   parseImageResponse,
-} from '../media-api';
-
-// 导入共享模块的工具函数
-import {
-  normalizeApiBase,
-  getExtensionFromUrl,
-  sizeToAspectRatio,
-  sleep,
-  parseErrorMessage,
 } from '../media-api';
 
 /**
@@ -303,9 +306,6 @@ export async function pollVideoStatus(
   throw new Error('Video generation timeout');
 }
 
-// 从共享模块导入异步图片生成
-import { generateImageAsync as sharedGenerateImageAsync } from '../media-api';
-
 /**
  * 异步图片生成选项
  */
@@ -412,7 +412,7 @@ function hasVideoSignature(bytes: Uint8Array): boolean {
   const ftypBrand = String.fromCharCode(...bytes.slice(8, 12));
   return (
     (hasAsciiPrefix(bytes, 'ftyp', 4) &&
-      /^(avc1|av01|dash|hvc1|hev1|isom|iso2|iso5|iso6|mmp4|mp41|mp42|msnv|qt  |3gp4|3g2a)$/.test(
+      /^(avc1|av01|dash|hvc1|hev1|isom|iso2|iso5|iso6|mmp4|mp41|mp42|msnv|qt {2}|3gp4|3g2a)$/.test(
         ftypBrand
       )) ||
     hasBytesAt(bytes, [0x1a, 0x45, 0xdf, 0xa3]) ||

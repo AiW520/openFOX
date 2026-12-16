@@ -6,6 +6,7 @@
  */
 
 import { truncate, sanitizeRequestBody } from '@aitu/utils';
+import { fetchWithTuziClientChannel } from '../tuzi-client-attribution';
 
 // 与 SW 端保持一致的数据库配置
 const DB_NAME = 'llm-api-logs';
@@ -373,4 +374,3 @@ function truncateResponseBody(text: string): string {
   if (text.length <= MAX_RESPONSE_BODY_LENGTH) return text;
   return `${text.substring(0, MAX_RESPONSE_BODY_LENGTH)}\n... [response truncated for log storage]`;
 }
-import { fetchWithTuziClientChannel } from '../tuzi-client-attribution';

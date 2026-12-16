@@ -8,11 +8,11 @@ import { defaultConfig, useConfigStore } from '../src/stores/use-config-store';
 import { requestEdit, requestGeneration } from '../src/services/api/image';
 import { uploadImage } from '../src/services/image-storage';
 
-vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => 'owner', subscribeDocumentBatchScope: () => () => {} }));
+vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => 'owner', subscribeDocumentBatchScope: () => () => undefined }));
 vi.mock('../src/services/workflow-task-target', () => ({ registerWorkflowTaskTarget: vi.fn() }));
 vi.mock('../../../services/media-executor/task-storage-writer', () => ({ taskStorageWriter: { getTask: vi.fn(async () => null), findWorkflowTask: vi.fn(async () => null) } }));
 vi.mock('../src/services/api/image', () => ({ requestEdit: vi.fn(), requestGeneration: vi.fn() }));
-vi.mock('../src/services/image-storage', () => ({ resolveImageUrl: vi.fn(async (_key, url) => url), ensureImagePreview: vi.fn(), subscribeImagePreviews: () => () => {}, getImagePreviewRevision: () => 0, previewUrlFor: vi.fn(), uploadImage: vi.fn(), deleteStoredImages: vi.fn() }));
+vi.mock('../src/services/image-storage', () => ({ resolveImageUrl: vi.fn(async (_key, url) => url), ensureImagePreview: vi.fn(), subscribeImagePreviews: () => () => undefined, getImagePreviewRevision: () => 0, previewUrlFor: vi.fn(), uploadImage: vi.fn(), deleteStoredImages: vi.fn() }));
 vi.mock('../src/components/canvas/asset-picker-modal', () => ({ AssetPickerModal: () => null }));
 vi.mock('../src/components/prompts/prompt-select-dialog', () => ({ PromptSelectDialog: () => null }));
 vi.mock('../src/components/image-settings-panel', () => ({ ImageSettingsPanel: () => null }));
@@ -23,8 +23,8 @@ beforeEach(async () => {
     vi.clearAllMocks(); await store.clear();
     const style = window.getComputedStyle(document.createElement('div'));
     vi.spyOn(window, 'getComputedStyle').mockReturnValue(style);
-    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
-    vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal('ResizeObserver', class { observe() { /* test stub */ } unobserve() { /* test stub */ } disconnect() { /* test stub */ } });
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() { /* test stub */ }, removeListener() { /* test stub */ }, addEventListener() { /* test stub */ }, removeEventListener() { /* test stub */ } }));
     useConfigStore.setState({ config: { ...defaultConfig, model: 'image', imageModel: 'image', channels: [], baseUrl: defaultConfig.baseUrl, apiKey: 'test' }, isAiConfigReady: () => true });
     vi.mocked(requestEdit).mockResolvedValue([]);
 });

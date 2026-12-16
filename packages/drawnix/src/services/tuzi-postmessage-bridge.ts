@@ -5,6 +5,7 @@ import {
   clearTuziBridgeCredentials,
   setTuziBridgeCredentials,
 } from './tuzi-token-auth';
+import { isTuziBridgeConnected as readBridgeState } from './tuzi-bridge-state';
 
 export const TUZI_BRIDGE_EVENT = 'opentu:tuzi-bridge-status';
 export const TUZI_MESSAGE_VERSION = 1;
@@ -347,7 +348,7 @@ export async function verifyTuziProviders(
 }
 
 export function isTuziBridgeConnected(): boolean {
-  return false;
+  return readBridgeState();
 }
 
 export function getTuziBridgeContext(): TuziBridgeContext | null {

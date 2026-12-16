@@ -1,5 +1,5 @@
 export async function blobToBase64(blob: Blob): Promise<string> {
-  const utils = await import('@aitu/utils');
+  const utils = await import('../../utils/lazy-media');
   return utils.blobToBase64(blob);
 }
 

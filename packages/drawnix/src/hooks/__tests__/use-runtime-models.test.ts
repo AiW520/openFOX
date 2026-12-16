@@ -4,6 +4,12 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ModelConfig } from '../../constants/model-config';
 
+import {
+  usePreferredModels,
+  useProfilePreferredModels,
+  useSelectableModels,
+} from '../use-runtime-models';
+
 const store = vi.hoisted(() => ({
   revision: 0,
   models: [] as ModelConfig[],
@@ -28,12 +34,6 @@ vi.mock('../../utils/runtime-model-discovery', () => ({
     },
   },
 }));
-
-import {
-  usePreferredModels,
-  useProfilePreferredModels,
-  useSelectableModels,
-} from '../use-runtime-models';
 
 describe('runtime model subscriptions', () => {
   beforeEach(() => {

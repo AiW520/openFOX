@@ -41,18 +41,26 @@ describe('OpenFox configuration migration', () => {
     expect(buildApiUrl('https://api.openfox.vip/v1', '/models')).toBe('https://api.aiw520.com/v1/models');
     expect(() => buildApiUrl('https://api.aiw520.com:9000/v1', '/models')).toThrow();
     expect(() => buildApiUrl('https://old.example/v1', '/models')).toThrow();
-    expect(createModelChannel({ baseUrl: 'https://old.example', apiKey: 'old-secret' }).apiKey).toBe('');
+    const foreign = createModelChannel({ baseUrl: 'https://old.example', apiKey: 'old-secret',
+      credentials: [{ id: 'old', label: 'old', apiKey: 'old-secret', createdAt: 1 }], activeCredentialId: 'old' });
+    expect(foreign.apiKey).toBe('');
+    expect(foreign.credentials).toBeUndefined();
+    expect(foreign.activeCredentialId).toBeUndefined();
   });
   it('imports preferences without replacing the shared API identity', async () => {
     const { useConfigStore, createModelChannel } = await import('../src/stores/use-config-store');
     const { importAppConfig, sanitizeConfigForExport } = await import('../src/services/config-file');
-    const channel = createModelChannel({ baseUrl: 'https://api.aiw520.com/v1', apiKey: 'openfox-test-key' });
+    const channel = createModelChannel({ baseUrl: 'https://api.aiw520.com/v1', apiKey: 'openfox-test-key',
+      credentials: [{ id: 'extra', label: 'extra', apiKey: 'extra-secret', createdAt: 1 }], activeCredentialId: 'extra' });
+    expect(channel.credentials?.[0].apiKey).toBe('extra-secret');
     useConfigStore.setState(state => ({ config: { ...state.config, channels: [channel], apiKey: 'openfox-test-key', baseUrl: channel.baseUrl } }));
     const before = useConfigStore.getState();
     const data = { app: 'infinite-canvas', version: 1, config: { ...before.config, apiKey: 'foreign-key', baseUrl: 'https://old.example', channels: [], systemPrompt: 'Imported preference' }, webdav: before.webdav, promptSources: { sources: [], schedule: {} } };
     await importAppConfig({ text: async () => JSON.stringify(data) } as File);
     expect(useConfigStore.getState().config).toMatchObject({ apiKey: 'openfox-test-key', baseUrl: channel.baseUrl, channels: [channel], systemPrompt: 'Imported preference' });
-    expect(JSON.stringify(sanitizeConfigForExport(useConfigStore.getState().config))).not.toContain('openfox-test-key');
+    const exported = JSON.stringify(sanitizeConfigForExport(useConfigStore.getState().config));
+    expect(exported).not.toContain('openfox-test-key');
+    expect(exported).not.toContain('extra-secret');
   });
 
 });

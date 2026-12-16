@@ -374,7 +374,7 @@ async function mergeVideosWithMediaRecorder(
 class VideoMergeWebCodecsService {
   private static instance: VideoMergeWebCodecsService;
 
-  private constructor() {}
+  private constructor() { /* Singleton: use getInstance(). */ }
 
   static getInstance(): VideoMergeWebCodecsService {
     if (!VideoMergeWebCodecsService.instance) {

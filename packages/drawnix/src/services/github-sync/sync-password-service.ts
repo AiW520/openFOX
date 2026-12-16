@@ -14,8 +14,8 @@ function getDeviceKey(): string {
   const features = [
     navigator.userAgent,
     navigator.language,
-    screen.width.toString(),
-    screen.height.toString(),
+    globalThis.screen.width.toString(),
+    globalThis.screen.height.toString(),
     new Date().getTimezoneOffset().toString(),
   ];
   return features.join('|');

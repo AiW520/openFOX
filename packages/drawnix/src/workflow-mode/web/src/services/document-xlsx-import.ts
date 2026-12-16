@@ -14,7 +14,7 @@ const list = <T>(value: T | T[] | undefined): T[] => value === undefined ? [] : 
 const text = (value: unknown): string => value == null ? "" : String(value).trim();
 
 export function resolveZipPath(source: string, target: string): string {
-    if (!target || /[\\\x00-\x1f]/.test(target) || /^[a-z]+:/i.test(target)) throw new Error("非法文档资源路径");
+    if (!target || target.includes('\\') || Array.from(target).some(c => c.charCodeAt(0) < 32) || /^[a-z]+:/i.test(target)) throw new Error("非法文档资源路径");
     const parts = target.startsWith("/") ? [] : source.split("/").slice(0, -1);
     for (const part of target.split("/")) {
         if (!part || part === ".") continue;

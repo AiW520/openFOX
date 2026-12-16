@@ -1,4 +1,4 @@
-import type { AppSettings, ProviderProfile, ProviderCatalog, InvocationPreset, RouteConfig } from '../../../../packages/drawnix/src/utils/settings-types';
+import type { AppSettings, ProviderProfile, ProviderCatalog, InvocationPreset, RouteConfig } from '../utils/settings-types';
 
 export const SHARED_PROFILE_ID = 'publisher-shared';
 export const SHARED_PRESET_ID = 'publisher-default';

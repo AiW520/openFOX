@@ -115,7 +115,7 @@ describe('model-benchmark-service', () => {
       kvStorageService: {
         isAvailable: () => false,
         get: vi.fn(),
-        set: vi.fn(async () => {}),
+        set: vi.fn(async () => undefined),
       },
     }));
     vi.doMock('../utils/gemini-api', () => ({

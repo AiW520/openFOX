@@ -82,7 +82,7 @@ async function readRequestBody(request: Request): Promise<Blob | undefined> {
   };
   request.signal.addEventListener('abort', cancel, { once: true });
   try {
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       request.signal.throwIfAborted();
       if (done) break;

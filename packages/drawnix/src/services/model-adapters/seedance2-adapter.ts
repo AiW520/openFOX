@@ -350,7 +350,7 @@ function getProjectedAudioDataUrlLength(blob: Blob): number {
 
 async function blobToDataUrlAtRequestTime(blob: Blob): Promise<string> {
   if (typeof FileReader !== 'undefined') {
-    const { blobToDataUrl } = await import('@aitu/utils');
+    const { blobToDataUrl } = await import('../../utils/lazy-media');
     return blobToDataUrl(blob);
   }
 

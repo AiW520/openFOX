@@ -364,7 +364,7 @@ export const withImagePlugin = (board: PlaitBoard) => {
       getSupportedImageFileMimeType(clipboardData.files[0])
     ) {
       const imageFile = clipboardData.files[0];
-      insertImage(board, imageFile, targetPoint, false).catch(() => {});
+      insertImage(board, imageFile, targetPoint, false).catch(() => undefined);
       return;
     }
     insertFragment(clipboardData, targetPoint, operationType);

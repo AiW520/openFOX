@@ -1,5 +1,10 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  readTuziClientChannel,
+  withTuziClientChannel,
+  fetchWithTuziClientChannel,
+} from '../tuzi-client-attribution';
 
 // Exercise the transport independently of OpenFox's disabled legacy discovery.
 vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
@@ -12,11 +17,6 @@ vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
 vi.mock('../tuzi-embedded-config', () => ({
   tuziEmbeddedConfig: { enabled: true, apiBaseUrl: 'http://127.0.0.1:3000' },
 }));
-import {
-  readTuziClientChannel,
-  withTuziClientChannel,
-  fetchWithTuziClientChannel,
-} from '../tuzi-client-attribution';
 
 afterEach(() => {
   vi.unstubAllGlobals();

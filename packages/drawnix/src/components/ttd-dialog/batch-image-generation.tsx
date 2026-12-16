@@ -2072,18 +2072,17 @@ const BatchImageGeneration: React.FC<BatchImageGenerationProps> = ({
     generatedTask: Task,
     className = ''
   ) => (
-    <button
+    <HoverTip content={language === 'zh' ? '删除生成图片' : 'Delete generated image'}><button
       type="button"
       className={`generated-image-delete-button ${className}`.trim()}
       aria-label={language === 'zh' ? '删除生成图片' : 'Delete generated image'}
-      title={language === 'zh' ? '删除生成图片' : 'Delete generated image'}
       onClick={(e) => {
         e.stopPropagation();
         void deleteGeneratedImage(rowId, generatedTask);
       }}
     >
       <DeleteIcon size={className ? '14px' : '12px'} />
-    </button>
+    </button></HoverTip>
   );
 
   // 导出 Excel（包含参考图和预览图）

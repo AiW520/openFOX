@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { refreshSharedSettings, writeSharedDefault } from '../src/integration/shared-settings';
+
 const mocks = vi.hoisted(() => ({
     read: vi.fn(),
     initialize: vi.fn(),
@@ -22,8 +24,6 @@ vi.mock('../src/stores/use-config-store', () => ({
         return model ? { channelId, model } : null;
     },
 }));
-
-import { refreshSharedSettings, writeSharedDefault } from '../src/integration/shared-settings';
 
 function catalog(model: string) {
     return {
