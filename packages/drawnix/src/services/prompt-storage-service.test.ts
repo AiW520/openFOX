@@ -205,11 +205,11 @@ describe('prompt-storage-service', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it('shares content pin state across media and PPT prompt selectors', async () => {
+  it('shares content pin state across the supported media prompt selectors', async () => {
     const service = await loadService();
     await service.initPromptStorageCache();
 
-    service.setPromptContentPinned('跨场景提示词', true, 'ppt-slide');
+    service.setPromptContentPinned('跨场景提示词', true, 'image');
 
     for (const type of [
       'image',
@@ -217,8 +217,6 @@ describe('prompt-storage-service', () => {
       'text',
       'agent',
       'audio',
-      'ppt-common',
-      'ppt-slide',
     ] as const) {
       expect(service.promptStorageService.isPinned(type, '跨场景提示词')).toBe(
         true
@@ -226,7 +224,7 @@ describe('prompt-storage-service', () => {
     }
 
     expect(
-      service.promptStorageService.sortPrompts('ppt-slide', [
+      service.promptStorageService.sortPrompts('image', [
         '普通页面提示词',
         '跨场景提示词',
       ])

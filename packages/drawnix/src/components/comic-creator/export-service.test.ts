@@ -6,7 +6,6 @@ import {
   buildComicPageImageFilename,
   calculateContainRect,
   exportComicAsPdf,
-  exportComicAsPptx,
   exportComicAsZip,
   resolveComicImageExtension,
   resolveComicImageSources,
@@ -18,16 +17,6 @@ const mockState = vi.hoisted(() => ({
   zipInstances: [] as Array<{
     files: Array<{ path: string; data: Blob | string }>;
     generateAsync: ReturnType<typeof vi.fn>;
-  }>,
-  pptxInstances: [] as Array<{
-    layout?: string;
-    defineLayout: ReturnType<typeof vi.fn>;
-    addSlide: ReturnType<typeof vi.fn>;
-    write: ReturnType<typeof vi.fn>;
-    slides: Array<{
-      addText: ReturnType<typeof vi.fn>;
-      addImage: ReturnType<typeof vi.fn>;
-    }>;
   }>,
   pdfInstances: [] as Array<{
     options: Record<string, unknown> | undefined;
@@ -77,30 +66,6 @@ vi.mock('jszip', () => ({
       generateAsync: vi.fn(async () => new Blob(['zip'])),
     };
     mockState.zipInstances.push(instance);
-    return instance;
-  }),
-}));
-
-vi.mock('pptxgenjs', () => ({
-  default: vi.fn().mockImplementation(() => {
-    const instance = {
-      layout: undefined as string | undefined,
-      defineLayout: vi.fn(),
-      slides: [] as Array<{
-        addText: ReturnType<typeof vi.fn>;
-        addImage: ReturnType<typeof vi.fn>;
-      }>,
-      addSlide: vi.fn(() => {
-        const slide = {
-          addText: vi.fn(),
-          addImage: vi.fn(),
-        };
-        instance.slides.push(slide);
-        return slide;
-      }),
-      write: vi.fn(async () => new Blob(['pptx'])),
-    };
-    mockState.pptxInstances.push(instance);
     return instance;
   }),
 }));
@@ -166,7 +131,6 @@ describe('comic export service pure helpers', () => {
   beforeEach(() => {
     mockState.downloads.length = 0;
     mockState.zipInstances.length = 0;
-    mockState.pptxInstances.length = 0;
     mockState.pdfInstances.length = 0;
     mockState.batchCalls.length = 0;
     vi.clearAllMocks();
@@ -340,55 +304,6 @@ describe('comic export service pure helpers', () => {
       width: 5,
       height: 5,
     });
-  });
-
-  it('exports PPTX as one image-only slide per page using source aspect ratio', async () => {
-    mockFetchImages();
-
-    await exportComicAsPptx(record, {
-      filename: '连环画 输出',
-      imageSources: [
-        {
-          pageId: 'page-01',
-          url: '/one.png',
-          mimeType: 'image/png',
-          width: 900,
-          height: 1600,
-        },
-        {
-          pageId: 'page-02',
-          url: '/two.png',
-          mimeType: 'image/png',
-          width: 1600,
-          height: 900,
-        },
-      ],
-    });
-
-    const pptx = mockState.pptxInstances[0];
-    expect(pptx.defineLayout).toHaveBeenCalledWith({
-      name: 'COMIC_IMAGE_ONLY',
-      width: 10,
-      height: 10 / (900 / 1600),
-    });
-    expect(pptx.layout).toBe('COMIC_IMAGE_ONLY');
-    expect(pptx.slides).toHaveLength(2);
-    expect(pptx.slides[0].addText).not.toHaveBeenCalled();
-    expect(pptx.slides[0].addImage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        x: 0,
-        y: 0,
-        w: 10,
-        h: 10 / (900 / 1600),
-      })
-    );
-    expect(pptx.slides[1].addImage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        x: 0,
-        w: 10,
-      })
-    );
-    expect(mockState.downloads[0].filename).toBe('连环画-输出.pptx');
   });
 
   it('exports PDF as image-only pages without prefetching all images', async () => {

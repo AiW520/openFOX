@@ -26,9 +26,7 @@ const mocks = vi.hoisted(() => ({
       | 'video'
       | 'audio'
       | 'text'
-      | 'agent'
-      | 'ppt-common'
-      | 'ppt-slide';
+      | 'agent';
   }>,
   textModels: [{ id: 'text-model', name: 'Text Model' }],
 }));
@@ -75,18 +73,6 @@ vi.mock('../../services/prompt-optimization-service', () => ({
     scenarioId?: string,
     type: 'image' | 'video' | 'audio' | 'text' | 'agent' = 'image'
   ) => {
-    if (scenarioId === 'ppt.common') {
-      return {
-        id: scenarioId,
-        name: 'PPT 公共提示词',
-        type: 'image',
-        historyType: 'ppt-common',
-        defaultMode: 'polish',
-        noteTitle: 'PPT-公共提示词',
-        focus: '',
-      };
-    }
-
     return {
       id: scenarioId || `ai-input.${type}`,
       name: scenarioId || type,
@@ -479,36 +465,6 @@ describe('PromptOptimizeDialog', () => {
         modelId: 'alternate-text-model',
       },
     });
-  });
-
-  it('uses scenario defaults for prompt history and request building', async () => {
-    mocks.generateText.mockResolvedValueOnce({ content: '优化结果' });
-    renderDialog({
-      scenarioId: 'ppt.common',
-      type: undefined,
-      historyType: undefined,
-      allowStructuredMode: true,
-      originalPrompt: '统一视觉方向',
-    });
-
-    await act(async () => {
-      getOptimizeButton().click();
-      await flushPromises();
-    });
-
-    await waitFor(() => expect(mocks.generateText).toHaveBeenCalledTimes(1));
-    expect(mocks.addPromptHistory).toHaveBeenCalledWith(
-      '统一视觉方向',
-      false,
-      'ppt-common'
-    );
-    expect(mocks.buildOptimizationPrompt).toHaveBeenCalledWith(
-      expect.objectContaining({
-        scenarioId: 'ppt.common',
-        type: 'image',
-        mode: 'polish',
-      })
-    );
   });
 
   it('uses the previously stored optimizer text model on open', async () => {

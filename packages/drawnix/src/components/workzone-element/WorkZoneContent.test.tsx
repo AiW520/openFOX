@@ -14,18 +14,18 @@ vi.mock('../shared/hover', () => ({
 
 const workflow: WorkflowMessageData = {
   id: 'workflow-1',
-  name: '生成 PPT 大纲',
+  name: '文本分析',
   generationType: 'text',
-  prompt: '生成 PPT 大纲',
+  prompt: '文本分析',
   count: 1,
   status: 'completed',
   createdAt: Date.now(),
   steps: [
     {
       id: 'step-1',
-      description: '执行 generate_ppt',
+      description: '执行 ai_analyze',
       status: 'completed',
-      mcp: 'generate_ppt',
+      mcp: 'ai_analyze',
       args: {},
     },
   ],

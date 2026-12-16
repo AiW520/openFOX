@@ -5,11 +5,6 @@ import {
 } from '../skill-media-type';
 
 describe('skill-media-type', () => {
-  it('PPT 大纲 Skill 不触发媒体模型选择', () => {
-    expect(normalizeSkillOutputType('ppt')).toBeUndefined();
-    expect(inferSkillMediaTypes({ outputType: 'ppt' })).toEqual([]);
-  });
-
   it('优先使用显式输出类型', () => {
     expect(
       inferSkillMediaTypes({
@@ -30,12 +25,4 @@ describe('skill-media-type', () => {
     ).toEqual(['image', 'video']);
   });
 
-  it('PPT 讲解视频 Skill 只显示图片和有声视频模型选择', () => {
-    expect(
-      inferSkillMediaTypes({
-        mcpTool: 'generate_ppt_explainer_video',
-        outputType: 'video',
-      })
-    ).toEqual(['image', 'video']);
-  });
 });
