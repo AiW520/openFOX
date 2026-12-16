@@ -3,21 +3,54 @@ export const DEFAULT_MODEL_API_BASE_URL = OPENFOX_API_ORIGIN + '/v1';
 export const OPENFOX_KEYS_URL = OPENFOX_API_ORIGIN + '/keys';
 export const OPENFOX_WALLET_URL = OPENFOX_API_ORIGIN + '/wallet';
 
+// Never match the second slash of https:// for a single-label host.
+const MODEL_LIST_SUFFIX = /(^|[^/])\/models$/i;
+const API_VERSION_SUFFIX = /(?:^|[^/])\/(v\d+(?:beta\d*)?)$/i;
+
 // Recognize only the two OpenFox hosts when migrating saved credentials.
 export function isSavedOpenFoxBaseUrl(value = ''): boolean {
   return typeof value === 'string' && /^https:\/\/api\.(?:aiw520\.com|openfox\.vip)(?:\/v1(?:\/models)?)?\/*$/i.test(value.trim());
 }
 
+// Persist the configured prefix, but accept pasted model-list URLs as before.
+export function normalizeSavedProviderBaseUrl(baseUrl: string): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, '');
+  if (MODEL_LIST_SUFFIX.test(trimmed)) return normalizeModelApiBaseUrl(trimmed);
+  if (isSavedOpenFoxBaseUrl(trimmed) && trimmed.toLowerCase() !== OPENFOX_API_ORIGIN) {
+    return DEFAULT_MODEL_API_BASE_URL;
+  }
+  return trimmed;
+}
+
 export function normalizeModelApiBaseUrl(baseUrl: string): string {
-  const trimmed = (baseUrl || '').trim();
+  const trimmed = (baseUrl || '').trim().replace(/\/+$/, '').replace(MODEL_LIST_SUFFIX, '$1');
   if (!trimmed || isSavedOpenFoxBaseUrl(trimmed)) return DEFAULT_MODEL_API_BASE_URL;
 
-  let normalized = trimmed
-    .replace(/^http:\/\/(?=api(?:us)?\.tu-zi\.com(?:[/:]|$))/i, 'https://')
-    .replace(/\/+$/, '');
-  normalized = normalized.replace(/\/models$/i, '');
-  if (!/\/v1$/i.test(normalized)) {
+  let normalized = trimmed.replace(/^http:\/\/(?=api(?:us)?\.tu-zi\.com(?:[/:]|$))/i, 'https://');
+  if (!API_VERSION_SUFFIX.test(normalized)) {
     normalized = `${normalized}/v1`;
   }
   return normalized;
+}
+
+/** Join versioned endpoints without dropping a reverse proxy's path prefix. */
+export function joinProviderUrl(baseUrl: string, path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = baseUrl.replace(/\/+$/, '');
+  const endpoint = path.startsWith('/') ? path : '/' + path;
+  const version = endpoint.match(/^\/(v\d+(?:beta\d*)?)(?=\/|[?#]|$)/i)?.[1];
+  const current = base.match(API_VERSION_SUFFIX)?.[1];
+  if (current && version && (
+    current.toLowerCase() === version.toLowerCase() ||
+    (/^v1(?:beta\d*)?$/i.test(current) && /^v1(?:beta\d*)?$/i.test(version))
+  )) {
+    return base.slice(0, -current.length - 1) + endpoint;
+  }
+  return base + endpoint;
+}
+
+export function geminiApiBaseUrl(baseUrl: string): string {
+  if (isSavedOpenFoxBaseUrl(baseUrl)) return OPENFOX_API_ORIGIN + '/v1beta';
+  const base = baseUrl.trim().replace(/\/+$/, '');
+  return /(?:^|[^/])\/v1(?:beta)?$/i.test(base) ? base : base + '/v1beta';
 }

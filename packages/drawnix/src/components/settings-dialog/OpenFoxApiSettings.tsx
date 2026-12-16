@@ -10,7 +10,7 @@ import { classifyApiAccountError } from '../../utils/api-auth-error-event';
 import {
   DEFAULT_MODEL_API_BASE_URL,
   isSavedOpenFoxBaseUrl,
-  normalizeModelApiBaseUrl,
+  normalizeSavedProviderBaseUrl,
   OPENFOX_KEYS_URL,
   OPENFOX_WALLET_URL,
 } from '../../utils/provider-base-url';
@@ -209,8 +209,9 @@ export function OpenFoxApiSettings() {
       setStatus('请填写配置名称和 API 地址。');
       return;
     }
-    let normalizedUrl: URL;
+    let normalizedUrl: string;
     let savedOrigin: string | undefined;
+    let nextOrigin: string;
     try {
       const enteredUrl = new URL(baseUrl.trim());
       if (
@@ -222,7 +223,8 @@ export function OpenFoxApiSettings() {
       ) {
         throw new Error('Invalid API address');
       }
-      normalizedUrl = new URL(normalizeModelApiBaseUrl(enteredUrl.href));
+      normalizedUrl = normalizeSavedProviderBaseUrl(enteredUrl.href);
+      nextOrigin = new URL(normalizedUrl).origin;
       savedOrigin = selected.baseUrl
         ? new URL(selected.baseUrl).origin
         : undefined;
@@ -234,7 +236,7 @@ export function OpenFoxApiSettings() {
       selected.apiKey &&
       selected.baseUrl &&
       key.trim() === selected.apiKey &&
-      normalizedUrl.origin !== savedOrigin
+      nextOrigin !== savedOrigin
     ) {
       setStatus('API 域名已变更，请填写新供应商的密钥或新增配置。');
       return;
@@ -243,11 +245,12 @@ export function OpenFoxApiSettings() {
     setStatus('');
     const controller = new AbortController();
     request.current = controller;
+    let saved = false;
     try {
       const nextProfile = {
         ...selected,
         name: name.trim(),
-        baseUrl: normalizedUrl.href,
+        baseUrl: normalizedUrl,
         apiKey: key.trim(),
       };
       await settingsManager.updateSettings({
@@ -259,7 +262,9 @@ export function OpenFoxApiSettings() {
           .map((profile) =>
             profile.id === selected.id ? nextProfile : profile
           ),
-      });
+      }, { requirePersistence: true });
+      saved = true;
+      setBaseUrl(nextProfile.baseUrl);
       if (discover) {
         const discovered = await runtimeModelDiscovery.discover(
           selected.id,
@@ -278,11 +283,11 @@ export function OpenFoxApiSettings() {
       const reason = classifyApiAccountError(error);
       if (!controller.signal.aborted)
         setStatus(
-          reason === 'invalid' || reason === 'missing'
+          !saved
+            ? '保存失败，请检查浏览器存储空间。'
+            : reason === 'invalid' || reason === 'missing'
             ? '令牌无效或已过期，请重新填写。'
-            : discover
-            ? '获取模型失败，请检查地址、密钥和跨域设置。'
-            : '保存失败，请检查浏览器存储空间。'
+            : '配置已保存，但获取模型失败，请检查地址、密钥和跨域设置。'
         );
     } finally {
       if (!controller.signal.aborted) setBusy(false);
@@ -580,6 +585,13 @@ export function OpenFoxApiSettings() {
                 </button>
               )}
             </div>
+            <p
+              className="openfox-api-settings__status"
+              role="status"
+              aria-live="polite"
+            >
+              {status || discoveryState.error}
+            </p>
             <div className="openfox-api-settings__guide">
               <strong>
                 {isOpenFoxProvider ? 'OpenFox 令牌与余额' : '供应商 API 凭据'}
@@ -712,13 +724,6 @@ export function OpenFoxApiSettings() {
                 </div>
               </fieldset>
             )}
-            <p
-              className="openfox-api-settings__status"
-              role="status"
-              aria-live="polite"
-            >
-              {status || discoveryState.error}
-            </p>
           </div>
         )}
       </div>

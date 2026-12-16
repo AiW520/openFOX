@@ -1,6 +1,6 @@
 import {
   DEFAULT_MODEL_API_BASE_URL,
-  isSavedOpenFoxBaseUrl,
+  normalizeSavedProviderBaseUrl,
   normalizeModelApiBaseUrl,
 } from './provider-base-url';
 import { openFoxMediaEndpoints } from '../constants/openfox-media-endpoints';
@@ -1032,9 +1032,7 @@ class SettingsManager {
     const geminiBaseUrl = settings.gemini.baseUrl?.trim();
     const existingBaseUrl = existing?.baseUrl?.trim();
     const baseUrl = geminiBaseUrl || existingBaseUrl || DEFAULT_MODEL_API_BASE_URL;
-    const normalizedBaseUrl = isSavedOpenFoxBaseUrl(baseUrl)
-      ? DEFAULT_MODEL_API_BASE_URL
-      : baseUrl;
+    const normalizedBaseUrl = normalizeSavedProviderBaseUrl(baseUrl);
     const matchingProfile =
       existingBaseUrl &&
       normalizeModelApiBaseUrl(existingBaseUrl) === normalizeModelApiBaseUrl(baseUrl)
@@ -1292,8 +1290,8 @@ class SettingsManager {
   /**
    * 保存设置到本地存储
    */
-  private async saveToStorage(): Promise<void> {
-    if (typeof window === 'undefined') return;
+  private async saveToStorage(): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
 
     try {
       // 创建设置副本用于存储
@@ -1308,8 +1306,10 @@ class SettingsManager {
 
       // 同步到 IndexedDB，供 SW 读取（必须等待完成，确保首次输入 API Key 后 SW 能立即拿到配置）
       await this.syncToIndexedDB();
+      return true;
     } catch (error) {
       console.warn('Failed to save settings to localStorage:', error);
+      return false;
     }
   }
 
@@ -1464,12 +1464,20 @@ class SettingsManager {
   /**
    * 批量更新设置
    */
-  public async updateSettings(updates: Partial<AppSettings>): Promise<void> {
+  public async updateSettings(
+    updates: Partial<AppSettings>,
+    options?: { requirePersistence?: boolean }
+  ): Promise<void> {
     const oldSettings = this.cloneValue(this.settings);
-    this.settings = this.normalizeSettings(
+    const next = this.normalizeSettings(
       this.deepMerge(this.settings, updates)
     );
-    await this.saveToStorage();
+    this.settings = next;
+    const saved = await this.saveToStorage();
+    if (!saved && options?.requirePersistence) {
+      if (this.settings === next) this.settings = oldSettings;
+      throw new Error('配置保存失败，请检查浏览器存储空间。');
+    }
     this.notifySettingsChange(oldSettings, this.settings, '');
   }
 

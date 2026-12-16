@@ -1,4 +1,5 @@
 import axios, { type AxiosRequestConfig } from "axios";
+import { joinProviderUrl } from "../../../../../utils/provider-base-url";
 
 import i18n from "@/i18n";
 import { buildApiUrl, withLocalProxy, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
@@ -40,19 +41,28 @@ function pluginHeaders(extra?: Record<string, string>, hasJsonBody = false): Rec
 }
 
 function pluginUrl(config: AiConfig, path: string) {
-    if (/^https?:/i.test(path)) return withLocalProxy(path);
+    if (/^https?:/i.test(path)) {
+        // Built-in and previously saved scripts interpolate baseUrl before /v1 or /v1beta.
+        const base = config.baseUrl.trim().replace(/\/+$/, "");
+        const suffix = path.slice(base.length).replace(/^\/+/, "/");
+        return withLocalProxy(path.startsWith(base + "/") && /^\/v1(?:beta)?\//i.test(suffix)
+            ? joinProviderUrl(base, suffix) : path);
+    }
     return buildApiUrl(config.baseUrl, path.startsWith("/") ? path : `/${path}`);
 }
 
 function createPluginHttp(config: AiConfig, options?: RequestOptions): PluginHttp {
     const run = async (method: "get" | "post", path: string, body: unknown, opts?: PluginHttpOptions) => {
         const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+        const url = pluginUrl(config, path);
+        const headers: Record<string, string> = {};
+        if (new URL(url).origin === new URL(config.baseUrl).origin) headers.Authorization = `Bearer ${config.apiKey}`;
         const response = await axios.request({
             method,
-            url: pluginUrl(config, path),
+            url,
             data: method === "post" ? body : undefined,
             params: opts?.params,
-            headers: pluginHeaders({ Authorization: `Bearer ${config.apiKey}`, ...opts?.headers }, method === "post" && !isForm && body !== undefined),
+            headers: pluginHeaders({ ...headers, ...opts?.headers }, method === "post" && !isForm && body !== undefined),
             responseType: opts?.responseType || "json",
             signal: options?.signal,
         });
@@ -693,9 +703,9 @@ async function generateVideo({
       if (!state.done) return null;
       const uri = state.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri;
       if (!uri) throw new Error("Gemini did not return a video URI");
-      if (uri.includes("key=")) return { url: uri };
-      const separator = uri.includes("?") ? "&" : "?";
-      return { url: uri + separator + "key=" + apiKey };
+      const download = new URL(uri, baseUrl);
+      if (download.origin !== new URL(baseUrl).origin || download.searchParams.has("key")) return { url: download.href };
+      return request({ method: "get", url: download.href, headers, responseType: "blob" });
     },
     { intervalMs: 5000, timeoutMs: 300000 },
   );
