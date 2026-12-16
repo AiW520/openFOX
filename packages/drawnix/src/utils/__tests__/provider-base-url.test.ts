@@ -1,7 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeModelApiBaseUrl } from '../provider-base-url';
+import { joinProviderUrl, normalizeModelApiBaseUrl, normalizeSavedProviderBaseUrl } from '../provider-base-url';
+
+it.each([
+  ['https://api.aiw520.com/', 'https://api.aiw520.com'],
+  ['https://api.aiw520.com/v1/models/', 'https://api.aiw520.com/v1'],
+  ['https://api.openfox.vip/v1', 'https://api.aiw520.com/v1'],
+  ['https://api.openfox.vip/proxy/', 'https://api.openfox.vip/proxy'],
+  ['https://example.com/proxy/models/', 'https://example.com/proxy/v1'],
+  ['https://example.com/proxy/v1beta/models', 'https://example.com/proxy/v1beta'],
+  ['https://example.com/proxy/v1beta/', 'https://example.com/proxy/v1beta'],
+])('keeps saved addresses separate from model discovery for %s', (input, expected) => {
+  expect(normalizeSavedProviderBaseUrl(input)).toBe(expected);
+});
+
+it('does not treat a hostname as an API path segment', () => {
+  expect(joinProviderUrl('https://v1', '/v1beta/models')).toBe('https://v1/v1beta/models');
+  expect(normalizeModelApiBaseUrl('https://models')).toBe('https://models/v1');
+  expect(normalizeModelApiBaseUrl('https://v1')).toBe('https://v1/v1');
+});
 
 describe('normalizeModelApiBaseUrl', () => {
+  it('does not append /v1 to an explicit API version', () => {
+    expect(normalizeModelApiBaseUrl('https://example.com/proxy/v1beta/')).toBe(
+      'https://example.com/proxy/v1beta'
+    );
+  });
   it('routes saved OpenFox model-list URLs to the current API', () => {
     for (const saved of ['https://api.openfox.vip', 'https://api.openfox.vip/v1/', ' https://api.openfox.vip/v1/models/ ']) {
       expect(normalizeModelApiBaseUrl(saved)).toBe('https://api.aiw520.com/v1');

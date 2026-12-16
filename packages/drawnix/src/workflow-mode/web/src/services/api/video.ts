@@ -1,7 +1,7 @@
 import { readWorkflowTask, runLocalWorkflowTask, recoverWorkflowTask, WorkflowTaskFailed } from "../workflow-local-task";
 import axios from "axios";
 import { geminiSettings } from "../../../../../utils/settings-manager";
-import { isSavedOpenFoxBaseUrl } from "../../../../../utils/provider-base-url";
+import { geminiApiBaseUrl, isSavedOpenFoxBaseUrl, joinProviderUrl } from "../../../../../utils/provider-base-url";
 import { openFoxModelEndpoint } from "../../../../../constants/openfox-media-endpoints";
 import { getModelConfig } from "../../../../../constants/model-config";
 import { openFoxVideoEndpointBinding } from "../../../../../services/provider-routing/binding-inference";
@@ -379,9 +379,9 @@ async function pollOpenAIVideoTask(config: AiConfig, task: VideoGenerationTask, 
     }
 }
 
-async function videoResultFromUrl(url: string, options?: RequestOptions): Promise<VideoGenerationResult> {
+async function videoResultFromUrl(url: string, options?: RequestOptions, headers?: Record<string, string>): Promise<VideoGenerationResult> {
     try {
-        const response = await axios.get<Blob>(withLocalProxy(url), { responseType: "blob", signal: options?.signal });
+        const response = await axios.get<Blob>(withLocalProxy(url), { responseType: "blob", signal: options?.signal, headers });
         await assertVideoBlob(response.data);
         return { blob: response.data };
     } catch (error) {
@@ -429,8 +429,10 @@ async function pollGeminiVideoTask(config: AiConfig, task: VideoGenerationTask, 
         if (!state.done) return { status: "pending" };
         const uri = state.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri;
         if (!uri) return { status: "failed", error: apiText("noPlayableVideo") };
-        const url = uri.includes("key=") ? uri : `${uri}${uri.includes("?") ? "&" : "?"}key=${config.apiKey}`;
-        return { status: "completed", result: await videoResultFromUrl(url, options) };
+        const download = new URL(uri, config.baseUrl);
+        const headers = download.origin === new URL(config.baseUrl).origin && !download.searchParams.has("key")
+            ? { "x-goog-api-key": config.apiKey } : undefined;
+        return { status: "completed", result: await videoResultFromUrl(download.href, options, headers) };
     } catch (error) {
         throw new Error(readAxiosError(error, apiText("videoTaskQueryFailed")));
     }
@@ -442,18 +444,12 @@ function assertVideoConfig(config: AiConfig, model: string) {
     if (!config.apiKey.trim()) throw new Error(apiText("apiKeyRequired"));
 }
 
-function geminiVideoBaseUrl(config: Pick<AiConfig, "baseUrl">) {
-    const normalizedBaseUrl = config.baseUrl.trim().replace(/\/+$/, "");
-    const lowerBaseUrl = normalizedBaseUrl.toLowerCase();
-    return lowerBaseUrl.endsWith("/v1") || lowerBaseUrl.endsWith("/v1beta") ? normalizedBaseUrl : `${normalizedBaseUrl}/v1beta`;
-}
-
 function geminiVideoUrl(config: Pick<AiConfig, "baseUrl">, model: string, action: string) {
-    return withLocalProxy(`${geminiVideoBaseUrl(config)}/models/${encodeURIComponent(modelOptionName(model).replace(/^models\//, ""))}:${action}`);
+    return withLocalProxy(`${geminiApiBaseUrl(config.baseUrl)}/models/${encodeURIComponent(modelOptionName(model).replace(/^models\//, ""))}:${action}`);
 }
 
 function geminiOperationUrl(config: Pick<AiConfig, "baseUrl">, name: string) {
-    return withLocalProxy(`${geminiVideoBaseUrl(config)}/${name.replace(/^\//, "")}`);
+    return withLocalProxy(joinProviderUrl(geminiApiBaseUrl(config.baseUrl), "/" + name.replace(/^\/+/, "")));
 }
 
 function geminiVideoHeaders(config: Pick<AiConfig, "apiKey">) {

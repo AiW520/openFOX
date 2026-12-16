@@ -1,4 +1,5 @@
 import { requestLocalModelImage } from "./local-model";
+import { geminiApiBaseUrl } from "../../../../../utils/provider-base-url";
 import { normalizeImageDataUrl } from '@aitu/utils';
 import { persistWorkflowText, runLocalWorkflowTask } from "../workflow-local-task";
 import { getDocumentBatchScope } from "../document-batch-scope";
@@ -329,18 +330,12 @@ function aiHeaders(config: AiConfig, contentType?: string) {
     };
 }
 
-function geminiBaseUrl(config: Pick<AiConfig, "baseUrl">) {
-    const normalizedBaseUrl = config.baseUrl.trim().replace(/\/+$/, "");
-    const lowerBaseUrl = normalizedBaseUrl.toLowerCase();
-    return lowerBaseUrl.endsWith("/v1") || lowerBaseUrl.endsWith("/v1beta") ? normalizedBaseUrl : `${normalizedBaseUrl}/v1beta`;
-}
-
 function geminiModelName(model: string) {
     return model.trim().replace(/^models\//, "");
 }
 
 function geminiApiUrl(config: Pick<AiConfig, "baseUrl" | "model">, action?: "generateContent" | "streamGenerateContent") {
-    const baseUrl = geminiBaseUrl(config);
+    const baseUrl = geminiApiBaseUrl(config.baseUrl);
     if (!action) return withLocalProxy(`${baseUrl}/models`);
     return withLocalProxy(`${baseUrl}/models/${encodeURIComponent(geminiModelName(config.model))}:${action}`);
 }

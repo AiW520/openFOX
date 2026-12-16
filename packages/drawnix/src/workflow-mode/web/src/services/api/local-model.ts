@@ -1,4 +1,5 @@
 import { asyncImageAPIService } from "../../../../../services/async-image-api-service";
+import { joinProviderUrl } from "../../../../../utils/provider-base-url";
 import { getMJImageUrls } from "../../../../../services/model-adapters/mj-image-adapter";
 import { getModelAdapter, localModelContract } from "../../../../host/local-model-contract";
 import { generateImageDirect } from "../../../../../utils/gemini-api/services";
@@ -16,7 +17,7 @@ export function localModelContext(config: AiConfig, capability: ModelCapability,
     const model = config.model || config[`${capability}Model`];
     const route = resolveModelRequestConfig(config, model, capability);
     if (!route.baseUrl.trim() || !route.apiKey.trim()) throw new Error("请先配置当前渠道的 URL 和 API Key");
-    return { baseUrl: route.baseUrl.trim().replace(/\/+$/, "").replace(/\/v1$/i, "") + "/v1", apiKey: route.apiKey, signal, fetcher: (url: RequestInfo | URL, init?: RequestInit) => fetch(withLocalProxy(String(url)), init) };
+    return { baseUrl: joinProviderUrl(route.baseUrl.trim(), "/v1"), apiKey: route.apiKey, signal, fetcher: (url: RequestInfo | URL, init?: RequestInit) => fetch(withLocalProxy(String(url)), init) };
 }
 
 export async function requestLocalModelImage(config: AiConfig, prompt: string, images: string[], options?: { signal?: AbortSignal; requestId?: string }) {

@@ -1,4 +1,5 @@
 import { encodeTuziVideoBytes } from '../tuzi-video-media';
+import { joinProviderUrl } from '../../utils/provider-base-url';
 import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
 import { buildTuziVideoRequest } from '../tuzi-video-request';
 import {
@@ -25,7 +26,6 @@ import type {
 } from './types';
 import {
   buildProviderContextFromApiConfig,
-  normalizeApiBase,
   parseErrorMessage,
   sleep,
 } from './utils';
@@ -183,6 +183,15 @@ function buildVideoSubmissionHttpError(
   });
 }
 
+// Keep the version on the provider until the binding selects a path. The
+// unbound API uses /v1/videos for submission, status and content alike.
+function videoProvider(config: VideoApiConfig) {
+  const base = config.binding
+    ? config.baseUrl
+    : joinProviderUrl(config.baseUrl, '/v1');
+  return buildProviderContextFromApiConfig(config, base);
+}
+
 /**
  * 提交视频生成任务
  *
@@ -197,9 +206,18 @@ export async function submitVideoGeneration(
   signal?: AbortSignal,
   onRequestId?: (apiRequestId: string | undefined) => void
 ): Promise<string> {
+  const task = await submitVideoTask(params, config, signal, onRequestId);
+  return task.id;
+}
+
+export async function submitVideoTask(
+  params: VideoGenerationParams,
+  config: VideoApiConfig,
+  signal?: AbortSignal,
+  onRequestId?: (apiRequestId: string | undefined) => void
+) {
   const fetchFn = config.fetchImpl || fetch;
-  const baseUrl = normalizeApiBase(config.baseUrl);
-  const providerContext = buildProviderContextFromApiConfig(config, baseUrl);
+  const providerContext = videoProvider(config);
   const model = params.model || config.defaultModel || 'veo3';
   // seconds can come from duration (number/string) or explicit seconds
   const secondsParam = params.duration ?? (params as any).seconds;
@@ -338,7 +356,7 @@ export async function submitVideoGeneration(
   }
 
   onRequestId?.(apiRequestId);
-  return data.id;
+  return data;
 }
 
 /**
@@ -355,8 +373,7 @@ export async function queryVideoStatus(
   signal?: AbortSignal
 ): Promise<VideoStatusResponse> {
   const fetchFn = config.fetchImpl || fetch;
-  const baseUrl = normalizeApiBase(config.baseUrl);
-  const providerContext = buildProviderContextFromApiConfig(config, baseUrl);
+  const providerContext = videoProvider(config);
 
   const response = await providerTransport.send(providerContext, {
     path: resolveVideoPollPathForModel(
@@ -403,8 +420,7 @@ export async function pollVideoUntilComplete(
 ): Promise<VideoStatusResponse> {
   const { onProgress, signal, interval = 5000 } = options;
   const fetchFn = config.fetchImpl || fetch;
-  const baseUrl = normalizeApiBase(config.baseUrl);
-  const providerContext = buildProviderContextFromApiConfig(config, baseUrl);
+  const providerContext = videoProvider(config);
 
   let attempts = 0;
   let consecutiveErrors = 0;
@@ -570,10 +586,7 @@ export async function generateVideo(
     )
       ? await downloadVideoContentToLocalUrl({
           videoId: remoteId,
-          provider: buildProviderContextFromApiConfig(
-            config,
-            normalizeApiBase(config.baseUrl)
-          ),
+          provider: videoProvider(config),
           binding: config.binding,
           modelId: result.model || params.model,
           cacheKey: remoteId,
@@ -618,10 +631,7 @@ export async function resumeVideoPolling(
     )
       ? await downloadVideoContentToLocalUrl({
           videoId: remoteId,
-          provider: buildProviderContextFromApiConfig(
-            config,
-            normalizeApiBase(config.baseUrl)
-          ),
+          provider: videoProvider(config),
           binding: config.binding,
           modelId: result.model || config.defaultModel,
           cacheKey: remoteId,

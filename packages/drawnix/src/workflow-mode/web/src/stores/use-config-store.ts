@@ -1,5 +1,5 @@
 import { usesNanoBananaImageBinding } from '../../../../constants/nano-banana';
-import { DEFAULT_MODEL_API_BASE_URL, isSavedOpenFoxBaseUrl } from '../../../../utils/provider-base-url';
+import { DEFAULT_MODEL_API_BASE_URL, isSavedOpenFoxBaseUrl, joinProviderUrl } from '../../../../utils/provider-base-url';
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -532,8 +532,8 @@ function uniqueModelOptions(models: string[]) {
 
 export function buildApiUrl(baseUrl: string, path: string) {
     if (!isSavedOpenFoxBaseUrl(baseUrl)) throw new Error('请在配置中连接 OpenFox API 后重试');
-    const normalizedPath = (path.startsWith("/") ? path : `/${path}`).replace(/^\/v1(?=\/|$)/, '');
-    return withLocalProxy(`${OPENFOX_API_BASE_URL}${normalizedPath}`);
+    const endpoint = path.startsWith("/") ? path : `/${path}`;
+    return withLocalProxy(joinProviderUrl(OPENFOX_API_BASE_URL, endpoint));
 }
 
 export function normalizeLocalProxyUrl(value: string) {

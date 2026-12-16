@@ -1,6 +1,7 @@
 import { encodeTuziVideoBlob } from './tuzi-video-media';
 import { getTuziVideoModelConfig } from '../constants/tuzi-video-models';
 import { buildTuziVideoRequest } from './tuzi-video-request';
+import { submitVideoTask } from './media-api/video-api';
 import { createGenerationApiError, extractGenerationErrorDiagnostics } from '../utils/generation-error-details';
 import { notifyTaskSubmitted } from './submission-persistence';
 /**
@@ -177,8 +178,11 @@ class VideoAPIService {
     // 开始记录 LLM API 调用（降级模式直接调用）
     const referenceCount =
       params.inputReferences?.length || (params.inputReference ? 1 : 0);
+    const explicitEndpoint = binding && isOpenFoxVideoBinding(binding);
     const isMiniMaxH3 = isMiniMaxH3Model(params.model);
-    const submitPath = isMiniMaxH3
+    const submitPath = explicitEndpoint
+      ? binding.submitPath
+      : isMiniMaxH3
       ? resolveMiniMaxH3InitialSubmitPath(params.params)
       : getTuziVideoModelConfig(params.model) ? '/videos' : binding?.submitPath || '/videos';
     const logId = startLLMApiLog({
@@ -190,16 +194,35 @@ class VideoAPIService {
       referenceImageCount: referenceCount,
     });
 
+    const references = params.inputReferences?.length
+      ? [...params.inputReferences].sort((a, b) => a.slot - b.slot)
+      : params.inputReference ? [{ slot: 0, url: params.inputReference }] : [];
+    if (explicitEndpoint) {
+      try {
+        const referenceImages: string[] = [];
+        for (const { url } of references) {
+          if (url) referenceImages.push((await unifiedCacheService.getImageForAI(url)).value);
+        }
+        const result = await submitVideoTask(
+          { ...params, duration: params.seconds, referenceImages },
+          { ...providerContext, provider: providerContext, binding }
+        );
+        completeLLMApiLog(logId, {
+          httpStatus: 200, duration: Date.now() - startTime, resultType: 'video', remoteId: result.id,
+        });
+        return result;
+      } catch (error) {
+        failLLMApiLog(logId, { duration: Date.now() - startTime, errorMessage: String(error) });
+        throw error;
+      }
+    }
+
     const submission = resolveVideoSubmission(
       params.model,
       params.seconds,
       binding,
       params.params as Record<string, string> | undefined
     );
-
-    const references = params.inputReferences?.length
-      ? [...params.inputReferences].sort((a, b) => a.slot - b.slot)
-      : params.inputReference ? [{ slot: 0, url: params.inputReference }] : [];
     if (getTuziVideoModelConfig(params.model)?.imageUpload.mode === 'frames' && params.params?.reference_mode !== 'mixed' &&
         references.length && references[0].slot !== 0) {
       throw new Error('尾帧需要同时提供首帧');

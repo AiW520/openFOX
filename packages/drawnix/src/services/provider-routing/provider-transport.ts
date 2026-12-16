@@ -5,6 +5,7 @@ import type {
   ResolvedProviderContext,
 } from './types';
 import { isPublisherCredential, preparePublisherRequest } from '../publisher-transport';
+import { joinProviderUrl } from '../../utils/provider-base-url';
 import {
   isTuziRequestRecoveryBaseUrl,
   isTrustedTuziApiBaseUrl,
@@ -41,42 +42,13 @@ function applyBaseUrlStrategy(
 
   switch (strategy) {
     case 'trim-v1':
-      return normalizedBaseUrl.replace(/\/v1$/i, '');
+      return normalizedBaseUrl.replace(/(^|[^/])\/v1$/i, '$1');
     case 'ensure-v1':
-      return /\/v1$/i.test(normalizedBaseUrl)
-        ? normalizedBaseUrl
-        : `${normalizedBaseUrl}/v1`;
+      return joinProviderUrl(normalizedBaseUrl, '/v1');
     case 'preserve':
     default:
       return normalizedBaseUrl;
   }
-}
-
-function joinUrl(baseUrl: string, path: string): string {
-  if (/^https?:\/\//i.test(path)) {
-    return path;
-  }
-
-  const normalizedBase = trimTrailingSlashes(baseUrl);
-  let normalizedPath = path.startsWith('/') ? path : `/${path}`;
-
-  // Endpoint discovery and manually persisted bindings can include the API
-  // version even when the provider base URL already ends with it. Collapse
-  // only the shared version segment at the join boundary so a valid
-  // /v1/images/generations request never becomes /v1/v1/images/generations.
-  const baseVersionMatch = normalizedBase.match(/\/(v\d+(?:beta\d*)?)$/i);
-  const pathVersionMatch = normalizedPath.match(
-    /^\/(v\d+(?:beta\d*)?)(?:\/|$)/i
-  );
-  if (
-    baseVersionMatch &&
-    pathVersionMatch &&
-    baseVersionMatch[1].toLowerCase() === pathVersionMatch[1].toLowerCase()
-  ) {
-    normalizedPath = normalizedPath.slice(pathVersionMatch[1].length + 1);
-  }
-
-  return `${normalizedBase}${normalizedPath}`;
 }
 
 function isAmbiguousNetworkError(error: unknown): boolean {
@@ -552,7 +524,7 @@ function isTrustedTuziRequestTarget(
     context.baseUrl,
     request.baseUrlStrategy
   );
-  const requestUrl = joinUrl(resolvedBaseUrl, request.path);
+  const requestUrl = joinProviderUrl(resolvedBaseUrl, request.path);
 
   return (
     !/^https?:\/\//i.test(requestUrl) ||
@@ -660,11 +632,16 @@ export class ProviderTransport {
     context: ResolvedProviderContext,
     request: ProviderTransportRequest
   ): PreparedProviderTransportRequest {
+    // Apply the OpenAI default at request time, never to the saved address.
+    const defaultV1 =
+      context.providerType === 'openai-compatible' &&
+      /^https?:\/\/[^/]+\/*$/i.test(context.baseUrl) &&
+      /^\/?(?:chat\/completions|images\/(?:generations|edits)|videos|video\/generations|responses|audio\/[^/]+)(?:\/|$)/i.test(request.path);
     const resolvedBaseUrl = applyBaseUrlStrategy(
       context.baseUrl,
-      request.baseUrlStrategy
+      request.baseUrlStrategy ?? (defaultV1 ? 'ensure-v1' : 'preserve')
     );
-    const requestUrl = joinUrl(resolvedBaseUrl, request.path);
+    const requestUrl = joinProviderUrl(resolvedBaseUrl, request.path);
     const credentialContext = shouldInheritProviderCredentials(
       context,
       requestUrl

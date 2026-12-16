@@ -10,6 +10,8 @@ import {
 import { providerTransport } from './provider-routing/provider-transport';
 import { unifiedCacheService } from './unified-cache-service';
 import { videoAPIService } from './video-api-service';
+import { openFoxVideoEndpointBinding } from './provider-routing/binding-inference';
+import { generateVideo } from './media-api/video-api';
 
 const serviceMocks = vi.hoisted(() => ({
   resolveInvocationPlanFromRoute: vi.fn(),
@@ -63,6 +65,55 @@ describe('VideoAPIService MiniMax-H3 submission', () => {
     vi.restoreAllMocks();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it.each(['/v1/videos', '/v1/video/generations'])('uses the selected OpenFox endpoint for both MiniMax submission and polling: %s', async (path) => {
+    const binding = openFoxVideoEndpointBinding(testProvider.profileId, 'MiniMax-H3', path);
+    serviceMocks.resolveInvocationPlanFromRoute.mockReturnValue({ provider: testProvider, binding });
+    const standard = path === '/v1/videos';
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json(standard ? { id: 'job' } : { code: 'success', data: { task_id: 'job' } }))
+      .mockResolvedValueOnce(Response.json(standard ? { id: 'job', status: 'completed' } : { code: 'success', data: { task_id: 'job', status: 'SUCCESS' } }));
+    vi.stubGlobal('fetch', fetcher);
+    const task = await videoAPIService.submitVideoGeneration({ model: 'MiniMax-H3', prompt: 'test' });
+    expect(task.id).toBe('job');
+    const result = await videoAPIService.queryVideoStatus(task.id, 'MiniMax-H3');
+    expect(result.status).toBe('completed');
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      'https://video.example.com' + path, 'https://video.example.com' + path + '/job',
+    ]);
+    if (standard) expect(fetcher.mock.calls[0][1].body).toBeInstanceOf(FormData);
+    else expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({ model: 'MiniMax-H3', prompt: 'test' });
+  });
+
+  it.each(['https://video.example.com/proxy/v1', 'https://video.example.com/proxy/v1beta/'])(
+    'uses the same versioned path for generic video submission and polling behind %s', async (baseUrl) => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(Response.json({ id: 'job' }))
+      .mockResolvedValueOnce(Response.json({ id: 'job', status: 'completed', video_url: 'https://cdn.example/file.mp4' }));
+    await generateVideo({ prompt: 'test', model: 'video-custom' }, {
+      baseUrl, apiKey: 'test', fetchImpl,
+    }, { interval: 0 });
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      'https://video.example.com/proxy/v1/videos', 'https://video.example.com/proxy/v1/videos/job',
+    ]);
+  });
+
+  it('keeps the proxy prefix for a bound video through content download', async () => {
+    const binding = openFoxVideoEndpointBinding('provider', 'custom-video', '/v1/videos')!;
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(Response.json({ id: 'job' }))
+      .mockResolvedValueOnce(Response.json({ id: 'job', status: 'completed' }))
+      .mockResolvedValueOnce(new Response(new Blob(['video'], { type: 'video/mp4' })));
+    vi.spyOn(unifiedCacheService, 'cacheMediaFromBlob').mockImplementation(async url => url);
+    await generateVideo({ prompt: 'test', model: 'custom-video' }, {
+      baseUrl: 'https://video.example.com/proxy/v1/', apiKey: 'test', fetchImpl, binding,
+    }, { interval: 0 });
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      'https://video.example.com/proxy/v1/videos',
+      'https://video.example.com/proxy/v1/videos/job',
+      'https://video.example.com/proxy/v1/videos/job/content',
+    ]);
   });
 
   it.each(['gemini-omni-1.2-flash', 'wan3.0-video', 'kling-4.0', 'happyhorse-1.1-t2v', 'happyhorse-1.1-i2v', 'happyhorse-1.1-r2v'])
