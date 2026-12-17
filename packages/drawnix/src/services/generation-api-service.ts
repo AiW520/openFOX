@@ -43,6 +43,8 @@ import {
 } from './task-invocation-route';
 import { getImageSubmissionRequestId } from './image-generation-recovery-service';
 import { isImageSubmissionOutcomeUnknownError } from './provider-routing';
+import { lookupOriginalImage } from './image-result-lookup';
+import { isOpenFoxImageApiBaseUrl } from '../utils/provider-base-url';
 import {
   cacheRemoteUrl,
   cacheRemoteUrls,
@@ -464,6 +466,7 @@ class GenerationAPIService {
         requestedModelRef || requestedModel,
         invocationOptions
       );
+      const recoveryApiKey = adapterContext.apiKey;
       logImageAdapterSelection(taskId, adapter, requestedModel, adapterContext);
       const submissionRequestId = getImageSubmissionRequestId({
         id: taskId,
@@ -569,6 +572,10 @@ class GenerationAPIService {
           forceRemoteCache: true,
           returnLocalCacheUrl: true,
           cacheKey: submissionRequestId,
+          ...(recoveryApiKey && isOpenFoxImageApiBaseUrl(adapterContext.baseUrl) ? { recoverImageUrl: async (_attempt: number, index?: number) => {
+            const urls = await lookupOriginalImage({ baseUrl: adapterContext.baseUrl, apiKey: recoveryApiKey }, submissionRequestId);
+            return urls[index || 0] || urls[0];
+          } } : {}),
           extraMetadata: params.assetMetadata
             ? { ...params.assetMetadata }
             : undefined,

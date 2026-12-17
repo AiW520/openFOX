@@ -11,10 +11,10 @@ import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-ang
 import type { ReferenceImage } from "@/types/image";
 import { CanvasNodeType, type CanvasAssistantSession, type CanvasConnection, type CanvasNodeData, type CanvasNodeImage, type CanvasNodeMetadata } from "@/types/canvas";
 
-export async function storeWorkflowImageResults(urls: string[], slotId: string, options?: { signal?: AbortSignal; isCurrent?: () => boolean }): Promise<CanvasNodeImage[]> {
+export async function storeWorkflowImageResults(urls: string[], slotId: string, options?: { signal?: AbortSignal; isCurrent?: () => boolean; recoverImageUrl?: (attempt: number, index: number) => Promise<string | undefined> }): Promise<CanvasNodeImage[]> {
     if (!urls.length) throw new Error("未返回图片结果");
     const results = await Promise.allSettled(urls.map(async (url, index) => {
-        const image = await uploadImage(url, { ...options, direct: true });
+        const image = await uploadImage(url, { ...options, direct: true, recoverImageUrl: options?.recoverImageUrl ? attempt => options.recoverImageUrl!(attempt, index) : undefined });
         return { id: index === 0 ? slotId : nanoid(), enhancementEligibleAt: Date.now(), status: "success" as const, content: image.url, storageKey: image.storageKey, naturalWidth: image.width, naturalHeight: image.height, bytes: image.bytes, mimeType: image.mimeType };
     }));
     const images = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);

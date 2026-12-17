@@ -26,13 +26,15 @@ import {
   shouldUseStrictTaskInvocationRoute,
 } from '../services/task-invocation-route';
 import { cacheRemoteUrls } from '../services/media-executor/fallback-utils';
+import { lookupOriginalImage } from '../services/image-result-lookup';
+import { isOpenFoxImageApiBaseUrl } from '../utils/provider-base-url';
 import {
   getImageSubmissionRequestId,
   imageGenerationRecoveryService,
   isCurrentImageRecoveryAttempt,
   isImageRequestRecoveryCandidate,
 } from '../services/image-generation-recovery-service';
-import { isImageSubmissionOutcomeUnknownError } from '../services/provider-routing';
+import { isImageSubmissionOutcomeUnknownError, resolveInvocationPlanFromRoute } from '../services/provider-routing';
 
 function inferImageFormat(url: string): string {
   const pathname = url.split(/[?#]/, 1)[0] || '';
@@ -48,6 +50,17 @@ function createCacheUnavailableWarning(): CacheWarning {
       '该资源未能缓存到浏览器，原始链接可能会过期，请尽快下载保存。',
     detectedAt: Date.now(),
     expiresHint: '原始链接可能带有效期',
+  };
+}
+
+function recoverImageUrlForTask(task: Task, requestId: string) {
+  const plan = resolveInvocationPlanFromRoute('image', resolveTaskInvocationRouteModel(task), {
+    bindingId: task.invocationRoute?.binding?.id,
+  });
+  if (!plan || !isOpenFoxImageApiBaseUrl(plan.provider.baseUrl)) return undefined;
+  return async (_attempt: number, index?: number) => {
+    const urls = await lookupOriginalImage(plan.provider, requestId, task.imageRecovery?.requestId);
+    return urls[index || 0] || urls[0];
   };
 }
 
@@ -339,6 +352,7 @@ export function useTaskExecutor(isTaskStorageReady = true): void {
           }
 
           const format = inferImageFormat(result.url);
+          const recoverImageUrl = recoverImageUrlForTask(task, requestId);
           if (!resolvedUrls) {
             try {
               resolvedUrls = await waitForPromiseOrAbort(
@@ -346,6 +360,7 @@ export function useTaskExecutor(isTaskStorageReady = true): void {
                   forceRemoteCache: true,
                   returnLocalCacheUrl: true,
                   cacheKey: requestId,
+                  ...(recoverImageUrl ? { recoverImageUrl } : {}),
                   extraMetadata: task.params.assetMetadata
                     ? { ...task.params.assetMetadata }
                     : undefined,
@@ -606,6 +621,7 @@ export function useTaskExecutor(isTaskStorageReady = true): void {
 
         const format = result.format || inferImageFormat(result.url);
         const originalUrls = result.urls?.length ? result.urls : [result.url];
+        const recoverImageUrl = recoverImageUrlForTask(task, requestId);
         let resolvedUrls = originalUrls;
         let cacheWarning: CacheWarning | undefined;
         try {
@@ -618,6 +634,7 @@ export function useTaskExecutor(isTaskStorageReady = true): void {
               forceRemoteCache: true,
               returnLocalCacheUrl: true,
               cacheKey: requestId,
+              ...(recoverImageUrl ? { recoverImageUrl } : {}),
               extraMetadata: task.params.assetMetadata
                 ? { ...task.params.assetMetadata }
                 : undefined,

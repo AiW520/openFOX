@@ -4,6 +4,7 @@ import { resolveInvocationPlanFromRoute } from './provider-routing';
 import { resolveTaskInvocationRouteModel, assertTaskInvocationRouteAvailable } from './task-invocation-route';
 import { getDocumentBatchScope } from '../workflow-mode/web/src/services/document-batch-scope';
 import { lookupOriginalImage, type ImageLookupRoute } from './image-result-lookup';
+import { cacheRemoteUrls } from './media-executor/fallback-utils';
 
 const pending = new Map<string, Promise<string[]>>();
 
@@ -32,7 +33,17 @@ export function recoverOriginalImage(id: string, resolveRoute?: (task: SWTask) =
       return plan.provider;
     };
     const route = await resolve();
-    const urls = await lookupOriginalImage(route, requestId, task.imageRecovery?.requestId);
+    const upstreamId = task.imageRecovery?.requestId;
+    const recoveredUrls = await lookupOriginalImage(route, requestId, upstreamId);
+    const urls = await cacheRemoteUrls(recoveredUrls, id, 'image', 'png', {
+      forceRemoteCache: true,
+      returnLocalCacheUrl: true,
+      cacheKey: requestId,
+      recoverImageUrl: async (_attempt, index) => {
+        const latest = await lookupOriginalImage(route, requestId, upstreamId);
+        return latest[index || 0] || latest[0];
+      },
+    });
     if (!urls.length) return [];
     const current = await resolve();
     if (current.baseUrl !== route.baseUrl || current.apiKey !== route.apiKey) throw new Error('渠道已变化，未回填图片');

@@ -15,6 +15,11 @@ describe('image generation recovery metadata', () => {
     expect(readImageRecoveryRequestId(response)).toBe('upstream-123');
   });
 
+  it('captures the OpenFox API server request ID', () => {
+    const response = new Response(null, { headers: { 'x-request-id': ' server-123 ' } });
+    expect(readImageRecoveryRequestId(response)).toBe('server-123');
+  });
+
   it('preserves the captured request id across wrapped failures', () => {
     const error = new Error('Load failed');
     attachImageRecoveryRequestId(error, 'upstream-456');
@@ -22,14 +27,14 @@ describe('image generation recovery metadata', () => {
     expect(getImageRecoveryRequestId(error)).toBe('upstream-456');
   });
 
-  it('builds the full log lookup URL without retaining a v1 suffix', () => {
+  it('builds the OpenFox result lookup URL from a versioned API base', () => {
     expect(
       buildImageRecoveryUrl(
-        'https://api.tu-zi.com/v1',
+        'https://api.aiw520.com/v1',
         'request id/with symbols'
       )
     ).toBe(
-      'https://api.tu-zi.com/log/get-request?id=request+id%2Fwith+symbols'
+      'https://api.aiw520.com/v1/images/generations/result?request_id=request+id%2Fwith+symbols'
     );
   });
 });

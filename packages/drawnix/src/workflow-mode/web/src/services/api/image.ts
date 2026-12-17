@@ -820,9 +820,10 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
                 timeout: IMAGE_REQUEST_TIMEOUT_MS,
             },
         );
-        if (options?.requestId && response.headers['x-oneapi-request-id']) {
+        const recoveryRequestId = response.headers['x-request-id'] || response.headers['x-oneapi-request-id'];
+        if (options?.requestId && recoveryRequestId) {
             const { taskStorageWriter } = await import('../../../../../services/media-executor/task-storage-writer');
-            await taskStorageWriter.updateImageRecovery(options.requestId, { requestId: String(response.headers['x-oneapi-request-id']), status: 'idle', checkedAt: Date.now() }, options.requestId);
+            await taskStorageWriter.updateImageRecovery(options.requestId, { requestId: String(recoveryRequestId), status: 'idle', checkedAt: Date.now() }, options.requestId);
         }
         const images = await parseImagePayload(response.data);
         return images;
@@ -898,9 +899,10 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
 
     try {
         const response = await axios.post<ImageApiResponse>(aiApiUrl(requestConfig, "/images/edits"), formData, { headers: { ...aiHeaders(requestConfig), ...(options?.requestId ? { "X-Request-Id": options.requestId } : {}) }, signal: options?.signal, timeout: IMAGE_REQUEST_TIMEOUT_MS });
-        if (options?.requestId && response.headers['x-oneapi-request-id']) {
+        const recoveryRequestId = response.headers['x-request-id'] || response.headers['x-oneapi-request-id'];
+        if (options?.requestId && recoveryRequestId) {
             const { taskStorageWriter } = await import('../../../../../services/media-executor/task-storage-writer');
-            await taskStorageWriter.updateImageRecovery(options.requestId, { requestId: String(response.headers['x-oneapi-request-id']), status: 'idle', checkedAt: Date.now() }, options.requestId);
+            await taskStorageWriter.updateImageRecovery(options.requestId, { requestId: String(recoveryRequestId), status: 'idle', checkedAt: Date.now() }, options.requestId);
         }
         const images = await parseImagePayload(response.data);
         return images;

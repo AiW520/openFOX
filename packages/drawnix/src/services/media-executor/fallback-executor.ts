@@ -65,6 +65,8 @@ import {
 } from '../../utils/api-auth-error-event';
 import { extractTextContent, parseToolCalls } from '../agent/tool-parser';
 import { unifiedCacheService } from '../unified-cache-service';
+import { lookupOriginalImage } from '../image-result-lookup';
+import { isOpenFoxImageApiBaseUrl } from '../../utils/provider-base-url';
 import { submitVideoGeneration } from '../media-api';
 import {
   extractPromptFromMessages,
@@ -561,6 +563,14 @@ export class FallbackMediaExecutor implements IMediaExecutor {
           returnLocalCacheUrl: true,
           cacheKey: requestId,
           resultVisibility: params.resultVisibility,
+          ...(isOpenFoxImageApiBaseUrl(config.imageConfig.baseUrl) ? { recoverImageUrl: async (_attempt: number, index?: number) => {
+            const urls = await lookupOriginalImage(
+              { baseUrl: config.imageConfig.baseUrl, apiKey: config.imageConfig.apiKey },
+              requestId,
+              recoveryRequestId
+            );
+            return urls[index || 0] || urls[0];
+          } } : {}),
           onCacheWarning: (warning) => {
             cacheWarning ||= warning;
           },

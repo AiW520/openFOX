@@ -1,16 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lookupOriginalImage } from '../image-result-lookup';
 
-// Exercise the transport independently of OpenFox's disabled legacy discovery.
-vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
-  const actual = await importOriginal<typeof import('../provider-routing/tuzi-api-endpoints')>();
-  const origins = new Set(['https://primary.provider.test', 'https://secondary.provider.test', 'https://fallback.provider.test']);
-  const accepts = (url?: string | null) => origins.has(actual.normalizeTuziApiEndpointUrl(url));
-  return { ...actual, isTrustedTuziApiBaseUrl: accepts, isTuziRequestRecoveryBaseUrl: accepts,
-    isTuziRequestIdCorsBaseUrl: accepts, isTuziCompatibleBaseUrl: accepts };
-});
-
-const route = { baseUrl: 'https://primary.provider.test/coding/v1', apiKey: 'fictional-key' };
+const route = { baseUrl: 'https://api.aiw520.com/coding/v1', apiKey: 'fictional-key' };
 afterEach(() => vi.unstubAllGlobals());
 describe('original image lookup without generation or image proxying', () => {
   it('queries the client ID then the upstream log ID, returning only direct URLs', async () => {
@@ -19,8 +10,8 @@ describe('original image lookup without generation or image proxying', () => {
     vi.stubGlobal('fetch', fetcher);
     expect(await lookupOriginalImage(route, 'local', 'upstream')).toEqual(['https://cdn.example/image.png']);
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([
-      'https://primary.provider.test/coding/v1/images/generations/result?request_id=local',
-      'https://primary.provider.test/log/get-request?id=upstream',
+      'https://api.aiw520.com/coding/v1/images/generations/result?request_id=local',
+      'https://api.aiw520.com/coding/v1/images/generations/result?request_id=upstream',
     ]);
     expect(fetcher.mock.calls.every(call => call[1].method === 'GET')).toBe(true);
   });
@@ -28,7 +19,7 @@ describe('original image lookup without generation or image proxying', () => {
     const fetcher = vi.fn().mockImplementation(async () => Response.json({ status: 'processing_or_not_found' }));
     vi.stubGlobal('fetch', fetcher);
     expect(await lookupOriginalImage(route, 'local')).toEqual([]);
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it.each([
     { status: 'succeeded', request_id: 'another-user', data: [{ url: 'https://cdn.example/image.png' }] },

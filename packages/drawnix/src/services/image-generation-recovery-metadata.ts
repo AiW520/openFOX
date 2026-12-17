@@ -1,3 +1,5 @@
+import { joinProviderUrl } from '../utils/provider-base-url';
+
 export const IMAGE_RECOVERY_REQUEST_ID_HEADER = 'X-Oneapi-Request-Id';
 
 export function buildImageRecoveryUrl(
@@ -11,15 +13,11 @@ export function buildImageRecoveryUrl(
   }
 
   try {
-    const url = new URL(
-      /^[a-z][a-z\d+\-.]*:\/\//i.test(normalizedBaseUrl)
-        ? normalizedBaseUrl
-        : `https://${normalizedBaseUrl}`
-    );
-    url.pathname = '/log/get-request';
-    url.search = '';
-    url.hash = '';
-    url.searchParams.set('id', normalizedRequestId);
+    const absoluteBaseUrl = /^[a-z][a-z\d+\-.]*:\/\//i.test(normalizedBaseUrl)
+      ? normalizedBaseUrl
+      : `https://${normalizedBaseUrl}`;
+    const url = new URL(joinProviderUrl(absoluteBaseUrl, '/v1/images/generations/result'));
+    url.searchParams.set('request_id', normalizedRequestId);
     return url.toString();
   } catch {
     return undefined;
@@ -29,7 +27,8 @@ export function buildImageRecoveryUrl(
 export function readImageRecoveryRequestId(
   response: Pick<Response, 'headers'>
 ): string | undefined {
-  const value = response.headers.get(IMAGE_RECOVERY_REQUEST_ID_HEADER)?.trim();
+  const value = response.headers.get('X-Request-Id')?.trim() ||
+    response.headers.get(IMAGE_RECOVERY_REQUEST_ID_HEADER)?.trim();
   return value || undefined;
 }
 

@@ -24,6 +24,18 @@ describe('workflow multi-image result storage', () => {
         expect(images.every(image => image.status === 'success' && image.naturalWidth === 1200 && image.naturalHeight === 800)).toBe(true);
     });
 
+    it('passes the original task ID and each output index into image recovery', async () => {
+        const recoverImageUrl = vi.fn(async () => 'https://oss.example/recovered.png');
+        vi.mocked(uploadImage).mockResolvedValue({ url: 'blob:recovered', width: 1, height: 1, bytes: 1, mimeType: 'image/png' });
+
+        await storeWorkflowImageResults(['https://cdn.example/one.png', 'https://cdn.example/two.png'], 'task-request-id', { recoverImageUrl });
+
+        expect(vi.mocked(uploadImage).mock.calls[0][1]?.recoverImageUrl).toBeDefined();
+        await vi.mocked(uploadImage).mock.calls[0][1]!.recoverImageUrl!(1);
+        await vi.mocked(uploadImage).mock.calls[1][1]!.recoverImageUrl!(2);
+        expect(recoverImageUrl.mock.calls).toEqual([[1, 0], [2, 1]]);
+    });
+
     it('does not report partial storage as a completed result that would stop recovery', async () => {
         vi.mocked(uploadImage).mockResolvedValueOnce({ url: 'blob:0', storageKey: 'image:0', width: 1, height: 1, bytes: 1, mimeType: 'image/png' }).mockRejectedValueOnce(new Error('download failed'));
         await expect(storeWorkflowImageResults(['https://example.test/0.png', 'https://example.test/1.png'], 'slot')).rejects.toThrow('download failed');
