@@ -1,3 +1,5 @@
+@use "sass:math";
+
 /**
  * UnifiedColorPicker 统一取色器样式
  */
@@ -74,7 +76,7 @@ $checkerboard-bg: repeating-conic-gradient(
   position: relative;
   width: 100%;
   height: $ucp-slider-height;
-  border-radius: $ucp-slider-height / 2;
+  border-radius: math.div($ucp-slider-height, 2);
   cursor: pointer;
   overflow: hidden;
 
@@ -113,7 +115,7 @@ $checkerboard-bg: repeating-conic-gradient(
   position: relative;
   width: 100%;
   height: $ucp-slider-height;
-  border-radius: $ucp-slider-height / 2;
+  border-radius: math.div($ucp-slider-height, 2);
   cursor: pointer;
   overflow: hidden;
 

@@ -869,6 +869,22 @@ function resolveManualChunk(
     return undefined;
   }
 
+  const normalizedId = normalizePathForChunking(id);
+  if (
+    group === 'diagram-engines' &&
+    (normalizedId.includes('/node_modules/.pnpm/mermaid@') ||
+      normalizedId.includes('/node_modules/mermaid/') ||
+      normalizedId.includes('/node_modules/.pnpm/elkjs@') ||
+      normalizedId.includes('/node_modules/elkjs/') ||
+      normalizedId.includes('/node_modules/.pnpm/cytoscape@') ||
+      normalizedId.includes('/node_modules/cytoscape/'))
+  ) {
+    // Mermaid and its layout/graph engines have internal dynamic imports.
+    // Keep those boundaries so opening a basic diagram doesn't fetch every
+    // renderer plus the 1.6 MB ELK layout engine in one chunk.
+    return undefined;
+  }
+
   // Let Rollup keep shared application/editor modules with their consumers.
   // Forcing those modules into separate chunks creates static import cycles.
   return group === 'ai-chat' || group === 'tool-windows' || group === 'editor-engines'

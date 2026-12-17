@@ -4,7 +4,7 @@
  * 工具元素样式
  */
 
-@import './tool-error-overlay.scss';
+@use 'tool-error-overlay.scss';
 
 .plait-tool-element {
   // 工具元素基础样式

@@ -1,3 +1,4 @@
+@use "sass:color";
 /**
  * ViewerToolbar - 工具栏样式
  */
@@ -93,7 +94,7 @@ $brand-orange: #f39c12;
       font-weight: 600;
 
       &:hover {
-        background: lighten($brand-orange, 5%);
+        background: color.adjust($brand-orange, $lightness: 5%);
         color: #000;
         transform: translateY(-1px);
         box-shadow: 0 4px 12px rgba($brand-orange, 0.3);

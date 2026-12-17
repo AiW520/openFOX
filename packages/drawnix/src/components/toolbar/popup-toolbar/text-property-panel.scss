@@ -3,7 +3,7 @@
  * Text Property Panel Styles
  */
 
-@import '../../../styles/z-index';
+@use '../../../styles/z-index';
 
 .text-property-panel-overlay {
   position: fixed;
@@ -11,14 +11,14 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: $z-popover - 1;
+  z-index: z-index.$z-popover - 1;
   // 允许点击穿透，只在面板外部点击时关闭
   pointer-events: none;
 }
 
 .text-property-panel {
   position: fixed;
-  z-index: $z-popover;
+  z-index: z-index.$z-popover;
   width: 320px;
   max-height: 520px;
   background: #ffffff;

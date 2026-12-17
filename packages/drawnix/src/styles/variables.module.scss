@@ -1,4 +1,4 @@
-@import "./open-color";
+@use "./open-color";
 
 @mixin isMobile() {
   @at-root .drawnix--mobile#{&} {
@@ -117,12 +117,4 @@
       color: var(--button-color, var(--color-on-primary-container));
     }
   }
-}
-
-$theme-filter: "invert(93%) hue-rotate(180deg)";
-$right-sidebar-width: "302px";
-
-:export {
-  themeFilter: unquote($theme-filter);
-  rightSidebarWidth: unquote($right-sidebar-width);
 }

@@ -1,16 +1,17 @@
-@import './../../../../node_modules/@plait/draw/styles/styles.scss';
-@import './../../../../node_modules/@plait/mind/styles/styles.scss';
-@import 'tailwindcss';
-@import './tdesign-theme.scss';
-@import './theme.scss';
-@import './z-index.scss'; // Z-Index层级管理变量
-@import './responsive'; // 响应式设计变量和混合宏
-@import './common-variables';
-@import './toolbox-theme.scss'; // 工具箱主题变量
-@import '../components/tool-element/tool.component.scss';
-@import '../components/minimap/minimap.scss';
-@import '../components/toolbar/pencil-settings-toolbar/pencil-settings-toolbar.scss'; // 画笔设置工具栏
-@import '../components/toolbar/pen-settings-toolbar/pen-settings-toolbar.scss'; // 钢笔设置工具栏
+@use './variables.module.scss' as variables;
+@use './z-index.scss' as *;
+@use './tdesign-theme.scss' as *;
+@use './theme.scss' as *;
+@use './responsive' as *;
+@use './common-variables' as *;
+@use './toolbox-theme.scss' as *;
+@use '../components/tool-element/tool.component.scss' as *;
+@use '../components/minimap/minimap.scss' as *;
+@use '../components/toolbar/pencil-settings-toolbar/pencil-settings-toolbar.scss' as *;
+@use '../components/toolbar/pen-settings-toolbar/pen-settings-toolbar.scss' as *;
+@use './../../../../node_modules/@plait/draw/styles/styles.scss' as plait-draw;
+@use './../../../../node_modules/@plait/mind/styles/styles.scss' as plait-mind;
+@import 'tailwindcss/index.css';
 
 :root {
   --aitu-toolbar-safe-area-left: #{$toolbar-safe-area-left};
@@ -721,7 +722,7 @@
     outline: none;
   }
   .drawnix-button {
-    @include outlineButtonStyles;
+    @include variables.outlineButtonStyles;
   }
 
   [plait-mindmap='true'] {

@@ -6,13 +6,13 @@
  * 基础抽屉样式由 SideDrawer 提供，此处仅定义业务特定样式
  */
 
-@import '../../styles/z-index.scss';
-@import '../../styles/_common-variables.scss';
+@use '../../styles/z-index.scss';
+@use '../../styles/_common-variables.scss';
 
 // Task Queue Panel Content Styles
 .task-queue-panel.side-drawer--toolbar-right {
   transform: translateX(
-    calc(var(--aitu-toolbar-right-edge, #{$toolbar-width}) - 10px)
+    calc(var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) - 10px)
   );
   opacity: 0;
   visibility: hidden;
@@ -23,7 +23,7 @@
     visibility 0s linear 160ms;
 
   &.side-drawer--open {
-    transform: translateX(var(--aitu-toolbar-right-edge, #{$toolbar-width}));
+    transform: translateX(var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}));
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
@@ -1142,7 +1142,7 @@
 
 // Task Preview Dialog
 .task-preview-dialog {
-    z-index: $z-dialog!important; // 确保在panel之上
+    z-index: z-index.$z-dialog!important; // 确保在panel之上
   .task-preview-container {
     position: relative;
     display: flex;
