@@ -5,7 +5,7 @@ import type {
   ResolvedProviderContext,
 } from './types';
 import { isPublisherCredential, preparePublisherRequest } from '../publisher-transport';
-import { joinProviderUrl } from '../../utils/provider-base-url';
+import { isOpenFoxImageApiBaseUrl, joinProviderUrl } from '../../utils/provider-base-url';
 import {
   isTuziRequestRecoveryBaseUrl,
   isTrustedTuziApiBaseUrl,
@@ -621,7 +621,15 @@ export function canAttachProviderRequestIdHeader(
     | 'allowImageSubmissionOutcomeRecovery'
   >
 ): boolean {
+  const requestPath = request.path.split(/[?#]/, 1)[0] || '';
+  const openFoxImageResultSubmission = Boolean(
+    request.requestId &&
+      (request.method || 'GET').toUpperCase() === 'POST' &&
+      isOpenFoxImageApiBaseUrl(context.baseUrl) &&
+      /^\/(?:v\d+(?:beta\d*)?\/)?images\/(?:generations|edits)\/?$/i.test(requestPath)
+  );
   return (
+    openFoxImageResultSubmission ||
     isRecoverableTuziImageSubmission(context, request) ||
     isTuziImageRecoveryQuery(context, request)
   );

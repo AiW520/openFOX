@@ -471,6 +471,47 @@ describe('cacheRemoteUrl', () => {
     vi.unstubAllGlobals();
   });
 
+  it('recovers a failed remote image download through the original API request', async () => {
+    const original = 'https://cdn.example.com/generated/original.png';
+    const recovered = 'https://oss.example.com/generated/recovered.png';
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(mediaResponse(PNG_SIGNATURE, 'image/png'));
+    const recoverImageUrl = vi.fn().mockResolvedValue(recovered);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { cacheRemoteUrl } = await import('./fallback-utils');
+    const result = await cacheRemoteUrl(original, 'task-recovered', 'image', 'png', 0, {
+      forceRemoteCache: true,
+      returnLocalCacheUrl: true,
+      recoverImageUrl,
+    });
+
+    expect(recoverImageUrl).toHaveBeenCalledWith(1, 0);
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([original, recovered]);
+    expect(result).toMatch(/^\/__aitu_cache__\/image\//);
+    expect(cacheMediaFromBlob.mock.calls[0][3]).toMatchObject({ sourceUrl: recovered });
+    vi.unstubAllGlobals();
+  });
+
+  it('limits automatic result lookup to three attempts and never resubmits generation', async () => {
+    const original = 'https://cdn.example.com/generated/original.png';
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'));
+    const recoverImageUrl = vi.fn(async () => original);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { cacheRemoteUrl } = await import('./fallback-utils');
+    await cacheRemoteUrl(original, 'task-retry-limit', 'image', 'png', undefined, {
+      forceRemoteCache: true,
+      returnLocalCacheUrl: true,
+      recoverImageUrl,
+    });
+
+    expect(recoverImageUrl).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    vi.unstubAllGlobals();
+  });
+
   it('persists inline JPEG bytes unchanged without fetching a signed external URL', async () => {
     const inlineUrl = 'data:image/jpeg;base64,/9j/2Q==';
     const fetchMock = vi

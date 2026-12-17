@@ -4,7 +4,7 @@ import { taskStorageWriter } from '../../../../services/media-executor/task-stor
 import { getDocumentBatchScope } from './document-batch-scope';
 import { resolveModelRequestConfig, resolveModelScript, type AiConfig, type ModelCapability } from '@/stores/use-config-store';
 import type { GenerationResult } from '../../../shared/generation-bridge';
-import { OPENFOX_IMAGE_RECOVERY_ENABLED, queryWorkflowImageResult } from './api/image-recovery';
+import { queryWorkflowImageResult } from './api/image-recovery';
 import { SubmissionPersistenceError } from '../../../../services/submission-persistence';
 import { getImageBlob } from './image-storage';
 import { getMediaBlob } from './file-storage';
@@ -249,7 +249,6 @@ async function recoverStoredWorkflowTask(id: string, config: AiConfig): Promise<
         if (kind !== 'image' || route.apiFormat !== 'openai' || resolveModelScript(originalConfig, model, kind)) {
             throw new WorkflowRecoveryUnavailable(kind === 'text' ? TEXT_RECOVERY_UNAVAILABLE_MESSAGE : '原任务没有可用查询标识，无法安全找回；不会自动重发');
         }
-        if (!OPENFOX_IMAGE_RECOVERY_ENABLED) throw new WorkflowRecoveryUnavailable('OpenFox 暂未启用图片结果查询；不会自动重发，避免重复计费');
         const payload = await queryWorkflowImageResult(route.baseUrl, route.apiKey, String(task.params.submissionRequestId || id));
         if (getDocumentBatchScope() !== owner.scopeId) return null;
         if (payload?.request_id && payload.request_id !== id || payload?.requestId && payload.requestId !== id) throw new Error('查询结果与原任务不匹配');

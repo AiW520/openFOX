@@ -12,6 +12,15 @@ export function isSavedOpenFoxBaseUrl(value = ''): boolean {
   return typeof value === 'string' && /^https:\/\/api\.(?:aiw520\.com|openfox\.vip)(?:\/v1(?:\/models)?)?\/*$/i.test(value.trim());
 }
 
+export function isOpenFoxImageApiBaseUrl(value = ''): boolean {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' && ['api.aiw520.com', 'api.openfox.vip'].includes(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 // Persist the configured prefix, but accept pasted model-list URLs as before.
 export function normalizeSavedProviderBaseUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, '');

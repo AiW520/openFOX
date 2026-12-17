@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinProviderUrl, normalizeModelApiBaseUrl, normalizeSavedProviderBaseUrl } from '../provider-base-url';
+import { isOpenFoxImageApiBaseUrl, joinProviderUrl, normalizeModelApiBaseUrl, normalizeSavedProviderBaseUrl } from '../provider-base-url';
 
 it.each([
   ['https://api.aiw520.com/', 'https://api.aiw520.com'],
@@ -17,6 +17,13 @@ it('does not treat a hostname as an API path segment', () => {
   expect(joinProviderUrl('https://v1', '/v1beta/models')).toBe('https://v1/v1beta/models');
   expect(normalizeModelApiBaseUrl('https://models')).toBe('https://models/v1');
   expect(normalizeModelApiBaseUrl('https://v1')).toBe('https://v1/v1');
+});
+
+it('recognizes only the OpenFox API hosts for image result recovery', () => {
+  expect(isOpenFoxImageApiBaseUrl('https://api.aiw520.com/proxy/v1')).toBe(true);
+  expect(isOpenFoxImageApiBaseUrl('https://api.openfox.vip/v1')).toBe(true);
+  expect(isOpenFoxImageApiBaseUrl('http://api.aiw520.com/v1')).toBe(false);
+  expect(isOpenFoxImageApiBaseUrl('https://api.aiw520.com.example/v1')).toBe(false);
 });
 
 describe('normalizeModelApiBaseUrl', () => {

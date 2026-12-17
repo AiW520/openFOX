@@ -25,6 +25,7 @@ import {
   normalizeTuziApiEndpointUrl,
 } from './provider-routing/tuzi-api-endpoints';
 import { isPublisherCredential, preparePublisherRequest } from './publisher-transport';
+import { isOpenFoxImageApiBaseUrl } from '../utils/provider-base-url';
 
 const DEFAULT_CONCURRENCY = 4;
 const DEFAULT_POLL_INTERVAL_MS = 5_000;
@@ -737,7 +738,8 @@ export class ImageGenerationRecoveryService {
       plan.modelRef.modelId !== task.route.modelId ||
       !plan.provider.apiKey?.trim() ||
       CryptoUtils.isEncrypted(plan.provider.apiKey.trim()) ||
-      !isTuziRequestRecoveryBaseUrl(plan.provider.baseUrl) ||
+      (!isTuziRequestRecoveryBaseUrl(plan.provider.baseUrl) &&
+        !isOpenFoxImageApiBaseUrl(plan.provider.baseUrl)) ||
       !isSynchronousImageBinding(resolvedBinding) ||
       !isSameRecoveryBinding(task.route.binding, resolvedBinding)
     ) {
@@ -953,6 +955,7 @@ export class ImageGenerationRecoveryService {
     plan: InvocationPlan
   ): Promise<Array<{ url: string; isOriginalProvider: boolean }>> {
     const originalUrl = plan.provider.baseUrl;
+    if (isOpenFoxImageApiBaseUrl(originalUrl)) return [];
     const originalOrigin = normalizeTuziApiEndpointUrl(originalUrl);
     const versionSuffix = /\/v\d+(?:beta\d*)?\/?$/i.test(originalUrl.trim())
       ? originalUrl.trim().match(/(\/v\d+(?:beta\d*)?)\/?$/i)?.[1] || ''

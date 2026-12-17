@@ -43,6 +43,8 @@ import {
   cacheRemoteUrls,
 } from './fallback-utils';
 import { isImageSubmissionOutcomeUnknownError } from '../provider-routing';
+import { lookupOriginalImage } from '../image-result-lookup';
+import { isOpenFoxImageApiBaseUrl } from '../../utils/provider-base-url';
 import {
   attachImageRecoveryRequestId,
   buildImageRecoveryUrl,
@@ -158,6 +160,7 @@ export async function executeImageViaAdapter(
       preferredRequestSchema,
     }
   );
+  const recoveryApiKey = adapterContext.apiKey;
   const invocationRoute = createTaskInvocationRouteSnapshot(
     'image',
     params.modelRef || params.model,
@@ -293,6 +296,14 @@ export async function executeImageViaAdapter(
       forceRemoteCache: true,
       returnLocalCacheUrl: true,
       cacheKey: submissionRequestId,
+      ...(recoveryApiKey && isOpenFoxImageApiBaseUrl(adapterContext.baseUrl) ? { recoverImageUrl: async (_attempt: number, index?: number) => {
+        const urls = await lookupOriginalImage(
+          { baseUrl: adapterContext.baseUrl, apiKey: recoveryApiKey },
+          submissionRequestId,
+          recoveryRequestId
+        );
+        return urls[index || 0] || urls[0];
+      } } : {}),
       extraMetadata: params.assetMetadata
         ? { ...params.assetMetadata }
         : undefined,

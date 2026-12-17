@@ -1,18 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { recoverOriginalImage } from '../manual-image-recovery';
-const state = vi.hoisted(() => ({ scope: 'owner', read: vi.fn(), write: vi.fn(), lookup: vi.fn(), sync: vi.fn() }));
+const state = vi.hoisted(() => ({ scope: 'owner', read: vi.fn(), write: vi.fn(), lookup: vi.fn(), cache: vi.fn(), sync: vi.fn() }));
 vi.mock('../media-executor/task-storage-writer', () => ({ taskStorageWriter: { getTask: state.read, completeRecoveredImage: state.write } }));
 vi.mock('../image-result-lookup', () => ({ lookupOriginalImage: state.lookup }));
+vi.mock('../media-executor/fallback-utils', () => ({ cacheRemoteUrls: state.cache }));
 vi.mock('../provider-routing', () => ({ resolveInvocationPlanFromRoute: vi.fn() }));
 vi.mock('../task-invocation-route', () => ({ resolveTaskInvocationRouteModel: vi.fn(), assertTaskInvocationRouteAvailable: vi.fn() }));
 vi.mock('../task-queue-service', () => ({ taskQueueService: { syncTaskFromStorage: state.sync } }));
 vi.mock('../../workflow-mode/web/src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => state.scope }));
-const route = { baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'fictional' };
+const route = { baseUrl: 'https://api.aiw520.com/v1', apiKey: 'fictional' };
 beforeEach(() => {
   state.scope = 'owner';
   state.read.mockReset().mockResolvedValue({ id: 'task', type: 'image', status: 'failed', params: { submissionRequestId: 'original' } });
   state.write.mockReset().mockResolvedValue(true);
   state.lookup.mockReset(); state.sync.mockReset();
+  state.cache.mockReset().mockImplementation(async (urls: string[]) => urls);
 });
 describe('manual original image recovery lifecycle', () => {
   it('coalesces repeated clicks and writes the original task once', async () => {
@@ -41,5 +43,25 @@ describe('manual original image recovery lifecycle', () => {
     expect(await recoverOriginalImage('task', async () => route)).toEqual([]);
     expect(state.write).not.toHaveBeenCalled();
     expect(state.sync).not.toHaveBeenCalled();
+  });
+  it('stores recovered images locally before updating the original task', async () => {
+    state.lookup.mockResolvedValue(['https://cdn.example/original.png']);
+    state.cache.mockResolvedValue(['/__aitu_cache__/image/recovered.png']);
+
+    expect(await recoverOriginalImage('task', async () => route)).toEqual([
+      '/__aitu_cache__/image/recovered.png',
+    ]);
+    expect(state.cache).toHaveBeenCalledWith(
+      ['https://cdn.example/original.png'],
+      'task',
+      'image',
+      'png',
+      expect.objectContaining({ forceRemoteCache: true, returnLocalCacheUrl: true })
+    );
+    expect(state.write).toHaveBeenCalledWith(
+      expect.any(Object),
+      ['/__aitu_cache__/image/recovered.png'],
+      expect.any(Function)
+    );
   });
 });

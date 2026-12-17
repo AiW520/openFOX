@@ -43,7 +43,11 @@ const IMAGE_TIMEOUT_ERROR = "ImageTimeoutError";
 
 type StoredImagePreview = { version: number; blob?: Blob };
 
-type ImageReadOptions = { signal?: AbortSignal; direct?: boolean };
+type ImageReadOptions = {
+    signal?: AbortSignal;
+    direct?: boolean;
+    recoverImageUrl?: (attempt: number) => Promise<string | undefined>;
+};
 
 function writePreview(key: string, operation: () => Promise<unknown>) {
     const request = (previewWrites.get(key) || Promise.resolve()).catch(() => undefined).then(operation);
@@ -71,7 +75,25 @@ export async function uploadImage(input: string | Blob, options?: ImageReadOptio
     try {
         blob = await fetchImageBlob(input, options);
     } catch (error) {
-        if (options?.signal?.aborted || isNamedError(error, IMAGE_RESPONSE_ERROR) || isNamedError(error, IMAGE_TIMEOUT_ERROR) || !/^https?:\/\//i.test(input)) throw error;
+        if (options?.signal?.aborted || !/^https?:\/\//i.test(input) ||
+            (!options?.recoverImageUrl && (isNamedError(error, IMAGE_RESPONSE_ERROR) || isNamedError(error, IMAGE_TIMEOUT_ERROR)))) throw error;
+        if (options?.recoverImageUrl) {
+            let lastError = error;
+            for (let attempt = 1; attempt <= 3; attempt++) {
+                await new Promise(resolve => window.setTimeout(resolve, attempt * 500));
+                options.signal?.throwIfAborted();
+                try {
+                    const recoveredUrl = await options.recoverImageUrl(attempt);
+                    if (!recoveredUrl) continue;
+                    blob = await fetchImageBlob(recoveredUrl, options);
+                    return storeImage(blob, options);
+                } catch (recoveryError) {
+                    options.signal?.throwIfAborted();
+                    lastError = recoveryError;
+                }
+            }
+            error = lastError;
+        }
         const meta = await loadImageMeta(input, options, IMAGE_REMOTE_LOAD_TIMEOUT_MS);
         if (!meta) throw error;
         return { url: input, width: meta.width, height: meta.height, bytes: 0, mimeType: "" };

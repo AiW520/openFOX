@@ -107,6 +107,7 @@ vi.mock('../../services/unified-cache-service', () => ({
 }));
 
 vi.mock('../../utils/task-utils', () => ({
+  isRemovedPptTask: vi.fn(() => false),
   isResumableAsyncImageTask: mocks.isResumableAsyncImageTask,
   isTaskTimeout: mocks.isTaskTimeout,
 }));

@@ -1,23 +1,26 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { webcrypto } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
-import axios from 'axios';
 import { taskStorageWriter } from '../../../services/media-executor/task-storage-writer';
 import { runLocalWorkflowTask, recoverWorkflowTask } from '../src/services/workflow-local-task';
 import { defaultConfig } from '../src/stores/use-config-store';
-vi.mock('axios', () => ({ default: { get: vi.fn() } }));
 vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => 'owner' }));
 afterEach(() => { taskStorageWriter.close(); taskStorageWriter.resumeWrites(); vi.unstubAllGlobals(); });
-it('preserves an uncertain image submission without an unsupported recovery request or another charge', async () => {
+it('recovers an uncertain image submission through the configured API without another charge', async () => {
   taskStorageWriter.close(); taskStorageWriter.resumeWrites();
   vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('crypto', webcrypto);
   const config = { ...defaultConfig, baseUrl: 'https://api.aiw520.com/v1', apiKey: 'fictional-key', apiFormat: 'openai' as const, channels: [] };
   const post = vi.fn().mockRejectedValue(new Error('connection closed'));
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ status: 'succeeded', data: [{ url: 'https://oss.example/recovered.png' }] }));
+  vi.stubGlobal('fetch', fetcher);
   await expect(runLocalWorkflowTask('openfox-timeout', 'image', config, 'gpt-image-2', { prompt: 'cat' }, post, () => null)).rejects.toThrow();
   taskStorageWriter.close();
-  await expect(recoverWorkflowTask('openfox-timeout', config)).rejects.toThrow('暂未启用图片结果查询');
-  expect(axios.get).not.toHaveBeenCalled();
+  await expect(recoverWorkflowTask('openfox-timeout', config)).resolves.toMatchObject({ resultKind: 'image', urls: ['https://oss.example/recovered.png'] });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(new URL(fetcher.mock.calls[0][0]).pathname).toBe('/v1/images/generations/result');
+  expect(new URL(fetcher.mock.calls[0][0]).searchParams.get('request_id')).toBe('openfox-timeout');
+  expect(fetcher.mock.calls[0][1].headers.Authorization).toBe('Bearer fictional-key');
   await expect(runLocalWorkflowTask('openfox-timeout', 'image', config, 'gpt-image-2', {}, post, () => null)).rejects.toThrow();
   expect(post).toHaveBeenCalledTimes(1);
-  expect((await taskStorageWriter.getTask('openfox-timeout'))?.status).toBe('processing');
+  expect((await taskStorageWriter.getTask('openfox-timeout'))?.status).toBe('completed');
 });

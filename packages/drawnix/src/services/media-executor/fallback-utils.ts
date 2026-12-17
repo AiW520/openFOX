@@ -560,6 +560,7 @@ export async function cacheRemoteUrl(
     signal?: AbortSignal;
     /** Canvas insertion can wait for a slow original download without restarting it. */
     imageDownloadTimeoutMs?: number;
+    recoverImageUrl?: (attempt: number, index?: number) => Promise<string | undefined>;
     onCacheWarning?: (warning: CacheWarning) => void;
   }
 ): Promise<string> {
@@ -716,53 +717,60 @@ export async function cacheRemoteUrl(
         }
       }
 
-      const download = async (signal?: AbortSignal) => {
-        const response = await fetch(normalizedUrl, {
+      const download = async (url: string) => {
+        const read = async (signal?: AbortSignal) => {
+          const response = await fetch(url, {
           credentials: 'omit',
           cache: 'no-store',
           ...(mediaType === 'image' ? { headers: { Accept: 'image/*' } } : {}),
           referrerPolicy: 'no-referrer',
           ...(signal ? { signal } : {}),
-        });
-        signal?.throwIfAborted();
-        const blob = response.ok ? await response.blob() : undefined;
-        signal?.throwIfAborted();
-        return { response, blob };
-      };
-      const { response, blob } =
-        mediaType === 'image'
-          ? await withImageOperationTimeout(
-              download,
+          });
+          signal?.throwIfAborted();
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const blob = await response.blob();
+          signal?.throwIfAborted();
+          if (!blob.size) throw new Error('empty image response');
+          await assertCacheableMediaBlob(blob, mediaType);
+          return blob;
+        };
+        return mediaType === 'image'
+          ? withImageOperationTimeout(
+              read,
               options?.imageDownloadTimeoutMs ?? IMAGE_DOWNLOAD_TIMEOUT_MS,
               `图片下载超时（${Math.round(
-                (options?.imageDownloadTimeoutMs ?? IMAGE_DOWNLOAD_TIMEOUT_MS) /
-                  1000
+                (options?.imageDownloadTimeoutMs ?? IMAGE_DOWNLOAD_TIMEOUT_MS) / 1000
               )}秒），已保留原图地址，可重试插入`,
               options?.signal,
               'download'
             )
-          : await download(options?.signal);
+          : read(options?.signal);
+      };
+      let sourceUrl = normalizedUrl;
+      let blob: Blob;
+      try {
+        blob = await download(sourceUrl);
+      } catch (error) {
+        if (mediaType !== 'image' || !options?.recoverImageUrl) throw error;
+        let lastError = error;
+        let recovered = false;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          await sleep(attempt * 500, options.signal);
+          try {
+            const recoveredUrl = await options.recoverImageUrl(attempt, index);
+            if (!recoveredUrl) continue;
+            blob = await download(recoveredUrl);
+            sourceUrl = recoveredUrl;
+            recovered = true;
+            break;
+          } catch (recoveryError) {
+            options.signal?.throwIfAborted();
+            lastError = recoveryError;
+          }
+        }
+        if (!recovered) throw lastError;
+      }
       options?.signal?.throwIfAborted();
-      if (!response.ok) {
-        notifyCacheWarning(
-          options,
-          new Error(`HTTP ${response.status}`),
-          'http_error',
-          `资源缓存请求失败（HTTP ${response.status}），原始链接可能会过期，请尽快下载保存。`
-        );
-        return normalizedUrl;
-      }
-
-      if (!blob || blob.size === 0) {
-        notifyCacheWarning(
-          options,
-          new Error('empty response body'),
-          'response_unreadable',
-          '资源缓存响应为空，原始链接可能会过期，请尽快下载保存。'
-        );
-        return normalizedUrl;
-      }
-      await assertCacheableMediaBlob(blob, mediaType);
 
       const cacheUrl = await waitForCache(() =>
         unifiedCacheService.cacheMediaFromBlob(
@@ -773,7 +781,7 @@ export async function cacheRemoteUrl(
             taskId,
             source: cacheSource,
             ...options?.extraMetadata,
-            ...(mediaType === 'image' ? { sourceUrl: normalizedUrl } : {}),
+            ...(mediaType === 'image' ? { sourceUrl } : {}),
             ...(options?.resultVisibility
               ? { resultVisibility: options.resultVisibility }
               : {}),
@@ -909,7 +917,9 @@ export async function cacheRemoteUrls(
           mediaType,
           format,
           urls.length > 1 ? index : undefined,
-          options
+          options?.recoverImageUrl
+            ? { ...options, recoverImageUrl: (attempt) => options.recoverImageUrl!(attempt, index) }
+            : options
         )
       );
     }
@@ -924,7 +934,9 @@ export async function cacheRemoteUrls(
         mediaType,
         format,
         urls.length > 1 ? i : undefined,
-        options
+        options?.recoverImageUrl
+          ? { ...options, recoverImageUrl: (attempt) => options.recoverImageUrl!(attempt, i) }
+          : options
       )
     )
   );

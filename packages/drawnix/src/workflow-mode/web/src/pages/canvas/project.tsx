@@ -16,13 +16,15 @@ import { saveAs } from "file-saver";
 import { useTranslation } from "react-i18next";
 
 import { requestEdit, requestGeneration, requestImageQuestion } from "@/services/api/image";
+import { queryWorkflowImageResult } from "@/services/api/image-recovery";
+import { isOpenFoxImageApiBaseUrl } from "../../../../../utils/provider-base-url";
 import { nativeImageCount, singleImageConfig } from "@/integration/native-parameters";
 import { requestAudioGeneration, storeGeneratedAudioResult } from "@/services/api/audio";
 import { audioResultNodes } from "@/lib/canvas/canvas-audio-results";
 import { createVideoGenerationTask, isVideoTaskFailed, storeGeneratedVideo, waitForVideoGenerationTask } from "@/services/api/video";
 import { cloneCanvasNodes } from "@/lib/canvas/canvas-node-copy";
 import { focusViewportForNode, measureCanvasFocus } from "@/lib/canvas/canvas-focus";
-import { defaultConfig, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
+import { defaultConfig, resolveModelRequestConfig, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { ensureImagePreview, uploadImage, getImageBlob } from "@/services/image-storage";
 import { uploadMediaFile, getMediaBlob, type UploadedFile } from "@/services/file-storage";
 import { useStoredMedia } from '@/hooks/use-stored-media';
@@ -150,6 +152,16 @@ const NODE_STATUS_IDLE = "idle" as const;
 const NODE_STATUS_LOADING = "loading" as const;
 const NODE_STATUS_SUCCESS = "success" as const;
 const NODE_STATUS_ERROR = "error" as const;
+
+function createWorkflowImageRecovery(config: AiConfig, taskId: string) {
+    const route = resolveModelRequestConfig(config, config.model || config.imageModel, "image");
+    if (!isOpenFoxImageApiBaseUrl(route.baseUrl)) return undefined;
+    return async (_attempt: number, index: number) => {
+        const result = await queryWorkflowImageResult(route.baseUrl, route.apiKey, taskId);
+        const urls = result.data.map((item: { url?: string }) => item.url).filter((url: unknown): url is string => typeof url === "string");
+        return urls[index] || urls[0];
+    };
+}
 
 function applyGeneratedVideo(item: CanvasNodeData, video: UploadedFile, extra: CanvasNodeData["metadata"] = {}): CanvasNodeData {
     const videoSize = fitNodeSize(video.width || item.width, video.height || item.height, VIDEO_NODE_MAX_WIDTH, VIDEO_NODE_MAX_HEIGHT);
@@ -677,7 +689,7 @@ function InfiniteCanvasPage() {
                         return;
                     }
                     if (attempt.kind === "image") {
-                        const images = await storeWorkflowImageResults(result.urls || [], slotId, { isCurrent: () => !cancelled && !!workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope()) });
+                        const images = await storeWorkflowImageResults(result.urls || [], slotId, { isCurrent: () => !cancelled && !!workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope()), recoverImageUrl: createWorkflowImageRecovery(recoveryConfigRef.current, attempt.id) });
                         if (cancelled || !workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope())) return;
                         setNodes(previous => previous.map(item => item.id === node.id ? mergeWorkflowImageResults(item, slotId, images) : item));
                         recoveryStartedAtRef.current.delete(attempt.id);
@@ -2341,8 +2353,9 @@ function InfiniteCanvasPage() {
             setRunningNodeId(childId);
             const controller = startGenerationRequest(childId, node.id, childId);
             try {
-                const results = await requestEdit(generationConfig, prompt, references, { signal: controller.signal, taskId: await prepareCanvasAttempt(childId, childId, "image") });
-                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), childId, { signal: controller.signal });
+                const taskId = await prepareCanvasAttempt(childId, childId, "image");
+                const results = await requestEdit(generationConfig, prompt, references, { signal: controller.signal, taskId });
+                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), childId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
                 const size = fitNodeSize(images[0].naturalWidth, images[0].naturalHeight, node.width, node.height);
                 setNodes((prev) => prev.map((item) => (item.id === childId ? mergeWorkflowImageResults({ ...item, ...size }, childId, images) : item)));
             } catch (error) {
@@ -2417,13 +2430,14 @@ function InfiniteCanvasPage() {
             setDialogNodeId(childId);
             const controller = startGenerationRequest(childId, node.id, childId);
             try {
+                const taskId = await prepareCanvasAttempt(childId, childId, "image");
                 const results = await requestEdit(
                     generationConfig,
                     prompt,
                     [{ id: node.id, name: `${node.title || node.id}.png`, type: node.metadata.mimeType || "image/png", dataUrl: node.metadata.content, storageKey: node.metadata.storageKey }],
-                    { signal: controller.signal, taskId: await prepareCanvasAttempt(childId, childId, "image") },
+                    { signal: controller.signal, taskId },
                 );
-                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), childId, { signal: controller.signal });
+                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), childId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
                 const size = fitNodeSize(images[0].naturalWidth, images[0].naturalHeight, imageConfig.width, imageConfig.height);
                 setNodes((prev) => prev.map((item) => (item.id === childId ? mergeWorkflowImageResults({ ...item, ...size }, childId, images) : item)));
             } catch (error) {
@@ -2651,7 +2665,7 @@ function InfiniteCanvasPage() {
                     const results = refs.length
                         ? await requestEdit(singleImageConfig(generationConfig), context.prompt, refs, { signal: controller.signal, taskId })
                         : await requestGeneration(singleImageConfig(generationConfig), context.prompt, { signal: controller.signal, taskId });
-                    const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), nodeId, { signal: controller.signal });
+                    const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), nodeId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
                     setNodes((prev) =>
                         prev.map((node) => (node.id === nodeId ? mergeWorkflowImageResults({ ...node, metadata: { ...node.metadata, images: undefined, primaryImageId: undefined, prompt: scene, model: generationConfig.model } }, nodeId, images) : node)),
                     );
@@ -2792,7 +2806,7 @@ function InfiniteCanvasPage() {
                                 const results = referenceImages.length
                                     ? await requestEdit(singleImageConfig(generationConfig), effectivePrompt, referenceImages, { signal: controller.signal, taskId })
                                     : await requestGeneration(singleImageConfig(generationConfig), effectivePrompt, { signal: controller.signal, taskId });
-                                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageId, { signal: controller.signal });
+                                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
                                 const imageSize = fitNodeSize(images[0].naturalWidth, images[0].naturalHeight, imageConfig.width, imageConfig.height);
                                 setNodes((prev) =>
                                     prev.map((node) => {
@@ -3178,7 +3192,7 @@ function InfiniteCanvasPage() {
                 const results = useReferenceImages
                     ? await requestEdit(singleImageConfig(generationConfig), prompt, retryImages, { signal: controller.signal, taskId })
                     : await requestGeneration(singleImageConfig(generationConfig), prompt, { signal: controller.signal, taskId });
-                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageSlotId, { signal: controller.signal });
+                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageSlotId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
                 const primary = images[0];
                 const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
                 const generationMetadata = savedImageMetadata?.generationType

@@ -396,6 +396,34 @@ describe('image generation recovery service', () => {
     ).toEqual(['secondary.provider.test', 'primary.provider.test']);
   });
 
+  it('queries only the configured OpenFox API after an ambiguous image submission', async () => {
+    const plan = createPlan();
+    plan.provider.baseUrl = 'https://api.aiw520.com/v1';
+    const fetcher = vi.fn().mockResolvedValue(Response.json({
+      status: 'succeeded',
+      data: [{ url: 'https://oss.example.com/generated.png' }],
+    }));
+    const onSucceeded = vi.fn();
+    const service = new ImageGenerationRecoveryService({
+      fetcher,
+      resolveInvocationPlan: vi.fn(() => plan),
+      pollIntervalMs: 1,
+      maxBackoffMs: 1,
+      jitterRatio: 0,
+      loadEndpointBaseUrls: vi.fn(async () => ['https://another-api.example.com']),
+    });
+    const task = createTask('openfox-result-task');
+
+    expect(service.canRecover(task)).toBe(true);
+    service.start(task, { onSucceeded, onFailed: vi.fn() });
+    await vi.waitFor(() => expect(onSucceeded).toHaveBeenCalledTimes(1));
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0]).toBe(
+      'https://api.aiw520.com/v1/images/generations/result?request_id=openfox-result-task'
+    );
+  });
+
   it('releases an error response body before retrying the configured provider', async () => {
     const cancel = vi.fn();
     const fetcher = vi

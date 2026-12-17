@@ -1827,6 +1827,18 @@ describe('provider routing', () => {
     expect(prepared.headers['X-Request-Id']).toBeUndefined();
   });
 
+  it('sends the original task ID to the OpenFox image API for result lookup', () => {
+    const context = {
+      profileId: 'openfox', profileName: 'OpenFox API', providerType: 'openai-compatible' as const,
+      baseUrl: 'https://api.aiw520.com/v1', apiKey: 'secret', authType: 'bearer' as const,
+    };
+    const request = { path: '/images/generations', method: 'POST', requestId: 'canvas-task-id' };
+    const prepared = providerTransport.prepareRequest(context, request);
+
+    expect(prepared.headers['X-Request-Id']).toBe('canvas-task-id');
+    expect(canAttachProviderRequestIdHeader(context, request)).toBe(true);
+  });
+
   it('does not leak Tuzi query credentials to a different trusted absolute origin', () => {
     const prepared = providerTransport.prepareRequest(
       {
