@@ -1,5 +1,5 @@
-@import '../../../styles/z-index.scss';
-@import './size-input.scss';
+@use '../../../styles/z-index.scss';
+@use 'size-input.scss';
 
 .generation-node-actions {
     display: flex;
@@ -32,7 +32,7 @@
 }
 
 .popup-toolbar {
-    z-index: $z-popup-toolbar;
+    z-index: z-index.$z-popup-toolbar;
     .property-button {
         height: var(--lg-button-size);
         width: var(--lg-button-size);

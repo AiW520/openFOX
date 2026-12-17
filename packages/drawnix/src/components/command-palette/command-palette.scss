@@ -1,9 +1,9 @@
-@import '../../styles/z-index.scss';
+@use '../../styles/z-index.scss';
 
 .command-palette-overlay {
   position: fixed;
   inset: 0;
-  z-index: $z-dialog;
+  z-index: z-index.$z-dialog;
   display: flex;
   justify-content: center;
   padding-top: 15vh;

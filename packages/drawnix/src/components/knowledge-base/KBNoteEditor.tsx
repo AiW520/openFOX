@@ -22,7 +22,7 @@ import {
   BookOpen,
   Lock,
 } from 'lucide-react';
-import { MarkdownEditor, MarkdownEditorRef } from '../MarkdownEditor';
+import type { MarkdownEditorRef } from '../MarkdownEditor';
 import { MediaLibraryModal } from '../media-library';
 import { KBTagSelector } from './KBTagSelector';
 import { McpToolSelector } from './McpToolSelector';
@@ -37,6 +37,10 @@ import type { Asset } from '../../types/asset.types';
 import { SelectionMode } from '../../types/asset.types';
 import type { KBNote, KBTag, KBTagWithCount } from '../../types/knowledge-base.types';
 import { HoverTip } from '../shared/hover';
+
+const MarkdownEditor = React.lazy(() =>
+  import('../MarkdownEditor').then(({ MarkdownEditor }) => ({ default: MarkdownEditor }))
+);
 
 interface KBNoteEditorProps {
   note: KBNote | null;
@@ -494,18 +498,20 @@ setOutputType((note.metadata?.outputType as 'image' | 'text' | 'video' | 'audio'
 
       {/* Markdown 编辑器 */}
       <div className="kb-note-editor__content">
-        <MarkdownEditor
-          key={note.id}
-          ref={editorRef}
-          markdown={note.content}
-          onChange={readOnly ? undefined : handleContentChange}
-          placeholder="开始写点什么..."
-          showModeSwitch={!readOnly}
-          readOnly={readOnly}
-          enableAssetEmbeds={true}
-          enableAssetLibraryImagePicker={!readOnly}
-          className="kb-note-markdown"
-        />
+        <React.Suspense fallback={null}>
+          <MarkdownEditor
+            key={note.id}
+            ref={editorRef}
+            markdown={note.content}
+            onChange={readOnly ? undefined : handleContentChange}
+            placeholder="开始写点什么..."
+            showModeSwitch={!readOnly}
+            readOnly={readOnly}
+            enableAssetEmbeds={true}
+            enableAssetLibraryImagePicker={!readOnly}
+            className="kb-note-markdown"
+          />
+        </React.Suspense>
       </div>
 
       {/* DSL 解析状态提示条（仅在 Skill 目录且非只读时显示） */}

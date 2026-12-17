@@ -3,7 +3,7 @@
  * 可复用的提示词列表面板组件样式
  */
 
-@import '../../styles/z-index.scss';
+@use '../../styles/z-index.scss';
 
 .prompt-list-panel {
   width: min(320px, var(--panel-max-width, calc(100vw - 16px)));

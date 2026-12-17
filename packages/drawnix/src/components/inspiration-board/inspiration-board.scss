@@ -4,7 +4,7 @@
  * 灵感创意板块样式
  */
 
-@import '../../styles/common-variables';
+@use '../../styles/common-variables';
 
 // ============================================================================
 // Variables
@@ -12,21 +12,21 @@
 
 $card-border-radius: 12px;
 $card-gap: 12px;
-$animation-duration: 0.3s;
+common-variables.$animation-duration: 0.3s;
 
 // ============================================================================
 // Inspiration Board Container
 // ============================================================================
 
 .inspiration-board {
-  padding: $spacing-md;
-  padding-bottom: $spacing-md; // 底部内边距
+  padding: common-variables.$spacing-md;
+  padding-bottom: common-variables.$spacing-md; // 底部内边距
   background: var(--island-bg-color, #fff);
   border: none;
   border-radius: 24px 24px 0 0; // 上圆角，下直角与输入框连接
   backdrop-filter: blur(10px);
   box-shadow: none; // 移除阴影，由父容器统一处理
-  animation: slideUp $animation-duration ease-out;
+  animation: slideUp common-variables.$animation-duration ease-out;
   pointer-events: auto; // 覆盖父容器 ai-input-bar 的 pointer-events: none
   width: 100%;
   box-sizing: border-box;
@@ -46,7 +46,7 @@ $animation-duration: 0.3s;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: $spacing-sm;
+    margin-bottom: common-variables.$spacing-sm;
     gap: 8px;
   }
 
@@ -155,7 +155,7 @@ $animation-duration: 0.3s;
   &__pagination {
     display: flex;
     align-items: center;
-    gap: $spacing-xs;
+    gap: common-variables.$spacing-xs;
   }
 
   &__page-indicator {
@@ -204,7 +204,7 @@ $animation-duration: 0.3s;
     display: grid;
     gap: 10px;
     width: 100%;
-    animation: fadeIn $animation-duration ease-out;
+    animation: fadeIn common-variables.$animation-duration ease-out;
     justify-items: stretch;
   }
 
@@ -444,7 +444,7 @@ $animation-duration: 0.3s;
 
   // 文本内容
   &__content {
-    padding: $spacing-sm;
+    padding: common-variables.$spacing-sm;
   }
 
   &__title {

@@ -1,11 +1,11 @@
-@import '../../styles/z-index.scss';
+@use '../../styles/z-index.scss';
 
 // 知识库弹窗遮罩
 .kb-modal-overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.35);
-  z-index: $z-dialog;
+  z-index: z-index.$z-dialog;
   display: flex;
   align-items: center;
   justify-content: center;

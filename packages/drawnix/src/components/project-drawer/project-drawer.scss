@@ -5,8 +5,8 @@
  * 基础抽屉样式由 SideDrawer 提供，此处仅定义业务特定样式
  */
 
-@import '../../styles/_common-variables.scss';
-@import '../../styles/z-index';
+@use '../../styles/_common-variables.scss';
+@use '../../styles/z-index';
 
 // ============================================================================
 // Project Drawer Content Styles
@@ -19,24 +19,24 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: $spacing-xl;
+    padding: common-variables.$spacing-xl;
     text-align: center;
     color: var(--td-text-color-placeholder);
   }
 
   &__tree {
-    padding: $spacing-sm 0;
+    padding: common-variables.$spacing-sm 0;
   }
 
   &__filter-section {
     display: flex;
     flex-direction: column;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 
   &__actions {
     display: flex;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
 
     .t-button {
       flex: 1;
@@ -47,8 +47,8 @@
   &__selection-bar {
     display: flex;
     align-items: center;
-    gap: $spacing-xs;
-    padding: $spacing-xs $spacing-sm;
+    gap: common-variables.$spacing-xs;
+    padding: common-variables.$spacing-xs common-variables.$spacing-sm;
     background: rgba(243, 156, 18, 0.12);
     border-radius: 4px;
     font-size: 12px;
@@ -62,7 +62,7 @@
 
   &__footer-actions {
     display: flex;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
     width: 100%;
 
     .t-button {
@@ -74,8 +74,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: $spacing-lg 0;
-    gap: $spacing-md;
+    padding: common-variables.$spacing-lg 0;
+    gap: common-variables.$spacing-md;
   }
 
   &__import-message {
@@ -108,7 +108,7 @@
   &__delete-dialog-footer {
     display: flex;
     justify-content: flex-end;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 }
 
@@ -389,18 +389,18 @@
 .project-drawer-tts {
   display: flex;
   flex-direction: column;
-  gap: $spacing-md;
-  padding: 0 $spacing-sm 0 2px;
+  gap: common-variables.$spacing-md;
+  padding: 0 common-variables.$spacing-sm 0 2px;
 
   &--empty {
-    padding: $spacing-xl;
+    padding: common-variables.$spacing-xl;
     color: var(--td-text-color-placeholder);
   }
 
   &__section {
     display: flex;
     flex-direction: column;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
     padding: 14px 16px;
     background: var(--td-bg-color-container);
     border: 1px solid var(--td-border-level-1-color);
@@ -510,13 +510,13 @@
   &__toolbar {
     display: flex;
     flex-direction: column;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 
   &__filters {
     display: flex;
     flex-direction: column;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 
   &__chips {
@@ -545,7 +545,7 @@
   &__toolbar-actions {
     display: flex;
     justify-content: space-between;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 
   &__hint,
@@ -569,7 +569,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
     padding: 12px 14px;
     border: 1px solid var(--td-border-level-1-color);
     border-radius: 10px;
@@ -664,7 +664,7 @@
   }
 
   &__filter {
-    padding: 0 $spacing-md $spacing-sm 0;
+    padding: 0 common-variables.$spacing-md common-variables.$spacing-sm 0;
 
     .t-input {
       border-radius: 8px;
@@ -758,7 +758,7 @@
     justify-content: space-between;
     min-width: 0;
     gap: 8px;
-    padding: 0 $spacing-md $spacing-sm 0;
+    padding: 0 common-variables.$spacing-md common-variables.$spacing-sm 0;
   }
 
   &__explainer-selection-status {
@@ -1700,9 +1700,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 0 $spacing-sm 0;
+    padding: 0 0 common-variables.$spacing-sm 0;
     border-bottom: 1px solid var(--td-border-level-1-color);
-    margin-bottom: $spacing-sm;
+    margin-bottom: common-variables.$spacing-sm;
   }
 
   &__title {
@@ -1729,10 +1729,10 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: $spacing-xl;
+    padding: common-variables.$spacing-xl;
     text-align: center;
     color: var(--td-text-color-placeholder);
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
 
     p {
       margin: 0;

@@ -5,7 +5,7 @@
  * 基础抽屉样式由 SideDrawer 提供，此处仅定义业务特定样式
  */
 
-@import '../../styles/_common-variables.scss';
+@use '../../styles/_common-variables.scss';
 
 // ============================================================================
 // Toolbox Drawer Content Styles
@@ -53,24 +53,24 @@
 
   // Content
   &__content {
-    padding: $spacing-md; // 进一步缩减 Padding
+    padding: common-variables.$spacing-md; // 进一步缩减 Padding
     background: transparent;
   }
 
   &.side-drawer--toolbar-right {
     .side-drawer__header {
-      padding-left: $spacing-md; // 对齐内容 Padding
-      padding-right: $spacing-md;
+      padding-left: common-variables.$spacing-md; // 对齐内容 Padding
+      padding-right: common-variables.$spacing-md;
     }
     .side-drawer__filter {
-      padding-left: $spacing-md;
-      padding-right: $spacing-md;
+      padding-left: common-variables.$spacing-md;
+      padding-right: common-variables.$spacing-md;
       padding-bottom: 0;
       border-bottom: none;
     }
     .side-drawer__content {
-      padding-left: $spacing-md;
-      padding-right: $spacing-md;
+      padding-left: common-variables.$spacing-md;
+      padding-right: common-variables.$spacing-md;
     }
   }
 
@@ -109,16 +109,16 @@
 .tool-list {
   display: flex;
   flex-direction: column;
-  gap: $spacing-md; // 缩减分组间距
+  gap: common-variables.$spacing-md; // 缩减分组间距
 
   &__category {
     display: flex;
     flex-direction: column;
-    gap: $spacing-xs; // 缩减分类内间距
+    gap: common-variables.$spacing-xs; // 缩减分类内间距
   }
 
   &__category-title {
-    margin: $spacing-md 0 $spacing-xs; // 顶部间距从 lg(16px) 减为 md(12px)
+    margin: common-variables.$spacing-md 0 common-variables.$spacing-xs; // 顶部间距从 lg(16px) 减为 md(12px)
     font-size: 13px;
     font-weight: 700;
     color: var(--td-text-color-secondary);
@@ -129,20 +129,20 @@
 
   // 移除第一个分类标题的额外顶部边距，使其紧贴筛选区
   &__category:first-child &__category-title {
-    margin-top: $spacing-xs;
+    margin-top: common-variables.$spacing-xs;
   }
 
   &__items {
     display: flex;
     flex-direction: column;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 
   &__empty {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: $spacing-xl;
+    padding: common-variables.$spacing-xl;
     color: var(--td-text-color-placeholder);
     font-size: 14px;
   }
@@ -156,7 +156,7 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: $spacing-md;
+  gap: common-variables.$spacing-md;
   padding: 12px; // 缩减内边距
   border-radius: 12px;
   background: var(--td-bg-color-container);
@@ -319,16 +319,16 @@
 @media (max-width: 480px) {
   .toolbox-drawer {
     &__search {
-      padding: $spacing-md $spacing-lg;
+      padding: common-variables.$spacing-md common-variables.$spacing-lg;
     }
 
     &__categories {
       flex-wrap: wrap;
-      gap: $spacing-sm;
+      gap: common-variables.$spacing-sm;
     }
 
     &__content {
-      padding: $spacing-md $spacing-lg;
+      padding: common-variables.$spacing-md common-variables.$spacing-lg;
     }
   }
 

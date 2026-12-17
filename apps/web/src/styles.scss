@@ -1,7 +1,7 @@
 /* You can add global styles to this file, and also import other style files */
 
 /* Tailwind CSS 4.x 配置 */
-@import 'tailwindcss';
+@import 'tailwindcss/index.css';
 @source '../**/*.{js,ts,jsx,tsx}';
 @source '../../packages/**/*.{js,ts,jsx,tsx}';
 

@@ -1,4 +1,4 @@
-@import "../../styles/variables.module.scss";
+@use "../../styles/variables.module.scss";
 
 .drawnix {
   .menu {
@@ -129,7 +129,7 @@
   }
 
   .menu-button {
-    @include outlineButtonStyles;
+    @include variables.outlineButtonStyles;
     width: var(--lg-button-size);
     height: var(--lg-button-size);
 

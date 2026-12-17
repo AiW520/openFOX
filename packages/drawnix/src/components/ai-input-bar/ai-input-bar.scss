@@ -5,7 +5,7 @@
  * Orange theme with single row horizontal layout
  */
 
-@import '../../styles/z-index.scss';
+@use '../../styles/z-index.scss';
 
 // Color variables
 $orange-primary: #f59e0b;
@@ -52,7 +52,7 @@ $ai-input-small-expanded-max-height: $ai-input-small-line-height * 6 +
   bottom: calc(var(--ai-input-viewport-bottom-offset, 0px) + 12px);
   left: var(--ai-input-viewport-center, 50%);
   transform: translateX(-50%);
-  z-index: $z-canvas-internal;
+  z-index: z-index.$z-canvas-internal;
   width: var(--ai-input-viewport-width, 100%);
   max-width: 720px;
   padding: 0 16px;
@@ -65,7 +65,7 @@ $ai-input-small-expanded-max-height: $ai-input-small-line-height * 6 +
 
   &[data-testid='ai-input-bar'] {
     // Keep canvas navigation behind the composer, and drawers above it.
-    z-index: $z-minimap + 1;
+    z-index: z-index.$z-minimap + 1;
     max-height: calc(
       var(--ai-input-viewport-height, 100dvh) -
         env(safe-area-inset-bottom, 0px) - 24px

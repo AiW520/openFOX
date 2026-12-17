@@ -1,4 +1,4 @@
-@import '../../styles/common-variables';
+@use '../../styles/common-variables';
 
 // ============================================================================
 // Knowledge Base Extraction Chat
@@ -13,7 +13,7 @@
   position: relative;
 
   &__header {
-    padding: $spacing-md;
+    padding: common-variables.$spacing-md;
     border-bottom: 1px solid var(--td-component-border);
     display: flex;
     justify-content: space-between;
@@ -74,10 +74,10 @@
   &__messages {
     flex: 1;
     overflow-y: auto;
-    padding: $spacing-md;
+    padding: common-variables.$spacing-md;
     display: flex;
     flex-direction: column;
-    gap: $spacing-lg;
+    gap: common-variables.$spacing-lg;
     background: var(--td-bg-color-page);
     
     // Custom scrollbar
@@ -93,7 +93,7 @@
 
   // Input Area
   &__input-area {
-    padding: $spacing-md;
+    padding: common-variables.$spacing-md;
     border-top: 1px solid var(--td-component-border);
     background: var(--td-bg-color-container);
     flex-shrink: 0;
@@ -105,7 +105,7 @@
   &__input-wrapper {
     display: flex;
     align-items: flex-end;
-    gap: $spacing-md;
+    gap: common-variables.$spacing-md;
     padding: 12px;
     background: var(--td-bg-color-secondarycontainer);
     border-radius: 12px;
@@ -229,7 +229,7 @@
 // Message Bubbles
 .kb-message {
   display: flex;
-  gap: $spacing-md;
+  gap: common-variables.$spacing-md;
   max-width: 90%;
 
   &--user {

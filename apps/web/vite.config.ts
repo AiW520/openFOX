@@ -869,9 +869,12 @@ function resolveManualChunk(
     return undefined;
   }
 
-  // Let Rollup keep shared application/editor modules with their consumers.
-  // Forcing those modules into separate chunks creates static import cycles.
-  return group === 'ai-chat' || group === 'tool-windows' || group === 'editor-engines'
+  // Keep these groups for idle prefetch only. Forcing shared dependencies
+  // into a manual chunk creates cycles across Mermaid's lazy renderers.
+  return group === 'ai-chat' ||
+    group === 'tool-windows' ||
+    group === 'editor-engines' ||
+    group === 'diagram-engines'
     ? undefined
     : group;
 }

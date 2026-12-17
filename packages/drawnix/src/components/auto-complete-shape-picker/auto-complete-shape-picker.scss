@@ -1,8 +1,8 @@
-@import '../../styles/z-index';
+@use '../../styles/z-index';
 
 .auto-complete-shape-picker {
   position: fixed;
-  z-index: $z-popover;
+  z-index: z-index.$z-popover;
   animation: fadeIn 0.15s ease-out;
 
   .shape-button {

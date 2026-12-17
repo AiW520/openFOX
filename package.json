@@ -183,6 +183,8 @@
     "@vitejs/plugin-react": "^4.2.0",
     "@vitest/ui": "^3.0.8",
     "autoprefixer": "^10.4.22",
+    "baseline-browser-mapping": "2.11.44",
+    "caniuse-lite": "1.0.30001835",
     "concurrently": "^9.2.1",
     "eslint": "~8.57.0",
     "eslint-config-prettier": "^9.0.0",

@@ -1,4 +1,4 @@
-@import '../../styles/common-variables';
+@use '../../styles/common-variables';
 
 // ============================================================================
 // 工作流消息气泡
@@ -6,7 +6,7 @@
 
 .workflow-bubble {
   display: flex;
-  gap: $spacing-md;
+  gap: common-variables.$spacing-md;
   width: min(620px, calc(100% - 44px));
   max-width: calc(100% - 44px);
   align-self: flex-start;
@@ -26,7 +26,7 @@
   &__content {
     flex: 1;
     min-width: 0;
-    padding: $spacing-md $spacing-lg;
+    padding: common-variables.$spacing-md common-variables.$spacing-lg;
     background: #ffffff;
     border-radius: 12px 12px 12px 4px;
     border: 1px solid var(--td-component-border);
@@ -38,7 +38,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: $spacing-sm;
+    margin-bottom: common-variables.$spacing-sm;
   }
 
   &__title {
@@ -50,7 +50,7 @@
   &__status-info {
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 
   &__status {
@@ -93,7 +93,7 @@
     height: 4px;
     background: var(--td-bg-color-component);
     border-radius: 2px;
-    margin-bottom: $spacing-md;
+    margin-bottom: common-variables.$spacing-md;
     overflow: hidden;
   }
 
@@ -123,9 +123,9 @@
   &__analysis {
     display: flex;
     flex-direction: column;
-    gap: $spacing-xs;
-    margin-bottom: $spacing-md;
-    padding: $spacing-sm $spacing-md;
+    gap: common-variables.$spacing-xs;
+    margin-bottom: common-variables.$spacing-md;
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
     background: linear-gradient(135deg, rgba(90, 79, 207, 0.08) 0%, rgba(123, 104, 238, 0.05) 100%);
     border-radius: 6px;
     font-size: 13px;
@@ -141,9 +141,9 @@
   // 原始请求
   &__prompt {
     display: flex;
-    gap: $spacing-sm;
-    margin-bottom: $spacing-md;
-    padding: $spacing-sm $spacing-md;
+    gap: common-variables.$spacing-sm;
+    margin-bottom: common-variables.$spacing-md;
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
     background: rgba(var(--td-brand-color-rgb), 0.02);
     border-left: 2px solid var(--td-brand-color);
     border-radius: 2px 6px 6px 2px;
@@ -166,7 +166,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    margin-bottom: $spacing-md;
+    margin-bottom: common-variables.$spacing-md;
 
     &--1 {
       grid-template-columns: minmax(0, 1fr);
@@ -227,7 +227,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 4px 0 $spacing-md;
+    margin: 4px 0 common-variables.$spacing-md;
   }
 
   // 步骤列表
@@ -305,9 +305,9 @@
   &__summary {
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
-    margin-top: $spacing-md;
-    padding: $spacing-sm $spacing-md;
+    gap: common-variables.$spacing-sm;
+    margin-top: common-variables.$spacing-md;
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
     border-radius: 8px;
     font-size: 13px;
     font-weight: 500;
@@ -402,7 +402,7 @@
   .workflow-bubble {
     width: 100%;
     max-width: 100%;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 
   .workflow-bubble.chat-message {
@@ -430,8 +430,8 @@
   &__main {
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
-    padding: $spacing-md;
+    gap: common-variables.$spacing-sm;
+    padding: common-variables.$spacing-md;
     transition: background 0.2s ease;
 
     &:hover {
@@ -536,16 +536,16 @@
 
   // 详情区域
   &__details {
-    padding: 0 $spacing-md $spacing-md;
-    padding-left: $spacing-md; // 对齐到序号数字的左侧
+    padding: 0 common-variables.$spacing-md common-variables.$spacing-md;
+    padding-left: common-variables.$spacing-md; // 对齐到序号数字的左侧
     background: transparent;
   }
 
   &__detail-row {
     display: flex;
     align-items: flex-start;
-    gap: $spacing-sm;
-    margin-bottom: $spacing-xs; // 减小行间距，使内容更紧凑
+    gap: common-variables.$spacing-sm;
+    margin-bottom: common-variables.$spacing-xs; // 减小行间距，使内容更紧凑
     font-size: 12px;
 
     &:last-child {
@@ -579,7 +579,7 @@
   &__result {
     width: 100%;
     margin: 0;
-    padding: $spacing-sm $spacing-md;
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
     background: #fafafa;
     border: 1px solid #f0f0f0;
     border-radius: 6px;
@@ -595,7 +595,7 @@
 
   &__error {
     width: 100%;
-    padding: $spacing-sm $spacing-md;
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
     background: var(--td-error-color-1);
     border: 1px solid var(--td-error-color-2);
     border-radius: 6px;
@@ -615,15 +615,15 @@
 // ============================================================================
 
 .workflow-bubble__logs {
-  margin-top: $spacing-md;
+  margin-top: common-variables.$spacing-md;
   border-top: 1px solid var(--td-component-border);
-  padding-top: $spacing-md;
+  padding-top: common-variables.$spacing-md;
 }
 
 .workflow-bubble__logs-header {
   display: flex;
   align-items: center;
-  margin-bottom: $spacing-sm;
+  margin-bottom: common-variables.$spacing-sm;
 }
 
 .workflow-bubble__logs-title {
@@ -635,7 +635,7 @@
 .workflow-bubble__logs-list {
   display: flex;
   flex-direction: column;
-  gap: $spacing-sm;
+  gap: common-variables.$spacing-sm;
 }
 
 // ============================================================================
@@ -651,8 +651,8 @@
   &__header {
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
-    padding: $spacing-sm $spacing-md;
+    gap: common-variables.$spacing-sm;
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
     font-size: 12px;
 
     &--clickable {
@@ -687,7 +687,7 @@
   }
 
   &__content {
-    padding: $spacing-sm $spacing-md;
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
     border-top: 1px solid #f5f5f5;
     background: #fafafa;
   }
@@ -703,7 +703,7 @@
   }
 
   &__toggle {
-    margin-top: $spacing-xs;
+    margin-top: common-variables.$spacing-xs;
     padding: 2px 8px;
     font-size: 11px;
     color: var(--td-brand-color);
@@ -719,7 +719,7 @@
   &__args,
   &__data {
     margin: 0;
-    padding: $spacing-sm;
+    padding: common-variables.$spacing-sm;
     font-size: 11px;
     font-family: 'SF Mono', Monaco, monospace;
     background: #ffffff;
@@ -734,13 +734,13 @@
   }
 
   &__error {
-    padding: $spacing-sm;
+    padding: common-variables.$spacing-sm;
     font-size: 12px;
     color: var(--td-error-color-7);
     background: var(--td-error-color-1);
     border: 1px solid var(--td-error-color-2);
     border-radius: 6px;
-    margin-bottom: $spacing-xs;
+    margin-bottom: common-variables.$spacing-xs;
   }
 
   // 不同类型的日志样式

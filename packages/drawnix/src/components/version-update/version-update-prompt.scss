@@ -1,10 +1,10 @@
-@import '../../styles/common-variables';
-@import '../../styles/z-index';
+@use '../../styles/common-variables';
+@use '../../styles/z-index';
 
 .version-update-prompt {
   position: fixed;
   top: 10px;
-  left: calc(var(--aitu-toolbar-right-edge, #{$toolbar-width}) + 10px);
+  left: calc(var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) + 10px);
   right: auto;
   z-index: 1000;
   background-color: var(--td-bg-color-container);
@@ -47,10 +47,10 @@
 @media (max-width: 768px) {
   .version-update-prompt {
     // 移动端放在工具栏下方，距离顶部更远以避免与右上角缩放控件重叠
-    left: calc(var(--aitu-toolbar-right-edge, #{$toolbar-width}) + 8px);
+    left: calc(var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) + 8px);
     top: 52px; // 缩放控件高度约40px + 间距
     max-width: calc(
-      100vw - var(--aitu-toolbar-right-edge, #{$toolbar-width}) - 100px
+      100vw - var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) - 100px
     ); // 预留右侧缩放控件空间
 
     &__content {
@@ -63,10 +63,10 @@
   }
 
   .aitu-toolbar-dock-right .version-update-prompt {
-    left: calc(var(--aitu-toolbar-right-edge, #{$toolbar-width}) + 8px);
+    left: calc(var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) + 8px);
     right: auto;
     max-width: calc(
-      100vw - var(--aitu-toolbar-right-edge, #{$toolbar-width}) - 100px
+      100vw - var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) - 100px
     );
   }
 }
@@ -74,11 +74,11 @@
 /* 更小屏幕 - 进一步压缩 */
 @media (max-width: 480px) {
   .version-update-prompt {
-    left: calc(var(--aitu-toolbar-right-edge, #{$toolbar-width}) + 6px);
+    left: calc(var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) + 6px);
     top: 52px;
     padding: 6px 10px;
     max-width: calc(
-      100vw - var(--aitu-toolbar-right-edge, #{$toolbar-width}) - 80px
+      100vw - var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) - 80px
     );
 
     &__text {
@@ -87,10 +87,10 @@
   }
 
   .aitu-toolbar-dock-right .version-update-prompt {
-    left: calc(var(--aitu-toolbar-right-edge, #{$toolbar-width}) + 6px);
+    left: calc(var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) + 6px);
     right: auto;
     max-width: calc(
-      100vw - var(--aitu-toolbar-right-edge, #{$toolbar-width}) - 80px
+      100vw - var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}) - 80px
     );
   }
 }
@@ -102,7 +102,7 @@
   translate: -50% 0;
   max-width: calc(100vw - 24px);
   box-sizing: border-box;
-  z-index: $z-app-toolbar;
+  z-index: z-index.$z-app-toolbar;
 
   &__content {
     justify-content: center;

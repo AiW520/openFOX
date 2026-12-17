@@ -1,5 +1,5 @@
 @use '../../styles/version-switcher' as version;
-@import '../../styles/z-index.scss';
+@use '../../styles/z-index.scss';
 
 .drawnix--workbench {
   --aitu-canvas-background: #f7f5ef;
@@ -26,7 +26,7 @@
 .workbench-topbar {
   position: absolute;
   inset: 0 0 auto;
-  z-index: $z-unified-toolbar;
+  z-index: z-index.$z-unified-toolbar;
   height: calc(56px + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 20px 0;
   display: flex;
@@ -145,7 +145,7 @@
 @media (max-width: 767px), (pointer: coarse) and (max-width: 1023px) and (max-height: 500px) {
   .workbench-topbar {
     gap: 6px; padding-inline: 8px;
-    &:has(.workbench-actions__toggle[aria-expanded='true']) { z-index: $z-popover; }
+    &:has(.workbench-actions__toggle[aria-expanded='true']) { z-index: z-index.$z-popover; }
     &__brand { min-height: 44px; font-size: 13px; gap: 3px; }
     &__brand svg { display: block; }
     &__version { flex-shrink: 0; height: auto; gap: 0; padding: 0; background: transparent; }

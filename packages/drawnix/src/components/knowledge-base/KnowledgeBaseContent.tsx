@@ -22,12 +22,10 @@ import {
 } from 'lucide-react';
 import { KBUnifiedTree, SYSTEM_SKILL_NOTE_PREFIX } from './KBUnifiedTree';
 import { EXTERNAL_SKILL_NOTE_PREFIX, findExternalSkillById } from '../../constants/skills';
-import { KBNoteEditor } from './KBNoteEditor';
 import { SYSTEM_SKILLS } from '../../constants/skills';
 import { KBTagFilterDropdown } from './KBTagFilterDropdown';
 import { KBTagManagementDialog } from './KBTagManagementDialog';
 import { KBRelatedNotes } from './KBRelatedNotes';
-import { KBKnowledgeExtraction } from './KBKnowledgeExtraction';
 import { KBSortDropdown } from './KBSortDropdown';
 import { useConfirmDialog } from '../dialog/ConfirmDialog';
 import { HoverTip } from '../shared';
@@ -56,6 +54,13 @@ interface KnowledgeBaseContentProps {
   /** 初始打开的笔记 ID，组件挂载后自动定位到该笔记 */
   initialNoteId?: string | null;
 }
+
+const KBNoteEditor = React.lazy(() =>
+  import('./KBNoteEditor').then(({ KBNoteEditor }) => ({ default: KBNoteEditor }))
+);
+const KBKnowledgeExtraction = React.lazy(() =>
+  import('./KBKnowledgeExtraction').then(({ KBKnowledgeExtraction }) => ({ default: KBKnowledgeExtraction }))
+);
 
 const KnowledgeBaseContent: React.FC<KnowledgeBaseContentProps> = ({ initialNoteId }) => {
   // Data state
@@ -1075,22 +1080,24 @@ const KnowledgeBaseContent: React.FC<KnowledgeBaseContentProps> = ({ initialNote
 
         {/* 中间编辑器区域 */}
         <div className="kb-drawer__editor">
-          <KBNoteEditor
-            note={currentNote}
-            allTags={allTags}
-            noteTags={noteTags}
-            readOnly={!!(selectedNoteId && (selectedNoteId.startsWith(SYSTEM_SKILL_NOTE_PREFIX) || selectedNoteId.startsWith(EXTERNAL_SKILL_NOTE_PREFIX)))}
-            isSkillDirectory={
-              !!(currentNote && (
-                directories.find(d => d.id === currentNote.directoryId)?.name === 'Skill'
-                || (selectedNoteId && selectedNoteId.startsWith(SYSTEM_SKILL_NOTE_PREFIX))
-                || (selectedNoteId && selectedNoteId.startsWith(EXTERNAL_SKILL_NOTE_PREFIX))
-              ))
-            }
-            onUpdateNote={handleUpdateNote}
-            onSetNoteTags={handleSetNoteTags}
-            onCreateTag={handleCreateTag}
-          />
+          <React.Suspense fallback={null}>
+            <KBNoteEditor
+              note={currentNote}
+              allTags={allTags}
+              noteTags={noteTags}
+              readOnly={!!(selectedNoteId && (selectedNoteId.startsWith(SYSTEM_SKILL_NOTE_PREFIX) || selectedNoteId.startsWith(EXTERNAL_SKILL_NOTE_PREFIX)))}
+              isSkillDirectory={
+                !!(currentNote && (
+                  directories.find(d => d.id === currentNote.directoryId)?.name === 'Skill'
+                  || (selectedNoteId && selectedNoteId.startsWith(SYSTEM_SKILL_NOTE_PREFIX))
+                  || (selectedNoteId && selectedNoteId.startsWith(EXTERNAL_SKILL_NOTE_PREFIX))
+                ))
+              }
+              onUpdateNote={handleUpdateNote}
+              onSetNoteTags={handleSetNoteTags}
+              onCreateTag={handleCreateTag}
+            />
+          </React.Suspense>
         </div>
 
         {/* 右侧工具面板 */}
@@ -1149,14 +1156,16 @@ const KnowledgeBaseContent: React.FC<KnowledgeBaseContentProps> = ({ initialNote
                       onSelectNote={handleSelectNote}
                     />
                   ) : (
-                    <KBKnowledgeExtraction
-                      key={currentNote.id}
-                      noteId={currentNote.id}
-                      noteContent={currentNote.content}
-                      noteTitle={currentNote.title}
-                      onSaved={() => refreshData()}
-                      onInsertToNote={handleInsertToNote}
-                    />
+                    <React.Suspense fallback={null}>
+                      <KBKnowledgeExtraction
+                        key={currentNote.id}
+                        noteId={currentNote.id}
+                        noteContent={currentNote.content}
+                        noteTitle={currentNote.title}
+                        onSaved={() => refreshData()}
+                        onInsertToNote={handleInsertToNote}
+                      />
+                    </React.Suspense>
                   )}
                 </div>
               </div>

@@ -1,3 +1,4 @@
+@use "sass:meta";
 .canvas-audio-player {
   --canvas-audio-slider-track-height: 5px;
   --canvas-audio-slider-thumb-size: 11px;
@@ -347,7 +348,7 @@
   }
 }
 
-@import './canvas-audio-player-volume';
+@include meta.load-css('canvas-audio-player-volume');
 
 .canvas-audio-player__close {
   grid-area: close;
@@ -457,6 +458,6 @@
   }
 }
 
-@import './canvas-audio-player-playlist';
+@include meta.load-css('canvas-audio-player-playlist');
 
-@import './canvas-audio-player-mobile';
+@include meta.load-css('canvas-audio-player-mobile');

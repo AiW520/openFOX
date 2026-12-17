@@ -4,8 +4,8 @@
  * BEM naming convention with TDesign CSS variables.
  */
 
-@import '../../styles/common-variables';
-@import '../../styles/z-index';
+@use '../../styles/common-variables';
+@use '../../styles/z-index';
 
 // Local Variables
 $drawer-min-width: 375px;
@@ -22,13 +22,13 @@ $drawer-input-max-height: 280px;
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: $z-chat-drawer;
+  z-index: z-index.$z-chat-drawer;
   display: flex;
   flex-direction: column;
   width: max($drawer-min-width, 50vw);
   max-width: var(
     --aitu-toolbar-side-panel-max-width,
-    calc(100vw - #{$toolbar-width})
+    calc(100vw - #{common-variables.$toolbar-width})
   );
   background: #ffffff;
   border-left: 1px solid var(--td-component-border);
@@ -37,8 +37,8 @@ $drawer-input-max-height: 280px;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: transform $animation-duration ease-out, opacity 160ms ease-out,
-    visibility 0s linear $animation-duration;
+  transition: transform common-variables.$animation-duration ease-out, opacity 160ms ease-out,
+    visibility 0s linear common-variables.$animation-duration;
   color-scheme: light; // 强制光照模式配色，防止紫色干扰
 
   &--open {
@@ -46,7 +46,7 @@ $drawer-input-max-height: 280px;
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: transform $animation-duration ease-out, opacity 160ms ease-out;
+    transition: transform common-variables.$animation-duration ease-out, opacity 160ms ease-out;
   }
 
   &--dragging {
@@ -97,11 +97,11 @@ $drawer-input-max-height: 280px;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    padding: $spacing-md $spacing-lg;
+    padding: common-variables.$spacing-md common-variables.$spacing-lg;
     border-bottom: 1px solid #f0f0f0;
     background: rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(12px);
-    gap: $spacing-md;
+    gap: common-variables.$spacing-md;
     position: sticky;
     top: 0;
     z-index: 100;
@@ -112,14 +112,14 @@ $drawer-input-max-height: 280px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 
   &__header-bottom {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: $spacing-md;
+    gap: common-variables.$spacing-md;
     padding: 6px 12px;
     background: rgba(0, 0, 0, 0.03);
     border-radius: 12px;
@@ -235,7 +235,7 @@ $drawer-input-max-height: 280px;
   position: fixed;
   top: 50%;
   right: 0;
-  z-index: $z-chat-drawer-trigger;
+  z-index: z-index.$z-chat-drawer-trigger;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -272,10 +272,10 @@ $drawer-input-max-height: 280px;
 .message-list {
   flex: 1;
   overflow-y: auto;
-  padding: $spacing-lg;
+  padding: common-variables.$spacing-lg;
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
+  gap: common-variables.$spacing-lg;
 
   &__empty {
     display: flex;
@@ -285,14 +285,14 @@ $drawer-input-max-height: 280px;
     height: 100%;
     color: var(--td-text-color-placeholder);
     text-align: center;
-    padding: $spacing-xl;
+    padding: common-variables.$spacing-xl;
   }
 
   &__loading {
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
-    padding: $spacing-md;
+    gap: common-variables.$spacing-sm;
+    padding: common-variables.$spacing-md;
     color: var(--td-text-color-secondary);
   }
 }
@@ -303,7 +303,7 @@ $drawer-input-max-height: 280px;
 
 .message-item {
   display: flex;
-  gap: $spacing-md;
+  gap: common-variables.$spacing-md;
   max-width: 100%;
 
   &--user {
@@ -345,11 +345,11 @@ $drawer-input-max-height: 280px;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
   }
 
   &__bubble {
-    padding: $spacing-md $spacing-lg;
+    padding: common-variables.$spacing-md common-variables.$spacing-lg;
     word-break: break-word;
     white-space: pre-wrap;
     line-height: 1.6;
@@ -358,7 +358,7 @@ $drawer-input-max-height: 280px;
 
   &__actions {
     display: flex;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
     opacity: 0;
     transition: opacity 0.2s ease;
   }
@@ -386,7 +386,7 @@ $drawer-input-max-height: 280px;
   &__error {
     color: var(--td-error-color);
     font-size: 12px;
-    padding: $spacing-sm;
+    padding: common-variables.$spacing-sm;
     background: var(--td-error-color-1);
     border-radius: 4px;
   }
@@ -402,15 +402,15 @@ $drawer-input-max-height: 280px;
 // ============================================================================
 
 .message-input {
-  padding: $spacing-lg;
+  padding: common-variables.$spacing-lg;
   border-top: 1px solid var(--td-component-border);
   background: var(--td-bg-color-container);
 
   &__container {
     display: flex;
     align-items: flex-end;
-    gap: $spacing-md;
-    padding: $spacing-md;
+    gap: common-variables.$spacing-md;
+    padding: common-variables.$spacing-md;
     background: var(--td-bg-color-secondarycontainer);
     border-radius: $border-radius;
     border: 1px solid var(--td-component-border);
@@ -437,7 +437,7 @@ $drawer-input-max-height: 280px;
 
   &__actions {
     display: flex;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
     align-items: center;
   }
 
@@ -495,15 +495,15 @@ $drawer-input-max-height: 280px;
 .attachment-preview {
   display: flex;
   flex-wrap: wrap;
-  gap: $spacing-sm;
-  padding: $spacing-sm 0;
+  gap: common-variables.$spacing-sm;
+  padding: common-variables.$spacing-sm 0;
 
   &__item {
     position: relative;
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
-    padding: $spacing-sm $spacing-md;
+    gap: common-variables.$spacing-sm;
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
     background: var(--td-bg-color-container);
     border: 1px solid var(--td-component-border);
     border-radius: 6px;
@@ -568,7 +568,7 @@ $drawer-input-max-height: 280px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: $spacing-sm $spacing-lg;
+    padding: common-variables.$spacing-sm common-variables.$spacing-lg;
     background: #fafafa;
     border-bottom: 1px solid #f0f0f0;
   }
@@ -597,11 +597,11 @@ $drawer-input-max-height: 280px;
   }
 
   &__items {
-    padding: $spacing-sm;
+    padding: common-variables.$spacing-sm;
   }
 
   &__empty {
-    padding: $spacing-lg;
+    padding: common-variables.$spacing-lg;
     text-align: center;
     color: var(--td-text-color-placeholder);
     font-size: 13px;
@@ -615,8 +615,8 @@ $drawer-input-max-height: 280px;
 .session-item {
   display: flex;
   align-items: center;
-  gap: $spacing-md;
-  padding: $spacing-sm $spacing-md;
+  gap: common-variables.$spacing-md;
+  padding: common-variables.$spacing-sm common-variables.$spacing-md;
   border-radius: 6px;
   cursor: pointer;
   transition: background 0.2s ease;
@@ -744,7 +744,7 @@ $drawer-input-max-height: 280px;
 // 平板及以下 (max-width: 768px) - 全屏抽屉
 @media (max-width: 768px) {
   .chat-drawer {
-    z-index: $z-side-drawer + 3;
+    z-index: z-index.$z-side-drawer + 3;
     width: 100vw !important;
     max-width: 100vw !important;
     border-left: none;
@@ -759,12 +759,12 @@ $drawer-input-max-height: 280px;
     }
 
     &__header {
-      padding: $spacing-sm $spacing-md;
-      padding-top: calc(env(safe-area-inset-top, 0px) + #{$spacing-sm});
+      padding: common-variables.$spacing-sm common-variables.$spacing-md;
+      padding-top: calc(env(safe-area-inset-top, 0px) + #{common-variables.$spacing-sm});
     }
 
     &__header-top {
-      gap: $spacing-xs;
+      gap: common-variables.$spacing-xs;
     }
 
     &__title {
@@ -789,7 +789,7 @@ $drawer-input-max-height: 280px;
 
   // 消息列表调整
   .chat-messages-list {
-    padding: $spacing-md;
+    padding: common-variables.$spacing-md;
   }
 
   .chat-message {
@@ -798,8 +798,8 @@ $drawer-input-max-height: 280px;
 
   // 输入区域调整
   .enhanced-chat-input {
-    padding: $spacing-sm $spacing-md;
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + #{$spacing-sm});
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + #{common-variables.$spacing-sm});
     max-height: min(42vh, 260px);
 
     .ai-input-composer-shell--drawer {
@@ -824,13 +824,13 @@ $drawer-input-max-height: 280px;
 @media (max-width: 640px) {
   .chat-drawer {
     &__header {
-      padding: $spacing-xs $spacing-sm;
-      gap: $spacing-xs;
+      padding: common-variables.$spacing-xs common-variables.$spacing-sm;
+      gap: common-variables.$spacing-xs;
     }
 
     &__header-bottom {
       padding: 4px 8px;
-      gap: $spacing-xs;
+      gap: common-variables.$spacing-xs;
     }
 
     &__title {
@@ -848,7 +848,7 @@ $drawer-input-max-height: 280px;
     max-height: 50vh;
 
     &__header {
-      padding: $spacing-xs $spacing-md;
+      padding: common-variables.$spacing-xs common-variables.$spacing-md;
     }
 
     &__new-btn {
@@ -858,7 +858,7 @@ $drawer-input-max-height: 280px;
   }
 
   .session-item {
-    padding: $spacing-xs $spacing-sm;
+    padding: common-variables.$spacing-xs common-variables.$spacing-sm;
 
     &__title {
       font-size: 12px;
@@ -867,12 +867,12 @@ $drawer-input-max-height: 280px;
 
   // 消息样式调整
   .chat-messages-list {
-    padding: $spacing-sm;
-    gap: $spacing-md;
+    padding: common-variables.$spacing-sm;
+    gap: common-variables.$spacing-md;
   }
 
   .chat-message-content {
-    padding: $spacing-sm $spacing-md;
+    padding: common-variables.$spacing-sm common-variables.$spacing-md;
     font-size: 13px;
   }
 
@@ -888,7 +888,7 @@ $drawer-input-max-height: 280px;
 
   // 输入区域更紧凑
   .enhanced-chat-input {
-    padding: $spacing-xs $spacing-sm;
+    padding: common-variables.$spacing-xs common-variables.$spacing-sm;
     max-height: min(46vh, 220px);
 
     .ai-input-composer-shell--drawer {
@@ -904,9 +904,9 @@ $drawer-input-max-height: 280px;
     }
 
     &__selection {
-      gap: $spacing-xs;
-      padding-bottom: $spacing-xs;
-      margin-bottom: $spacing-xs;
+      gap: common-variables.$spacing-xs;
+      padding-bottom: common-variables.$spacing-xs;
+      margin-bottom: common-variables.$spacing-xs;
     }
 
     &__selection-item {
@@ -1010,17 +1010,17 @@ $drawer-input-max-height: 280px;
 .chat-messages-list {
   flex: 1;
   overflow-y: auto;
-  padding: $spacing-lg;
+  padding: common-variables.$spacing-lg;
   padding-right: 0;
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
+  gap: common-variables.$spacing-lg;
 }
 
 .chat-message {
   display: flex;
   flex-wrap: wrap;
-  gap: $spacing-md;
+  gap: common-variables.$spacing-md;
   max-width: 90%;
   padding: 0 !important;
 
@@ -1086,7 +1086,7 @@ $drawer-input-max-height: 280px;
 }
 
 .chat-message-content {
-  padding: $spacing-md $spacing-lg;
+  padding: common-variables.$spacing-md common-variables.$spacing-lg;
   font-size: 14px;
   line-height: 1.6;
   color: var(--td-text-color-primary);
@@ -1101,7 +1101,7 @@ $drawer-input-max-height: 280px;
 
   // Markdown styles
   p {
-    margin: 0 0 $spacing-sm;
+    margin: 0 0 common-variables.$spacing-sm;
 
     &:last-child {
       margin-bottom: 0;
@@ -1109,8 +1109,8 @@ $drawer-input-max-height: 280px;
   }
 
   pre {
-    margin: $spacing-md 0;
-    padding: $spacing-md;
+    margin: common-variables.$spacing-md 0;
+    padding: common-variables.$spacing-md;
     background: var(--td-bg-color-page);
     border-radius: 8px;
     overflow-x: auto;
@@ -1132,13 +1132,13 @@ $drawer-input-max-height: 280px;
 
   ul,
   ol {
-    margin: $spacing-sm 0;
-    padding-left: $spacing-xl;
+    margin: common-variables.$spacing-sm 0;
+    padding-left: common-variables.$spacing-xl;
   }
 
   blockquote {
-    margin: $spacing-md 0;
-    padding-left: $spacing-md;
+    margin: common-variables.$spacing-md 0;
+    padding-left: common-variables.$spacing-md;
     border-left: 3px solid var(--td-brand-color);
     color: var(--td-text-color-secondary);
   }
@@ -1190,8 +1190,8 @@ $drawer-input-max-height: 280px;
 .chat-loading {
   display: flex;
   align-items: center;
-  gap: $spacing-sm;
-  padding: $spacing-lg;
+  gap: common-variables.$spacing-sm;
+  padding: common-variables.$spacing-lg;
   color: var(--td-text-color-secondary);
   font-size: 14px;
 
@@ -1224,11 +1224,11 @@ $drawer-input-max-height: 280px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: $spacing-xl;
+  padding: common-variables.$spacing-xl;
   text-align: center;
 
   h3 {
-    margin: 0 0 $spacing-sm;
+    margin: 0 0 common-variables.$spacing-sm;
     font-size: 18px;
     font-weight: 600;
     color: var(--td-text-color-primary);
@@ -1242,7 +1242,7 @@ $drawer-input-max-height: 280px;
 }
 
 .chat-input {
-  padding: $spacing-lg $spacing-xl;
+  padding: common-variables.$spacing-lg common-variables.$spacing-xl;
   border-top: 1px solid var(--td-component-border);
   background: var(--td-bg-color-container);
 }
@@ -1250,7 +1250,7 @@ $drawer-input-max-height: 280px;
 .chat-input-form {
   display: flex;
   align-items: flex-end;
-  gap: $spacing-md;
+  gap: common-variables.$spacing-md;
   background: var(--td-bg-color-container);
   border-radius: 16px;
   padding: 8px;
@@ -1332,7 +1332,7 @@ $drawer-input-max-height: 280px;
   flex-shrink: 0;
   max-height: $drawer-input-max-height;
   max-height: min(36vh, #{$drawer-input-max-height});
-  padding: $spacing-md $spacing-lg;
+  padding: common-variables.$spacing-md common-variables.$spacing-lg;
   border-top: 1px solid var(--td-component-border);
   background: #ffffff;
   overflow-y: auto;
@@ -1393,7 +1393,7 @@ $drawer-input-max-height: 280px;
   &__selection {
     display: flex;
     flex-wrap: wrap;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
     padding: 0 2px;
     margin: 0;
     border-bottom: none;
@@ -1486,8 +1486,8 @@ $drawer-input-max-height: 280px;
 // Mermaid Renderer Styles
 .mermaid-renderer {
   position: relative;
-  margin: $spacing-md 0;
-  padding: $spacing-lg;
+  margin: common-variables.$spacing-md 0;
+  padding: common-variables.$spacing-lg;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-border);
   border-radius: $border-radius;
@@ -1503,7 +1503,7 @@ $drawer-input-max-height: 280px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: $spacing-xl;
+    padding: common-variables.$spacing-xl;
     color: var(--td-text-color-placeholder);
     font-size: 14px;
   }
@@ -1530,8 +1530,8 @@ $drawer-input-max-height: 280px;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    margin-top: $spacing-md;
-    padding: $spacing-sm;
+    margin-top: common-variables.$spacing-md;
+    padding: common-variables.$spacing-sm;
     color: var(--td-text-color-placeholder);
     font-size: 12px;
     opacity: 0;
@@ -1558,12 +1558,12 @@ $drawer-input-max-height: 280px;
 
     strong {
       display: block;
-      margin-bottom: $spacing-sm;
+      margin-bottom: common-variables.$spacing-sm;
     }
 
     pre {
-      margin: $spacing-sm 0;
-      padding: $spacing-sm;
+      margin: common-variables.$spacing-sm 0;
+      padding: common-variables.$spacing-sm;
       background: var(--td-bg-color-container);
       border-radius: 4px;
       font-size: 12px;
@@ -1571,13 +1571,13 @@ $drawer-input-max-height: 280px;
     }
 
     details {
-      margin-top: $spacing-md;
+      margin-top: common-variables.$spacing-md;
 
       summary {
         cursor: pointer;
         color: var(--td-text-color-secondary);
         font-size: 12px;
-        padding: $spacing-sm;
+        padding: common-variables.$spacing-sm;
 
         &:hover {
           color: var(--td-text-color-primary);
@@ -1590,7 +1590,7 @@ $drawer-input-max-height: 280px;
 // Mermaid Preview Dialog Styles
 .mermaid-preview-dialog {
   .t-dialog__body {
-    padding: $spacing-xl;
+    padding: common-variables.$spacing-xl;
     max-height: 80vh;
     overflow: auto;
     background: var(--td-bg-color-container);

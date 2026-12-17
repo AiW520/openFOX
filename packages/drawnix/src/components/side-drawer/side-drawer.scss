@@ -4,8 +4,8 @@
  * 通用侧边抽屉样式
  */
 
-@import '../../styles/_common-variables.scss';
-@import '../../styles/z-index.scss';
+@use '../../styles/_common-variables.scss';
+@use '../../styles/z-index.scss';
 
 // ============================================================================
 // Variables
@@ -29,7 +29,7 @@ $drawer-width-wide: min(1024px, 50vw);
   border-right: none; // 移除右侧边框，由阴影替代
   box-shadow: 8px 0 32px rgba(0, 0, 0, 0.08); // 增强阴影
   border-radius: 0 16px 16px 0; // 右侧增加圆角
-  transition: transform $animation-duration cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform common-variables.$animation-duration cubic-bezier(0.4, 0, 0.2, 1);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
   overflow: hidden;
@@ -40,17 +40,17 @@ $drawer-width-wide: min(1024px, 50vw);
 
   &--toolbar-right {
     left: 0;
-    z-index: $z-side-drawer;
+    z-index: z-index.$z-side-drawer;
     max-width: var(
       --aitu-toolbar-side-panel-max-width,
-      calc(100vw - #{$toolbar-width})
+      calc(100vw - #{common-variables.$toolbar-width})
     );
     transform: translateX(-100%);
     box-shadow: 16px 0 48px rgba(0, 0, 0, 0.08);
 
     &.side-drawer--open {
-      transform: translateX(var(--aitu-toolbar-right-edge, #{$toolbar-width}));
-      box-shadow: calc(-1 * var(--aitu-toolbar-right-edge, #{$toolbar-width})) 0
+      transform: translateX(var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width}));
+      box-shadow: calc(-1 * var(--aitu-toolbar-right-edge, #{common-variables.$toolbar-width})) 0
           0 0 var(--td-bg-color-container),
         16px 0 48px rgba(0, 0, 0, 0.08);
     }
@@ -58,7 +58,7 @@ $drawer-width-wide: min(1024px, 50vw);
     // 移动端适配：抽屉从屏幕左边缘开始
     @media (max-width: 768px) {
       left: 0;
-      z-index: $z-side-drawer + 2; // Cover the floating toolbar when the drawer starts at the screen edge.
+      z-index: z-index.$z-side-drawer + 2; // Cover the floating toolbar when the drawer starts at the screen edge.
       max-width: 100vw;
       transform: translateX(-100%);
 
@@ -71,7 +71,7 @@ $drawer-width-wide: min(1024px, 50vw);
   // 屏幕左边缘（TaskQueuePanel）
   &--screen-left {
     left: 0;
-    z-index: $z-task-queue-panel;
+    z-index: z-index.$z-task-queue-panel;
     transform: translateX(-100%);
     box-shadow: 8px 0 24px rgba(0, 0, 0, 0.06);
 
@@ -115,18 +115,18 @@ $drawer-width-wide: min(1024px, 50vw);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: $spacing-lg $spacing-md;
+    padding: common-variables.$spacing-lg common-variables.$spacing-md;
     flex-shrink: 0;
 
     .side-drawer--toolbar-right & {
-      padding-left: $spacing-lg; // 稍微多一点
+      padding-left: common-variables.$spacing-lg; // 稍微多一点
     }
   }
 
   &__header-left {
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
     flex: 1;
     min-width: 0;
   }
@@ -134,7 +134,7 @@ $drawer-width-wide: min(1024px, 50vw);
   &__header-right {
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
+    gap: common-variables.$spacing-sm;
     flex-shrink: 0;
   }
 
@@ -191,13 +191,13 @@ $drawer-width-wide: min(1024px, 50vw);
   // ========================================
 
   &__filter {
-    padding: 0 $spacing-md $spacing-md;
+    padding: 0 common-variables.$spacing-md common-variables.$spacing-md;
     border-bottom: 1px solid var(--td-component-border);
     flex-shrink: 0;
     background: transparent;
 
     .side-drawer--toolbar-right & {
-      padding-left: $spacing-lg;
+      padding-left: common-variables.$spacing-lg;
     }
 
     .t-input {
@@ -228,7 +228,7 @@ $drawer-width-wide: min(1024px, 50vw);
     overflow-x: hidden;
 
     .side-drawer--toolbar-right & {
-      padding-left: $spacing-md;
+      padding-left: common-variables.$spacing-md;
     }
 
     // 自定义滚动条样式 - 更窄更贴边
@@ -258,8 +258,8 @@ $drawer-width-wide: min(1024px, 50vw);
   &__footer {
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
-    padding: $spacing-md;
+    gap: common-variables.$spacing-sm;
+    padding: common-variables.$spacing-md;
     border-top: 1px solid var(--td-component-border);
     flex-shrink: 0;
     background: var(--td-bg-color-container, #fff);
@@ -276,7 +276,7 @@ $drawer-width-wide: min(1024px, 50vw);
     right: 0;
     bottom: 0;
     background: rgba(0, 0, 0, 0.3);
-    z-index: $z-task-queue-panel - 1;
+    z-index: z-index.$z-task-queue-panel - 1;
     cursor: pointer;
   }
 
@@ -290,7 +290,7 @@ $drawer-width-wide: min(1024px, 50vw);
 
   @media (max-width: 768px) {
     &__header {
-      padding: $spacing-md $spacing-sm;
+      padding: common-variables.$spacing-md common-variables.$spacing-sm;
     }
 
     &__title {
@@ -298,11 +298,11 @@ $drawer-width-wide: min(1024px, 50vw);
     }
 
     &__filter {
-      padding: 0 $spacing-sm $spacing-sm;
+      padding: 0 common-variables.$spacing-sm common-variables.$spacing-sm;
     }
 
     &__content {
-      padding-left: $spacing-sm;
+      padding-left: common-variables.$spacing-sm;
     }
   }
 
@@ -362,8 +362,8 @@ $drawer-width-wide: min(1024px, 50vw);
   visibility: hidden;
   pointer-events: none;
   box-shadow: -16px 0 48px rgba(0, 0, 0, 0.08);
-  transition: transform $animation-duration cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 140ms ease-out, visibility 0s linear $animation-duration;
+  transition: transform common-variables.$animation-duration cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 140ms ease-out, visibility 0s linear common-variables.$animation-duration;
 
   &.side-drawer--open {
     transform: translateX(var(--aitu-toolbar-drawer-left));
@@ -372,7 +372,7 @@ $drawer-width-wide: min(1024px, 50vw);
     pointer-events: auto;
     box-shadow: 100vw 0 0 100vw var(--td-bg-color-container),
       -16px 0 48px rgba(0, 0, 0, 0.08);
-    transition: transform $animation-duration cubic-bezier(0.4, 0, 0.2, 1),
+    transition: transform common-variables.$animation-duration cubic-bezier(0.4, 0, 0.2, 1),
       opacity 140ms ease-out;
   }
 
