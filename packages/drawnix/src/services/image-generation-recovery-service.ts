@@ -918,7 +918,8 @@ export class ImageGenerationRecoveryService {
 
         const parsed = this.parseResponse(
           await readLimitedJson(response, controller.signal),
-          task.requestId
+          task.requestId,
+          isOpenFoxImageApiBaseUrl(plan.provider.baseUrl)
         );
         if (parsed.type === 'processing') {
           return parsed;
@@ -1014,7 +1015,11 @@ export class ImageGenerationRecoveryService {
     return prepared;
   }
 
-  private parseResponse(payload: unknown, requestId: string): PollOutcome {
+  private parseResponse(
+    payload: unknown,
+    requestId: string,
+    allowServerGeneratedRequestId = false
+  ): PollOutcome {
     const object = asRecord(payload);
     const status = normalizeRequiredString(object?.status);
     if (!object || !status) {
@@ -1025,7 +1030,11 @@ export class ImageGenerationRecoveryService {
       if (echoedRequestId === undefined || echoedRequestId === null) {
         continue;
       }
-      if (normalizeRequestId(echoedRequestId) !== requestId) {
+      const normalizedRequestId = normalizeRequestId(echoedRequestId);
+      if (
+        !normalizedRequestId ||
+        (normalizedRequestId !== requestId && !allowServerGeneratedRequestId)
+      ) {
         return { type: 'processing' };
       }
     }

@@ -18,9 +18,8 @@ export async function lookupOriginalImage(route: ImageLookupRoute, requestId: st
     if (response.status === 404) continue;
     if (!response.ok) throw new Error(`找回查询失败（${response.status}），请检查原渠道和 Key`);
     const payload = await response.json();
-    for (const id of [payload.request_id, payload.requestId]) {
-      if (id && id !== requestId && id !== upstreamId) throw new Error('查询结果与原任务不匹配');
-    }
+    // OpenFox resolves the client X-Request-Id alias under the authenticated
+    // token, then returns its own server-generated request_id.
     if (payload.status === 'failed') throw new Error('供应商确认原任务失败，暂无可找回的图片');
     if (['processing', 'processing_or_not_found', 'unknown', 'unavailable'].includes(payload.status)) continue;
     if (payload.status !== 'succeeded' || !Array.isArray(payload.data)) throw new Error('查询结果格式不支持，未重新生成');
