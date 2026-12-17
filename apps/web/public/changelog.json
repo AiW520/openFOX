@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "version": "1.1.52",
+      "date": "2026-12-17",
+      "changes": {
+        "features": [
+          "remove PPT features (#6)",
+          "提升双画布体验并完善主题优化"
+        ],
+        "fixes": [
+          "accept OpenFox image result aliases (#9)",
+          "保留 API 地址并统一双画布媒体请求路径"
+        ],
+        "improvements": [
+          "release OpenFox 1.1.51 with both canvas themes on the live site",
+          "release OpenFox 1.1.50",
+          "修复图片下载失败后的 API 原图找回 (#8)"
+        ]
+      },
+      "type": "patch",
+      "highlights": "remove PPT features (#6)"
+    },
+    {
       "version": "1.1.51",
       "date": "2026-12-16",
       "changes": {
@@ -703,19 +724,6 @@
       },
       "type": "patch",
       "highlights": "修复 PPT 讲解视频模型路由与生图复用"
-    },
-    {
-      "version": "1.1.1",
-      "date": "2026-08-26",
-      "changes": {
-        "features": [],
-        "fixes": [],
-        "improvements": [
-          "功能：新增可恢复的 PPT 讲解视频工作流 (#231)"
-        ]
-      },
-      "type": "patch",
-      "highlights": "构建修复与稳定性改进"
     }
   ]
 }

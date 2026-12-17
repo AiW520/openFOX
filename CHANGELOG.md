@@ -1,3 +1,28 @@
+## 1.1.52 (2026-12-17)
+
+### 🚀 Features
+
+- remove PPT features (#6) ([5551f07](https://github.com/ljquan/opentu/commit/5551f07))
+- 提升双画布体验并完善主题优化 ([d131156](https://github.com/ljquan/opentu/commit/d131156))
+
+### 🩹 Fixes
+
+- accept OpenFox image result aliases (#9) ([d13841e](https://github.com/ljquan/opentu/commit/d13841e))
+- 保留 API 地址并统一双画布媒体请求路径 ([000ac05](https://github.com/ljquan/opentu/commit/000ac05))
+
+### 🔧 Chores
+
+- release OpenFox 1.1.51 with both canvas themes on the live site ([fc3440e](https://github.com/ljquan/opentu/commit/fc3440e))
+- release OpenFox 1.1.50 ([90825cc](https://github.com/ljquan/opentu/commit/90825cc))
+- 修复图片下载失败后的 API 原图找回 (#8) ([27f25f4](https://github.com/ljquan/opentu/commit/27f25f4))
+- test(canvas): remove retired PPT expectations (#7) ([3176448](https://github.com/ljquan/opentu/commit/3176448))
+
+### ❤️  Thank You
+
+- Liang <13642533686@163.com>
+- 李泓震 <15900797+AiW520@user.noreply.gitee.com>
+- liang0726 <13642533686@163.com>
+
 ## 1.1.51 (2026-12-16)
 
 - [新增] 自由画布和工作流画布共享海湾蓝、松石青、鸢尾紫、玫瑰粉和石墨灰五款主题色，画布背景、网格和工具栏随选择更新。
