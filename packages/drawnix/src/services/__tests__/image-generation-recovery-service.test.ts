@@ -249,6 +249,41 @@ describe('image generation recovery service', () => {
     );
   });
 
+  it('accepts the OpenFox server request ID when queried by the client task ID', async () => {
+    const plan = createPlan();
+    plan.provider.baseUrl = 'https://api.aiw520.com/v1';
+    const fetcher = vi.fn(async () =>
+      Response.json({
+        status: 'succeeded',
+        request_id: 'server-generated-id',
+        data: [{ url: 'https://images.example.com/openfox-result.png' }],
+      })
+    );
+    const onSucceeded = vi.fn();
+    const service = new ImageGenerationRecoveryService({
+      fetcher,
+      resolveInvocationPlan: vi.fn(() => plan),
+      jitterRatio: 0,
+    });
+
+    service.start(
+      createTask('client-task-id', 'client-task-id', Date.now(), plan),
+      { onSucceeded, onFailed: vi.fn() }
+    );
+    await vi.waitFor(() => expect(onSucceeded).toHaveBeenCalledTimes(1));
+
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe(
+      'https://api.aiw520.com/v1/images/generations/result?request_id=client-task-id'
+    );
+    expect(onSucceeded).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 'client-task-id',
+        url: 'https://images.example.com/openfox-result.png',
+      }),
+      expect.any(AbortSignal)
+    );
+  });
+
   it('queries a main Tuzi task directly after page recovery', async () => {
     vi.stubGlobal('location', new URL('https://opentu.ai'));
     const plan = createPlan();

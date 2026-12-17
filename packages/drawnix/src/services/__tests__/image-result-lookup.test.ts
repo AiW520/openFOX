@@ -21,11 +21,26 @@ describe('original image lookup without generation or image proxying', () => {
     expect(await lookupOriginalImage(route, 'local')).toEqual([]);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+
+  it('accepts the server request ID returned for a client task ID lookup', async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({
+      status: 'succeeded', request_id: 'server-generated-id',
+      data: [{ url: 'https://cdn.example/image.png' }],
+    }));
+    vi.stubGlobal('fetch', fetcher);
+    expect(await lookupOriginalImage(route, 'client-task-id')).toEqual([
+      'https://cdn.example/image.png',
+    ]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[0]).toBe(
+      'https://api.aiw520.com/coding/v1/images/generations/result?request_id=client-task-id'
+    );
+  });
+
   it.each([
-    { status: 'succeeded', request_id: 'another-user', data: [{ url: 'https://cdn.example/image.png' }] },
     { status: 'succeeded', data: [{ b64_json: 'image' }, { url: 'data:image/png;base64,AAAA' }] },
     { status: 'succeeded', data: [{ url: 'https://user:secret@cdn.example/image.png' }] },
-  ])('rejects mismatched tasks and images without a safe direct URL', async payload => {
+  ])('rejects successful results without a safe direct URL', async payload => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(payload)));
     await expect(lookupOriginalImage(route, 'local')).rejects.toThrow();
   });
