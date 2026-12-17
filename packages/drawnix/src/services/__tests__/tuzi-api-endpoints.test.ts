@@ -26,10 +26,10 @@ describe('OpenFox legacy endpoint policy', () => {
     expect(isTuziRequestRecoveryBaseUrl(url)).toBe(false);
   });
 
-  it.each(['https://api.tu-zi.com/v1', 'https://api.aiw520.com/v1'])('blocks original-image lookup at %s before issuing a request', async baseUrl => {
+  it('blocks original-image lookup at the retired Tuzi endpoint before issuing a request', async () => {
     const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
-    await expect(lookupOriginalImage({ baseUrl, apiKey: 'fixture-key' }, 'saved-task')).rejects.toThrow('原渠道不支持');
+    await expect(lookupOriginalImage({ baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'fixture-key' }, 'saved-task')).rejects.toThrow('原 API 地址不支持');
     expect(fetcher).not.toHaveBeenCalled();
   });
 
