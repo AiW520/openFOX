@@ -59,7 +59,7 @@ export const SunoV2Page: React.FC<Props> = ({ record, model, modelRef, models, o
   const profileId = modelRef?.profileId || sourceModel?.sourceProfileId || '';
   const plan = resolveInvocationPlanFromRoute('audio', modelRef || model);
   const selectedInCatalog = models.some((item) => item.id === model && (!profileId || item.sourceProfileId === profileId));
-  const available = !!action?.supported && selectedInCatalog && !!plan && plan.binding.protocol === 'tuzi.suno.v2';
+  const available = !!action?.supported && selectedInCatalog && !!plan && plan.binding.protocol === 'suno.v2';
   const resources = Array.from(new Map((record.sunoV2Results || [])
     .flatMap((item) => item.result.resources)
     .map((resource) => [`${resource.profileId}:${resource.kind}:${resource.id}`, resource])).values());

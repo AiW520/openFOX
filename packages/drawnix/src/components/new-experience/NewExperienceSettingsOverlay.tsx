@@ -9,7 +9,6 @@ import { useCompactScreen } from '../../hooks/use-compact-screen';
 
 export interface NewExperienceSettingsOverlayProps {
   onClose: () => void;
-  initialView?: 'tuzi-account' | 'providers';
 }
 
 /**
@@ -19,7 +18,6 @@ export interface NewExperienceSettingsOverlayProps {
  */
 export function NewExperienceSettingsOverlay({
   onClose,
-  initialView = 'tuzi-account',
 }: NewExperienceSettingsOverlayProps) {
   const compactScreen = useCompactScreen();
   const [appState, setAppState] = useState<DrawnixState>(() => ({
@@ -52,7 +50,6 @@ export function NewExperienceSettingsOverlay({
     <DrawnixContext.Provider value={contextValue}>
       <SettingsDialog
         container={typeof document === 'undefined' ? null : document.body}
-        initialView={initialView}
       />
     </DrawnixContext.Provider>
   );

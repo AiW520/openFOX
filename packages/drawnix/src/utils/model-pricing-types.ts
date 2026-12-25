@@ -1,14 +1,3 @@
-/** tuzi-api /api/pricing 响应中单个模型在某分组下的价格配置 */
-export interface PricingGroupPrice {
-  quota_type: number;
-  model_ratio: number;
-  model_completion_ratio: number;
-  model_price: number;
-  model_cache_ratio: number;
-  model_create_cache_ratio: number;
-}
-
-/** tuzi-api /api/pricing 响应中的模型信息 */
 export interface PricingEndpointInfo {
   transport?: string;
   async?: boolean;
@@ -23,24 +12,6 @@ export interface PricingEndpointInfo {
   request_template?: unknown;
 }
 
-export interface PricingModelInfo {
-  model_name: string;
-  category?: string;
-  owned_by?: string;
-  description?: string;
-  tags: string;
-  /** 嵌套结构: group_name → sub_group → price */
-  price_info: Record<string, Record<string, PricingGroupPrice>>;
-  enable_groups: string[];
-  endpoints?: Record<string, PricingEndpointInfo>;
-}
-
-/** tuzi-api /api/pricing 响应中的分组信息 */
-export interface PricingGroupInfo {
-  GroupRatio: number;
-  DisplayName: string;
-}
-
 export interface NewApiPricingGroupInfo {
   GroupRatio?: number;
   DisplayName?: string;
@@ -48,15 +19,6 @@ export interface NewApiPricingGroupInfo {
   group_ratio?: number;
   name?: string;
   display_name?: string;
-}
-
-/** tuzi-api /api/pricing 完整响应 */
-export interface TuziPricingApiResponse {
-  success: boolean;
-  data: {
-    group_info: Record<string, PricingGroupInfo>;
-    model_info: PricingModelInfo[];
-  };
 }
 
 /** new-api /api/pricing 响应中的模型信息 */
@@ -84,11 +46,10 @@ export interface NewApiPricingModelInfo {
   /** 兼容旧文档中的单数字段 */
   enable_group?: string[];
   supported_endpoint_types?: Array<string | number>;
-  /** business.tu-zi.com 会把 endpoint 元信息直接放在模型下 */
   endpoints?: Record<string, PricingEndpointInfo | string>;
 }
 
-/** business.tu-zi.com /api/pricing 中按分组覆盖的模型价格表 */
+/** /api/pricing 中按分组覆盖的模型价格表 */
 export interface NewApiGroupModelPricing {
   quota_type?: Record<string, number>;
   model_quota_type?: Record<string, number>;
@@ -114,7 +75,7 @@ export interface NewApiPricingApiResponse {
   vendors?: Array<{ id: number; name: string }>;
 }
 
-export type PricingApiResponse = TuziPricingApiResponse | NewApiPricingApiResponse;
+export type PricingApiResponse = NewApiPricingApiResponse;
 
 /** 计算后的单个模型价格（已转换为 CNY） */
 export interface ModelPrice {

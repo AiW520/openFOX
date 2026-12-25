@@ -50,7 +50,7 @@ describe('GPT Image 2.6 task columns', () => {
       usesGPTImage26ResultColumns({
         params: {
           model: 'other',
-          modelRef: { profileId: 'tuzi', modelId: 'gpt-image-2.6' },
+          modelRef: { profileId: 'provider-a', modelId: 'gpt-image-2.6' },
           prompt: '',
         },
         result,

@@ -604,7 +604,7 @@ describe('task-queue-service image edit retry persistence', () => {
         prompt: 'Recover without a second POST',
         model: 'gpt-image-2',
         modelRef: {
-          profileId: 'tuzi-profile',
+          profileId: 'profile-a',
           modelId: 'gpt-image-2',
         },
         size: '1x1',
@@ -636,10 +636,10 @@ describe('task-queue-service image edit retry persistence', () => {
     ]);
     const actualInvocationRoute: Task['invocationRoute'] = {
       operation: 'image',
-      providerProfileId: 'tuzi-profile',
+      providerProfileId: 'profile-a',
       modelId: 'gpt-image-2',
       binding: {
-        id: 'tuzi-image-edit',
+        id: 'provider-image-edit',
         protocol: 'openai.images.edits',
         submitPath: '/images/edits',
         baseUrlStrategy: 'ensure-v1',

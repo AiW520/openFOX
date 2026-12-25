@@ -63,10 +63,6 @@ export type DrawerGenerationSubmitter = (
   params: DrawerGenerationSubmitParams
 ) => Promise<void>;
 
-export type DrawerGenerationCredentialGate = (
-  params: DrawerGenerationSubmitParams
-) => Promise<boolean>;
-
 interface ChatDrawerContextValue {
   chatDrawerRef: MutableRefObject<ChatDrawerRef | null>;
   /** 注册重试处理器 */
@@ -98,14 +94,6 @@ interface ChatDrawerContextValue {
   submitGenerationFromDrawer: (
     params: DrawerGenerationSubmitParams
   ) => Promise<boolean>;
-  /** 注册由抽屉负责的生成凭据引导 */
-  registerGenerationCredentialGate: (
-    gate: DrawerGenerationCredentialGate | null
-  ) => void;
-  /** 将缺少凭据的生成请求交给抽屉暂存并引导配置 */
-  submitGenerationWithCredentialGate: (
-    params: DrawerGenerationSubmitParams
-  ) => Promise<boolean>;
   /** 根据任务队列事件同步已有工作流消息 */
   syncWorkflowTaskUpdate: (task: Task) => boolean;
   /** 获取当前会话 ID */
@@ -134,8 +122,6 @@ export const ChatDrawerProvider: React.FC<ChatDrawerProviderProps> = ({
   const generationSubmitterRef = useRef<DrawerGenerationSubmitter | null>(null);
   const [generationSubmitterReady, setGenerationSubmitterReady] =
     useState(false);
-  const generationCredentialGateRef =
-    useRef<DrawerGenerationCredentialGate | null>(null);
   const [selectedContent, setSelectedContent] = useState<SelectedContentItem[]>(
     []
   );
@@ -177,23 +163,6 @@ export const ChatDrawerProvider: React.FC<ChatDrawerProviderProps> = ({
     []
   );
 
-  const registerGenerationCredentialGate = useCallback(
-    (gate: DrawerGenerationCredentialGate | null) => {
-      generationCredentialGateRef.current = gate;
-    },
-    []
-  );
-
-  const submitGenerationWithCredentialGate = useCallback(
-    async (params: DrawerGenerationSubmitParams) => {
-      if (!generationCredentialGateRef.current) {
-        return false;
-      }
-      return generationCredentialGateRef.current(params);
-    },
-    []
-  );
-
   const syncWorkflowTaskUpdate = useCallback((task: Task) => {
     return chatDrawerRef.current?.syncWorkflowTaskUpdate(task) ?? false;
   }, []);
@@ -217,8 +186,6 @@ export const ChatDrawerProvider: React.FC<ChatDrawerProviderProps> = ({
         registerGenerationSubmitter,
         generationSubmitterReady,
         submitGenerationFromDrawer,
-        registerGenerationCredentialGate,
-        submitGenerationWithCredentialGate,
         syncWorkflowTaskUpdate,
         getActiveSessionId,
       }}
@@ -257,8 +224,6 @@ export function useChatDrawerControl() {
     registerGenerationSubmitter,
     generationSubmitterReady,
     submitGenerationFromDrawer,
-    registerGenerationCredentialGate,
-    submitGenerationWithCredentialGate,
     syncWorkflowTaskUpdate,
     getActiveSessionId,
   } = useChatDrawer();
@@ -327,10 +292,6 @@ export function useChatDrawerControl() {
     generationSubmitterReady,
     /** 从抽屉提交生成任务 */
     submitGenerationFromDrawer,
-    /** 注册由抽屉负责的生成凭据引导 */
-    registerGenerationCredentialGate,
-    /** 将缺少凭据的生成请求交给抽屉暂存并引导配置 */
-    submitGenerationWithCredentialGate,
     /** 根据任务队列事件同步已有工作流消息 */
     syncWorkflowTaskUpdate,
     /** 获取当前会话 ID */

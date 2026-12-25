@@ -22,7 +22,6 @@ import {
 } from '../constants/model-config';
 import { DEFAULT_MODEL_API_BASE_URL, normalizeModelApiBaseUrl, isSavedOpenFoxBaseUrl } from './provider-base-url';
 import { resolveOpenFoxMediaEndpoint } from '../constants/openfox-media-endpoints';
-import { isTuziCompatibleBaseUrl } from '../services/provider-routing/tuzi-api-endpoints';
 import {
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
   geminiSettings,
@@ -44,8 +43,6 @@ import {
   publisherAwareFetch,
   PUBLISHER_CREDENTIAL_MARKER,
 } from '../services/publisher-transport';
-import { isTuziEmbeddedMode } from '../services/tuzi-embedded-config';
-import { hasTuziSystemToken } from '../services/tuzi-token-auth';
 import { isSunoV2Model } from '../services/suno-v2';
 import type { ProviderPricingCache } from './model-pricing-types';
 
@@ -1148,7 +1145,7 @@ function createManualBinding(
       : model.type === 'video'
       ? 'openai.async.task'
       : model.type === 'audio'
-      ? 'tuzi.suno.music.task'
+      ? 'suno.music.task'
       : 'openai.image.data');
 
   if (!protocol || !requestSchema || !submitPath) {
@@ -1445,8 +1442,7 @@ function attachRuntimeSource(
 }
 
 function refreshPersistedModelConfig(
-  model: ModelConfig,
-  useRemoteDisplayName = false
+  model: ModelConfig
 ): ModelConfig {
   if (isSunoV2Model(model.id) || isSunoNativeModel(model.id)) {
     return applySunoAliasPresentation({ ...model, type: 'audio' });
@@ -1454,10 +1450,6 @@ function refreshPersistedModelConfig(
   const staticConfig = getStaticModelConfig(model.id);
   if (staticConfig) {
     const refreshed = { ...cloneModelConfig(staticConfig), supportedEndpointTypes: model.supportedEndpointTypes };
-    if (useRemoteDisplayName) {
-      refreshed.label = model.id;
-      refreshed.shortLabel = model.id;
-    }
     return refreshed;
   }
 
@@ -1481,10 +1473,6 @@ function decorateRuntimeModels(
   discoverySource?: ProviderCatalog['discoverySource']
 ): ModelConfig[] {
   const profile = getProfileById(profileId);
-  const useRemoteDisplayName =
-    isTuziCompatibleBaseUrl(profile?.baseUrl) ||
-    profileId.startsWith('tuzi-managed-') ||
-    profileId.startsWith('tuzi-token-');
   const pricingCaches = discoverySource === 'marketplace'
     ? settingsManager.getSetting<ProviderPricingCache[]>('providerPricingCache')
     : [];
@@ -1496,7 +1484,7 @@ function decorateRuntimeModels(
     if ((isGPTImage26ModelId(model.id) || usesNanoBananaImageBinding(model.id)) && !(model.tags || []).includes('manual')) {
       return attachRuntimeSource(
         profileId,
-        refreshPersistedModelConfig(model, useRemoteDisplayName)
+        refreshPersistedModelConfig(model)
       );
     }
     if (
@@ -1514,10 +1502,8 @@ function decorateRuntimeModels(
       : null;
     const refreshed = corrected
       ? { ...corrected, description: model.description }
-      : refreshPersistedModelConfig(model, useRemoteDisplayName);
-    return attachRuntimeSource(profileId, useRemoteDisplayName
-      ? { ...refreshed, label: model.id, shortLabel: model.id }
-      : refreshed);
+      : refreshPersistedModelConfig(model);
+    return attachRuntimeSource(profileId, refreshed);
   });
 }
 
@@ -2461,7 +2447,6 @@ class RuntimeModelDiscoveryStore {
 
       const adaptedModels: ModelConfig[] = [];
       const seen = new Set<string>();
-      const useRemoteDisplayName = isTuziCompatibleBaseUrl(normalizedBaseUrl);
       for (const item of parsedData) {
         if (!item || typeof item !== 'object' || typeof item.id !== 'string')
           continue;
@@ -2482,10 +2467,6 @@ class RuntimeModelDiscoveryStore {
           continue;
         }
         if (remoteModel.supported_endpoint_types?.length) adapted.supportedEndpointTypes = remoteModel.supported_endpoint_types;
-        if (useRemoteDisplayName) {
-          adapted.label = remoteModel.id;
-          adapted.shortLabel = remoteModel.id;
-        }
         if (remoteModel.description?.trim()) {
           adapted.description = remoteModel.description.trim();
         }

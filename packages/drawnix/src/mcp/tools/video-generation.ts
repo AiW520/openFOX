@@ -1,4 +1,3 @@
-import { allowsTuziVideoWithoutPrompt, getTuziVideoModelConfig, normalizeTuziVideoParams } from '../../constants/tuzi-video-models';
 /**
  * 视频生成 MCP 工具
  *
@@ -133,7 +132,7 @@ async function executeAsync(params: VideoGenerationParams): Promise<MCPResult> {
     params: extraParams,
   } = params;
 
-  const promptError = allowsTuziVideoWithoutPrompt(model, extraParams, referenceImages) ? null : validatePrompt(prompt);
+    const promptError = validatePrompt(prompt);
   if (promptError) return promptError;
 
   try {
@@ -466,8 +465,7 @@ export const videoGenerationTool: MCPTool = {
     const model = (rawParams.model || 'veo3') as VideoModel;
     const modelConfig = getVideoModelConfig(model);
     const validSizes = modelConfig.sizeOptions.map((opt) => opt.value);
-    const tuziParams = normalizeTuziVideoParams<Record<string, unknown>>(model, { ...rawParams.params, size: rawParams.size || modelConfig.defaultSize });
-    const normalizedSize = getTuziVideoModelConfig(model) ? String(tuziParams.size) : normalizeToClosestVideoSize(
+    const normalizedSize = normalizeToClosestVideoSize(
       rawParams.size || modelConfig.defaultSize,
       validSizes,
       modelConfig.defaultSize
@@ -475,7 +473,7 @@ export const videoGenerationTool: MCPTool = {
     const typedParams: VideoGenerationParams = {
       ...rawParams,
       size: normalizedSize,
-      params: getTuziVideoModelConfig(model) ? { ...rawParams.params, ...(tuziParams.ratio ? { ratio: tuziParams.ratio } : {}) } : rawParams.params,
+      params: rawParams.params,
       prompt: rawParams.prompt ?? '',
       seconds: rawParams.seconds || modelConfig.defaultDuration,
     };

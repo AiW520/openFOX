@@ -3,30 +3,13 @@ import {
   runtimeModelDiscovery,
   type RuntimeModelDiscoveryOptions,
 } from '../utils/runtime-model-discovery';
-import { normalizeModelApiBaseUrl } from '../utils/provider-base-url';
-import {
-  TUZI_PROVIDER_DEFAULT_BASE_URL,
-  type ProviderProfile,
-} from '../utils/settings-manager';
-import { isTuziCompatibleBaseUrl } from './provider-routing/tuzi-api-endpoints';
+import { DEFAULT_MODEL_API_BASE_URL, normalizeModelApiBaseUrl } from '../utils/provider-base-url';
+import type { ProviderProfile } from '../utils/settings-manager';
 
-interface DiscoverProviderModelsOptions
-  extends Pick<
-    RuntimeModelDiscoveryOptions,
-    'selectAll' | 'signal' | 'refreshForVersion' | 'shouldApply'
-  > {
-  forceMarketplaceRefresh?: boolean;
-}
-
-export function usesTuziMarketplace(profile: ProviderProfile): boolean {
-  return (
-    profile.id.startsWith('tuzi-') ||
-    isTuziCompatibleBaseUrl(
-      profile.baseUrl || TUZI_PROVIDER_DEFAULT_BASE_URL
-    ) ||
-    isTuziCompatibleBaseUrl(profile.pricingUrl)
-  );
-}
+type DiscoverProviderModelsOptions = Pick<
+  RuntimeModelDiscoveryOptions,
+  'selectAll' | 'signal' | 'refreshForVersion' | 'shouldApply'
+>;
 
 export async function discoverProviderModels(
   profile: ProviderProfile,
@@ -34,36 +17,8 @@ export async function discoverProviderModels(
   options: DiscoverProviderModelsOptions = {}
 ): Promise<ModelConfig[]> {
   const baseUrl = normalizeModelApiBaseUrl(
-    profile.baseUrl || TUZI_PROVIDER_DEFAULT_BASE_URL
+    profile.baseUrl || DEFAULT_MODEL_API_BASE_URL
   );
-  const loadModelMetadata: RuntimeModelDiscoveryOptions['loadModelMetadata'] =
-    usesTuziMarketplace(profile)
-      ? async () => {
-          const { modelPricingService, resolveProviderPricingConfig } =
-            await import('../utils/model-pricing-service');
-          const pricingConfig = resolveProviderPricingConfig(profile);
-          if (!pricingConfig) {
-            return [];
-          }
-          const catalog = await modelPricingService.fetchAndCache(
-            profile.id,
-            pricingConfig.pricingUrl,
-            profile.apiKey.trim(),
-            pricingConfig.pricingGroup,
-            pricingConfig.cnyPerUsd,
-            { force: options.forceMarketplaceRefresh }
-          );
-          return Object.entries(catalog.prices).map(([id, price]) => ({
-            id,
-            description: price.description,
-            ...catalog.modelCatalog?.[id],
-            supported_endpoint_types:
-              catalog.modelCatalog?.[id]?.supported_endpoint_types ||
-              Object.keys(catalog.modelEndpoints?.[id] || {}),
-          }));
-        }
-      : undefined;
-
   return runtimeModelDiscovery.discover(
     profile.id,
     baseUrl,
@@ -74,7 +29,6 @@ export async function discoverProviderModels(
       refreshForVersion: options.refreshForVersion,
       shouldApply: options.shouldApply,
       signal: options.signal,
-      loadModelMetadata,
     }
   );
 }

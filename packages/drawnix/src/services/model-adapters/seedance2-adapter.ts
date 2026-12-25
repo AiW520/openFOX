@@ -644,7 +644,6 @@ export const seedance2VideoAdapter: VideoModelAdapter = {
   id: 'seedance-2-video-adapter',
   label: 'Seedance 2.0 Video',
   kind: 'video',
-  docsUrl: 'https://tuzi-api.apifox.cn/418534831e0',
   matchProtocols: ['openai.async.video'],
   matchRequestSchemas: ['doubao.seedance-2.video.content-json'],
   matchPredicate(modelConfig) {

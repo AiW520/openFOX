@@ -1159,7 +1159,7 @@ export function App() {
           />
         </Suspense>
       )}
-      {showHomeSettings && <Suspense fallback={<div className={styles.transitionNotice} role="status">正在加载配置...</div>}><NewExperienceSettingsOverlay initialView="providers" onClose={() => setShowHomeSettings(false)} /></Suspense>}
+      {showHomeSettings && <Suspense fallback={<div className={styles.transitionNotice} role="status">正在加载配置...</div>}><NewExperienceSettingsOverlay onClose={() => setShowHomeSettings(false)} /></Suspense>}
       {isNewExperience && !isNewHome ? <Suspense fallback={<CanvasEntryLoading target="new" />}>
         <NewCanvasHost boardId={currentBoardId} onLegacy={() => switchExperience('legacy')}
           onProviderSettings={() => setShowHomeSettings(true)} />

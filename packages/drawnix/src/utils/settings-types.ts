@@ -21,13 +21,10 @@ export type ProviderAuthType = 'bearer' | 'header' | 'query' | 'custom';
 export type ImageApiCompatibility =
   | 'auto'
   | 'openai-gpt-image'
-  | 'tuzi-gpt-image'
   | 'openai-compatible-basic';
 
 export const DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: ImageApiCompatibility =
   'openai-gpt-image';
-export const LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: ImageApiCompatibility =
-  'tuzi-gpt-image';
 
 export interface ProviderCapabilities {
   supportsModelsEndpoint: boolean;
@@ -153,13 +150,6 @@ export interface InvocationPreset {
   audio: RouteConfig;
 }
 
-export interface SettingsMigrations {
-  independentManualProvidersV1?: boolean;
-  legacyDefaultImageApiCompatibilityV1?: boolean;
-  legacyDefaultImageModelV1?: boolean;
-  compatibilityDefaultModelsV2?: boolean;
-}
-
 export interface TtsSettings {
   selectedVoice?: string;
   rate: number;
@@ -177,7 +167,6 @@ export interface AppSettings {
   providerPricingCache: ProviderPricingCache[];
   invocationPresets: InvocationPreset[];
   activePresetId: string;
-  migrations: SettingsMigrations;
 }
 
 export interface ResolvedInvocationRoute {

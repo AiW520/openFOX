@@ -27,7 +27,7 @@ pnpm publisher:test
 
 The gateway uses Node.js 22.6 or later for tests that strip TypeScript types.
 Credentials belong in the private environment file and server data directory,
-never in frontend build variables. The configured Tuzi HTTPS endpoints are
+never in frontend build variables. The configured OpenFox HTTPS endpoints are
 allowlisted and shared image generation supports `gpt-image-2`.
 
 ## Capacity

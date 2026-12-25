@@ -36,7 +36,7 @@ try {
         page.on('pageerror', error => errors.push(error.message));
         let authorized = viewport.width !== 360;
         await page.route('**/api/publisher/session', route => authorized ? route.fulfill({ json: {
-            enabled: true, name: 'Mobile QA', baseUrl: 'https://api.tu-zi.com/v1',
+            enabled: true, name: 'Mobile QA', baseUrl: 'https://api.aiw520.com/v1',
             models: [{ id: 'gpt-image-2.5', label: 'GPT-image-2.5', type: 'image' }],
         } }) : route.fulfill({ status: 401, json: {} }));
         await page.route('**/*', route => {

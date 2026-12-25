@@ -21,10 +21,7 @@ const settings = vi.hoisted(() => ({
 
 vi.mock('../../utils/settings-manager', () => ({
   DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'openai-gpt-image',
-  LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'tuzi-gpt-image',
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-  TUZI_DEFAULT_PROVIDER_NAME: 'Tuzi',
-  TUZI_PROVIDER_DEFAULT_BASE_URL: 'https://api.tu-zi.com/v1',
   createModelRef: (profileId?: string | null, modelId?: string | null) =>
     modelId?.trim()
       ? { profileId: profileId?.trim() || null, modelId: modelId.trim() }

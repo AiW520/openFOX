@@ -12,9 +12,9 @@ import { useConfigStore } from '../src/stores/use-config-store';
 
 const sharedId = 'publisher-shared';
 const profile = {
-    id: sharedId, name: 'Shared', baseUrl: 'https://api.tu-zi.com/coding/v1',
+    id: sharedId, name: 'Shared', baseUrl: 'https://api.aiw520.com/v1',
     apiKey: PUBLISHER_CREDENTIAL_MARKER, providerType: 'openai-compatible' as const,
-    authType: 'bearer' as const, enabled: true, imageApiCompatibility: 'tuzi-gpt-image' as const,
+    authType: 'bearer' as const, enabled: true, imageApiCompatibility: 'openai-gpt-image' as const,
     preferAsyncImageEndpoint: false,
     capabilities: { supportsModelsEndpoint: true, supportsText: true, supportsImage: true, supportsVideo: true, supportsAudio: true, supportsTools: true },
 };
@@ -101,7 +101,7 @@ describe('publisher models across both canvases', () => {
         for (const [url, init] of fetcher.mock.calls as unknown as [string, RequestInit][]) {
             const target = new URL(url);
             expect(target.pathname).toBe('/api/publisher/proxy');
-            expect(target.searchParams.get('path')).toBe('/coding/v1/images/generations');
+            expect(target.searchParams.get('path')).toBe('/v1/images/generations');
             expect(new Headers(init.headers).has('Authorization')).toBe(false);
             expect(init.credentials).toBe('same-origin');
             const body = JSON.parse(init.body as string);

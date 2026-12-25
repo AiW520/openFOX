@@ -1,5 +1,5 @@
 import { usesNanoBananaImageBinding } from '../../../../constants/nano-banana';
-import { DEFAULT_MODEL_API_BASE_URL, isSavedOpenFoxBaseUrl, joinProviderUrl } from '../../../../utils/provider-base-url';
+import { DEFAULT_MODEL_API_BASE_URL, isSupportedOpenAiBaseUrl, joinProviderUrl, normalizeModelApiBaseUrl } from '../../../../utils/provider-base-url';
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -282,8 +282,8 @@ export const useConfigStore = create<ConfigStore>()(
                     webdav: { ...defaultWebdavSyncConfig, ...persistedWebdav },
                     config: configuredChannelsOnly({
                         ...config,
-                        baseUrl: OPENFOX_API_BASE_URL,
-                        apiKey: isSavedOpenFoxBaseUrl(config.baseUrl) ? config.apiKey : "",
+                        baseUrl: isSupportedOpenAiBaseUrl(config.baseUrl) ? normalizeModelApiBaseUrl(config.baseUrl) : OPENFOX_API_BASE_URL,
+                        apiKey: isSupportedOpenAiBaseUrl(config.baseUrl) ? config.apiKey : "",
                         channelMode: "local",
                         apiFormat: normalizeApiFormat(config.apiFormat),
                         channels,
@@ -359,12 +359,15 @@ export function normalizeChannelModels(models: Array<string | ChannelModel> | un
 }
 
 export function createModelChannel(channel?: Partial<ModelChannel>): ModelChannel {
-    const keepKeys = !channel?.baseUrl || isSavedOpenFoxBaseUrl(channel.baseUrl);
+    const keepKeys = !channel?.baseUrl || isSupportedOpenAiBaseUrl(channel.baseUrl);
+    const channelBaseUrl = channel?.baseUrl && keepKeys
+        ? normalizeModelApiBaseUrl(channel.baseUrl)
+        : OPENFOX_API_BASE_URL;
     return {
         ...(channel?.opentuProfileId !== undefined ? { opentuProfileId: channel.opentuProfileId } : {}),
         id: channel?.id?.trim() || nanoid(),
         name: channel?.name?.trim() || i18n.t("config.channels.newName"),
-        baseUrl: OPENFOX_API_BASE_URL,
+        baseUrl: channelBaseUrl,
         apiKey: keepKeys ? channel?.apiKey || "" : "",
         apiFormat: "openai",
         models: normalizeChannelModels(channel?.models),
@@ -379,9 +382,9 @@ export function upsertChannelCredentials(
 ): ChannelCredentialsImportResult & { config: AiConfig } {
     const rawBaseUrl = input.baseUrl?.trim() || "";
     if (!rawBaseUrl) return { status: "missing-base-url", config };
-    if (!isHttpBaseUrl(rawBaseUrl) || !isSavedOpenFoxBaseUrl(rawBaseUrl)) return { status: "invalid-base-url", config };
+    if (!isHttpBaseUrl(rawBaseUrl) || !isSupportedOpenAiBaseUrl(rawBaseUrl)) return { status: "invalid-base-url", config };
 
-    const baseUrl = OPENFOX_API_BASE_URL;
+    const baseUrl = normalizeModelApiBaseUrl(rawBaseUrl);
     const apiKey = input.apiKey?.trim() || "";
     const matchingIndex = config.channels.findIndex((channel) => normalizedBaseUrlKey(channel.baseUrl) === normalizedBaseUrlKey(baseUrl));
 
@@ -536,9 +539,9 @@ function uniqueModelOptions(models: string[]) {
 }
 
 export function buildApiUrl(baseUrl: string, path: string) {
-    if (!isSavedOpenFoxBaseUrl(baseUrl)) throw new Error('请在配置中连接 OpenFox API 后重试');
+    if (!isSupportedOpenAiBaseUrl(baseUrl)) throw new Error('请在配置中连接 OpenFox 或 Sub2 API 后重试');
     const endpoint = path.startsWith("/") ? path : `/${path}`;
-    return withLocalProxy(joinProviderUrl(OPENFOX_API_BASE_URL, endpoint));
+    return withLocalProxy(joinProviderUrl(normalizeModelApiBaseUrl(baseUrl), endpoint));
 }
 
 export function normalizeLocalProxyUrl(value: string) {

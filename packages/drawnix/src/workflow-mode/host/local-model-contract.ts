@@ -29,7 +29,7 @@ export function localModelContract(
   if (capability === 'video') {
     const result = localVideoContract(model, baseUrl);
     return result
-      ? { ...result, unavailableReason: apiFormat === 'gemini' && !isSavedOpenFoxBaseUrl(baseUrl) ? '此视频模型的 OpenTu 适配器需要 OpenAI 兼容渠道' : result.unavailableReason, binding: undefined, requestSchema: undefined }
+      ? { ...result, unavailableReason: apiFormat === 'gemini' && !isSavedOpenFoxBaseUrl(baseUrl) ? '此视频模型的 OpenTu 适配器需要 OpenAI 兼容渠道' : result.unavailableReason }
       : undefined;
   }
   const alias = capability === 'audio' ? getSunoModelAlias(model) : null;

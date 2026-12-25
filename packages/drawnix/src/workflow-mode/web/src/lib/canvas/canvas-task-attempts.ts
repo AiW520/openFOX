@@ -10,6 +10,12 @@ export async function prepareCanvasTaskAttempts(
     commit: (updated: CanvasNodeData) => Promise<void>,
 ) {
     const attempts = Object.fromEntries(slotIds.map(slotId => [slotId, { id: nanoid(), scopeId, kind }]));
-    await commit({ ...node, metadata: { ...node.metadata, workflowTasks: { ...node.metadata?.workflowTasks, ...attempts } } });
+    const metadata = { ...node.metadata, workflowTasks: { ...node.metadata?.workflowTasks, ...attempts } };
+    if (kind === 'image' && metadata.images) {
+        metadata.images = metadata.images.map(image =>
+            image.batchOutput && (slotIds.includes(image.id) || slotIds.includes(image.batchOutput.slotId))
+                ? { ...image, batchOutput: undefined } : image);
+    }
+    await commit({ ...node, metadata });
     return attempts;
 }

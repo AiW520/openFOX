@@ -1685,9 +1685,6 @@ $drawer-input-max-height: 280px;
       min-width: 0;
     }
 
-    .model-selector__trigger-health {
-      flex-shrink: 0;
-    }
 
     .model-selector__trigger-text {
       font-size: 14px;
@@ -1746,13 +1743,6 @@ $drawer-input-max-height: 280px;
     border-radius: 50%;
   }
 
-  &__trigger-health {
-    margin-left: -2px;
-    margin-right: 2px;
-    flex-shrink: 0;
-    display: inline-flex; // 确保不换行
-    align-items: center;
-  }
 
   &__trigger-text {
     white-space: nowrap;

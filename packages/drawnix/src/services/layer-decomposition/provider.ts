@@ -10,7 +10,7 @@ import {
 } from '../../utils/settings-manager';
 import { readProviderResponseJson } from '../provider-routing';
 import { isImageSubmissionOutcomeUnknownError } from '../provider-routing/provider-transport';
-import { isTuziRequestRecoveryBaseUrl } from '../provider-routing/tuzi-api-endpoints';
+import { isOpenFoxImageApiBaseUrl } from '../../utils/provider-base-url';
 import { recoverLayerPayload, type LayerRecoveryHandle } from './recovery';
 import { supportsTextBindingImageInput } from '../provider-routing/text-binding-capabilities';
 import { buildAnalysisTextConfig, extractJsonObjects } from '../analysis-core';
@@ -666,9 +666,7 @@ export async function decomposeWithConfiguredImageProvider(
   }
   const recoverySupported =
     isSeedream55 &&
-    isTuziRequestRecoveryBaseUrl(
-      context.provider?.baseUrl || context.baseUrl
-    ) &&
+    isOpenFoxImageApiBaseUrl(context.provider?.baseUrl || context.baseUrl) &&
     (!capability.path || capability.path === '/api/v3/images/generations');
   const requestId = recoverySupported ? crypto.randomUUID() : undefined;
   const parseResult = (raw: unknown) =>
@@ -731,7 +729,6 @@ export async function decomposeWithConfiguredImageProvider(
         timeoutMs: SEEDREAM_LAYER_REQUEST_TIMEOUT_MS,
         ...(isSeedream55
           ? {
-              allowImageSubmissionRetry: false,
               allowImageSubmissionOutcomeRecovery: true,
             }
           : {}),

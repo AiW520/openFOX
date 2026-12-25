@@ -8,10 +8,7 @@ describe('settings-repository', () => {
   it('uses the saved legacy provider type and auth type in snapshots', async () => {
     vi.doMock('../../utils/settings-manager', () => ({
       DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'openai-gpt-image',
-      LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'tuzi-gpt-image',
       LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-      TUZI_DEFAULT_PROVIDER_NAME: '兔子 AI',
-      TUZI_PROVIDER_DEFAULT_BASE_URL: 'https://api.tu-zi.com/v1',
       createModelRef: (profileId?: string | null, modelId?: string | null) => ({
         profileId: profileId ?? null,
         modelId: modelId ?? null,
@@ -19,7 +16,7 @@ describe('settings-repository', () => {
       geminiSettings: {
         get: () => ({
           apiKey: 'legacy-key',
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           textModelName: 'text-model',
           imageModelName: 'image-model',
           videoModelName: 'video-model',
@@ -31,7 +28,7 @@ describe('settings-repository', () => {
             id: 'legacy-default',
             name: 'default 分组',
             providerType: 'custom',
-            baseUrl: 'https://api.tu-zi.com/v1',
+            baseUrl: 'https://api.aiw520.com/v1',
             apiKey: 'legacy-key',
             authType: 'query',
             enabled: true,
@@ -64,20 +61,17 @@ describe('settings-repository', () => {
 
     expect(profiles[0]).toMatchObject({
       id: 'legacy-default',
-      name: '兔子 AI',
+      name: 'OpenFox API',
       providerType: 'custom',
       authType: 'query',
-      imageApiCompatibility: 'tuzi-gpt-image',
+      imageApiCompatibility: 'openai-gpt-image',
     });
   });
 
   it('builds a routable legacy snapshot for a non-default selected image model', async () => {
     vi.doMock('../../utils/settings-manager', () => ({
       DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'openai-gpt-image',
-      LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'tuzi-gpt-image',
       LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-      TUZI_DEFAULT_PROVIDER_NAME: '兔子 AI',
-      TUZI_PROVIDER_DEFAULT_BASE_URL: 'https://api.tu-zi.com/v1',
       createModelRef: (profileId?: string | null, modelId?: string | null) => ({
         profileId: profileId ?? null,
         modelId: modelId ?? null,
@@ -98,7 +92,7 @@ describe('settings-repository', () => {
             baseUrl: 'http://192.168.50.225:18180/v1',
             apiKey: 'legacy-key',
             authType: 'bearer',
-            imageApiCompatibility: 'tuzi-gpt-image',
+            imageApiCompatibility: 'openai-gpt-image',
             enabled: true,
             capabilities: {},
           },
@@ -137,10 +131,7 @@ describe('settings-repository', () => {
   it('preserves saved legacy image compatibility overrides in snapshots', async () => {
     vi.doMock('../../utils/settings-manager', () => ({
       DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'openai-gpt-image',
-      LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'tuzi-gpt-image',
       LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-      TUZI_DEFAULT_PROVIDER_NAME: '兔子 AI',
-      TUZI_PROVIDER_DEFAULT_BASE_URL: 'https://api.tu-zi.com/v1',
       createModelRef: (profileId?: string | null, modelId?: string | null) => ({
         profileId: profileId ?? null,
         modelId: modelId ?? null,
@@ -148,7 +139,7 @@ describe('settings-repository', () => {
       geminiSettings: {
         get: () => ({
           apiKey: 'legacy-key',
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           textModelName: 'text-model',
           imageModelName: 'image-model',
           videoModelName: 'video-model',
@@ -160,10 +151,10 @@ describe('settings-repository', () => {
             id: 'legacy-default',
             name: 'default 分组',
             providerType: 'custom',
-            baseUrl: 'https://api.tu-zi.com/v1',
+            baseUrl: 'https://api.aiw520.com/v1',
             apiKey: 'legacy-key',
             authType: 'query',
-            imageApiCompatibility: 'tuzi-gpt-image',
+            imageApiCompatibility: 'openai-compatible-basic',
             enabled: true,
             capabilities: {
               supportsModelsEndpoint: true,
@@ -193,17 +184,14 @@ describe('settings-repository', () => {
     const profiles = listSettingsProviderProfiles();
 
     expect(profiles[0]).toMatchObject({
-      imageApiCompatibility: 'tuzi-gpt-image',
+      imageApiCompatibility: 'openai-compatible-basic',
     });
   });
 
   it('includes manual catalog bindings and plans them ahead of inferred bindings', async () => {
     vi.doMock('../../utils/settings-manager', () => ({
       DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'openai-gpt-image',
-      LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'tuzi-gpt-image',
       LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-      TUZI_DEFAULT_PROVIDER_NAME: '兔子 AI',
-      TUZI_PROVIDER_DEFAULT_BASE_URL: 'https://api.tu-zi.com/v1',
       createModelRef: (profileId?: string | null, modelId?: string | null) => ({
         profileId: profileId ?? null,
         modelId: modelId ?? null,
@@ -211,7 +199,7 @@ describe('settings-repository', () => {
       geminiSettings: {
         get: () => ({
           apiKey: 'legacy-key',
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           textModelName: 'text-model',
           imageModelName: 'image-model',
           videoModelName: 'video-model',
@@ -351,12 +339,12 @@ describe('settings-repository', () => {
                 source: 'manual',
               },
               {
-                id: 'provider-manual:custom-audio-model:audio:manual:tuzi.suno.music.submit',
+                id: 'provider-manual:custom-audio-model:audio:manual:suno.music.submit',
                 modelId: 'custom-audio-model',
                 operation: 'audio',
-                protocol: 'tuzi.suno.music',
-                requestSchema: 'tuzi.suno.music.submit',
-                responseSchema: 'tuzi.suno.task',
+                protocol: 'suno.music',
+                requestSchema: 'suno.music.submit',
+                responseSchema: 'suno.task',
                 submitPath: '/suno/submit/music',
                 pollPathTemplate: '/suno/fetch/{taskId}',
                 baseUrlStrategy: 'trim-v1',
@@ -506,7 +494,7 @@ describe('settings-repository', () => {
     });
     expect(audioPlan.binding).toMatchObject({
       source: 'manual',
-      protocol: 'tuzi.suno.music',
+      protocol: 'suno.music',
       baseUrlStrategy: 'trim-v1',
     });
   });
@@ -514,10 +502,7 @@ describe('settings-repository', () => {
   it('does not inherit an ambiguous custom HTTP template', async () => {
     vi.doMock('../../utils/settings-manager', () => ({
       DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'openai-gpt-image',
-      LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY: 'tuzi-gpt-image',
       LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-      TUZI_DEFAULT_PROVIDER_NAME: '兔子 AI',
-      TUZI_PROVIDER_DEFAULT_BASE_URL: 'https://api.tu-zi.com/v1',
       createModelRef: (profileId?: string | null, modelId?: string | null) => ({
         profileId: profileId ?? null,
         modelId: modelId ?? null,
@@ -525,7 +510,7 @@ describe('settings-repository', () => {
       geminiSettings: {
         get: () => ({
           apiKey: 'legacy-key',
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           imageModelName: 'image-model',
         }),
       },

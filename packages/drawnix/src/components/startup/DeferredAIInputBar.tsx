@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { WorkflowProvider } from '../../contexts/WorkflowContext';
-import { ModelHealthProvider } from '../../contexts/ModelHealthContext';
 import { AIInputBar } from '../ai-input-bar/AIInputBar';
 
 interface DeferredAIInputBarProps {
@@ -41,17 +40,15 @@ export function DeferredAIInputBar({
 
   return (
     <WorkflowProvider>
-      <ModelHealthProvider>
-        <div ref={containerRef}>
-          <AIInputBar
-            canvasLayout={canvasLayout}
-            isDataReady={isDataReady}
-            currentBoardId={currentBoardId}
-            onEnableToolWindows={onEnableToolWindows}
-            onEnableRuntime={onEnableRuntime}
-          />
-        </div>
-      </ModelHealthProvider>
+      <div ref={containerRef}>
+        <AIInputBar
+          canvasLayout={canvasLayout}
+          isDataReady={isDataReady}
+          currentBoardId={currentBoardId}
+          onEnableToolWindows={onEnableToolWindows}
+          onEnableRuntime={onEnableRuntime}
+        />
+      </div>
     </WorkflowProvider>
   );
 }

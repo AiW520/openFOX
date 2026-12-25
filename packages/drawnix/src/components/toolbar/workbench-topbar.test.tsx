@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe('new workbench settings entry', () => {
-  it('requests the Tuzi account on every activation, before opening settings', () => {
+  it('requests the default provider on every activation, before opening settings', () => {
     const received: ProviderNavigationIntent[] = [];
     const listener = (event: Event) => {
       received.push((event as CustomEvent<ProviderNavigationIntent>).detail);
@@ -33,12 +33,12 @@ describe('new workbench settings entry', () => {
       render(<WorkbenchTopbar taskButtonRef={() => undefined} batchAvailable />);
       for (let index = 0; index < 2; index++) {
         fireEvent.click(screen.getByRole('button', { name: '配置' }));
-        expect(received[index]).toEqual({ action: 'tuzi-account' });
+        expect(received[index]).toEqual({ action: 'select', profileId: 'legacy-default' });
         expect(
           (window as typeof window & {
             __aituPendingProviderNavigationIntent?: ProviderNavigationIntent;
           }).__aituPendingProviderNavigationIntent
-        ).toEqual({ action: 'tuzi-account' });
+        ).toEqual({ action: 'select', profileId: 'legacy-default' });
         const update = setAppState.mock.calls[index][0];
         expect(update({ openSettings: index === 1, other: 'preserved' })).toEqual({
           openSettings: true,

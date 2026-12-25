@@ -174,7 +174,7 @@ describe('approved model photo wall', () => {
     ).toBe('true');
     expect(
       screen.getByRole('link', { name: /更多/ }).getAttribute('href')
-    ).toBe('https://api.tu-zi.com/pricing');
+    ).toBe('https://api.aiw520.com');
   });
 
   it('keeps animated copies pointer-selectable but out of the keyboard and accessibility order', () => {

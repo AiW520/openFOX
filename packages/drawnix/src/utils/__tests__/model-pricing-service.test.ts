@@ -2,12 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildPricingSourceSignature,
   derivePricingUrl,
-  getPricingRequestUrl,
   formatModelPrice,
   getPricingCacheTtlMs,
   isPricingCacheEligibleForWarmup,
   MODEL_PRICING_CACHE_TTL_MS,
-  TUZI_PRICING_CACHE_TTL_MS,
   modelPricingService,
 } from '../model-pricing-service';
 import { providerPricingCacheSettings } from '../settings-manager';
@@ -15,7 +13,6 @@ import type {
   NewApiPricingApiResponse,
   PricingApiResponse,
   ProviderPricingCache,
-  TuziPricingApiResponse,
 } from '../model-pricing-types';
 
 describe('model-pricing-service', () => {
@@ -117,68 +114,23 @@ describe('model-pricing-service', () => {
     expect(cache.modelEndpoints?.['suno/music']?.['suno-v2']).toEqual({ transport: 'task', async: true });
   });
 
-  it('对 Tuzi 价格接口使用每日缓存', () => {
-    expect(getPricingCacheTtlMs('https://api.tu-zi.com/api/pricing')).toBe(
-      TUZI_PRICING_CACHE_TTL_MS
-    );
-    expect(
-      getPricingCacheTtlMs('https://api.tu-zi.com/api/pricing?group=default')
-    ).toBe(TUZI_PRICING_CACHE_TTL_MS);
-    expect(getPricingCacheTtlMs('https://business.tu-zi.com/api/pricing')).toBe(
-      TUZI_PRICING_CACHE_TTL_MS
-    );
-  });
-
-  it('对非 Tuzi 价格接口保持默认短缓存', () => {
+  it('对价格接口保持默认短缓存', () => {
     expect(getPricingCacheTtlMs('https://example.com/api/pricing')).toBe(
       MODEL_PRICING_CACHE_TTL_MS
     );
   });
 
   it('从带 /v1 的模型 Base URL 推导独立的价格地址', () => {
-    expect(derivePricingUrl('https://api.tu-zi.com/v1')).toBe(
-      'https://api.tu-zi.com/api/pricing'
+    expect(derivePricingUrl('https://api.aiw520.com/v1')).toBe(
+      'https://api.aiw520.com/api/pricing'
     );
   });
 
-  it('uses the existing same-origin proxy for main Tuzi marketplace requests', () => {
-    vi.stubGlobal('window', { location: { origin: 'http://localhost:7201' } });
-    expect(getPricingRequestUrl('https://api.tu-zi.com/api/pricing?group=default'))
-      .toBe('http://localhost:7201/__opentu_tuzi_session__/api/pricing?group=default');
-    expect(getPricingRequestUrl('https://api.tu-zi.com/api/pricing'))
-      .toBe('http://localhost:7201/__opentu_tuzi_session__/api/pricing');
-    expect(getPricingRequestUrl('https://business.tu-zi.com/api/pricing'))
-      .toBe('https://business.tu-zi.com/api/pricing');
-  });
-
-  it('reads the public Tuzi catalog through the proxy without generation keys or cookies', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://localhost:7201' } });
-    const fetchMock = vi.fn().mockImplementation(async (_url, init) => ({
-      ok: true,
-      json: async () => init.headers.Authorization
-        ? { success: false, message: 'Unauthorized, invalid access token' }
-        : { success: true, data: [{ model_name: 'gpt-6-sol', quota_type: 0 }] },
-    }));
-    vi.stubGlobal('fetch', fetchMock);
-    vi.spyOn(providerPricingCacheSettings, 'update').mockResolvedValue();
-    const url = 'https://api.tu-zi.com/api/pricing?case=public-auth';
-    const caches = await Promise.all([
-      modelPricingService.fetchAndCache('public-main-a', url, 'generation-key-a', 'default', 0.7, { force: true }),
-      modelPricingService.fetchAndCache('public-main-b', url, 'generation-key-b', 'default', 0.7, { force: true }),
-    ]);
-    expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls[0]).toEqual([
-      'http://localhost:7201/__opentu_tuzi_session__/api/pricing?case=public-auth',
-      expect.objectContaining({ headers: { Accept: 'application/json' }, credentials: 'omit' }),
-    ]);
-    expect(caches.every((cache) => cache.prices['gpt-6-sol'])).toBe(true);
-  });
-
   it.each([
-    'https://business.tu-zi.com/api/pricing',
+    'https://business.example.test/api/pricing',
     'https://gateway.example.com/api/pricing',
-    'https://api.tu-zi.com.evil.example/api/pricing',
-    'https://api.tu-zi.com/api/private-pricing',
+    'https://api.aiw520.com.evil.example/api/pricing',
+    'https://api.aiw520.com/api/private-pricing',
   ])('preserves provider authentication for %s', async (url) => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true, json: async () => ({ success: true, data: [] }),
@@ -251,7 +203,7 @@ describe('model-pricing-service', () => {
     });
   });
 
-  it('keeps actual categories separate from marketplace capability tags in both formats', async () => {
+  it('keeps actual categories separate from marketplace capability tags', async () => {
     const newApi = await fetchCache({
       success: true,
       data: [
@@ -262,27 +214,11 @@ describe('model-pricing-service', () => {
     expect(newApi.modelCatalog?.['gpt-6-astra']).toMatchObject({ tags: '文本,图像,推理' });
     expect(newApi.modelCatalog?.['gpt-6-astra']?.category).toBeUndefined();
     expect(newApi.modelCatalog?.['categorized-image']).toMatchObject({ category: 'image', tags: '文本' });
-
-    const legacy = await fetchCache({
-      success: true,
-      data: {
-        group_info: { default: { GroupRatio: 1, DisplayName: 'Default' } },
-        model_info: [{
-          model_name: 'legacy-vision', tags: '图像', enable_groups: ['default'],
-          price_info: { default: { default: {
-            quota_type: 1, model_ratio: 1, model_completion_ratio: 1,
-            model_price: 1, model_cache_ratio: 1, model_create_cache_ratio: 1,
-          } } },
-        }],
-      },
-    }, 'default', 1);
-    expect(legacy.modelCatalog?.['legacy-vision']?.tags).toBe('图像');
-    expect(legacy.modelCatalog?.['legacy-vision']?.category).toBeUndefined();
   });
 
   it('仅允许手动成功或旧版已缓存签名参与自动更新', () => {
     const sourceSignature = buildPricingSourceSignature(
-      'https://api.tu-zi.com/api/pricing',
+      'https://api.aiw520.com/api/pricing',
       'default',
       0.7
     );
@@ -316,62 +252,6 @@ describe('model-pricing-service', () => {
     );
 
     expect(isPricingCacheEligibleForWarmup(null, sourceSignature)).toBe(false);
-  });
-
-  it('保持兼容 tuzi-api 嵌套价格结构', async () => {
-    const response: TuziPricingApiResponse = {
-      success: true,
-      data: {
-        group_info: {
-          default: { GroupRatio: 1, DisplayName: '默认分组' },
-          codex: { GroupRatio: 1.5, DisplayName: 'Codex 分组' },
-        },
-        model_info: [
-          {
-            model_name: 'gpt-test',
-            description: '测试模型',
-            tags: '',
-            enable_groups: ['default', 'codex'],
-            price_info: {
-              codex: {
-                default: {
-                  quota_type: 1,
-                  model_ratio: 2,
-                  model_completion_ratio: 3,
-                  model_price: 0,
-                  model_cache_ratio: 0,
-                  model_create_cache_ratio: 0,
-                },
-              },
-            },
-            endpoints: {
-              chat: {
-                path: '/v1/chat/completions',
-                method: 'POST',
-                docs: 'https://example.com/docs',
-              },
-            },
-          },
-        ],
-      },
-    };
-
-    const cache = await fetchCache(response, 'codex', 0.7);
-
-    expect(cache.groups).toEqual([
-      { name: 'default', displayName: '默认分组', ratio: 1 },
-      { name: 'codex', displayName: 'Codex 分组', ratio: 1.5 },
-    ]);
-    expect(cache.prices['gpt-test']).toMatchObject({
-      billingType: 'token',
-      inputCnyMtok: 4.2,
-      outputCnyMtok: 12.6,
-      description: '测试模型',
-      docsUrl: 'https://example.com/docs',
-    });
-    expect(cache.modelEndpoints?.['gpt-test']?.chat.path).toBe(
-      '/v1/chat/completions'
-    );
   });
 
   it('自动识别并适配 new-api 扁平价格结构', async () => {
@@ -577,7 +457,7 @@ describe('model-pricing-service', () => {
             'OpenAI-Chat': {
               path: '/v1/chat/completions',
               method: 'POST',
-              docs: 'https://tuzi-api.apifox.cn/343647063e0',
+              docs: 'https://docs.example.test/343647063e0',
             },
           },
         },
@@ -600,7 +480,7 @@ describe('model-pricing-service', () => {
       cacheCreateCnyMtok: 2.1875,
       audioInputCnyMtok: 1.75,
       audioOutputCnyMtok: 0,
-      docsUrl: 'https://tuzi-api.apifox.cn/343647063e0',
+      docsUrl: 'https://docs.example.test/343647063e0',
     });
     expect(formatModelPrice(cache.prices['gpt-5.4'])).toBe(
       '输入 ¥1.75 · 补全 ¥10.50 · 缓存读取 ¥1.75 · 缓存创建 ¥2.19 · 音频输入 ¥1.75 · 音频补全 ¥0.00 / 1M Tokens'

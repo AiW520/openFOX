@@ -13,7 +13,6 @@ const discovery = vi.hoisted(() => ({
 }));
 vi.mock('../../../utils/settings-manager', () => ({
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-  TUZI_PROVIDER_DEFAULT_BASE_URL: 'https://api.example.com/v1',
 }));
 vi.mock('../../../utils/runtime-model-discovery', () => ({
   runtimeModelDiscovery: discovery,

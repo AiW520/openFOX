@@ -60,7 +60,7 @@ describe('OpenTu workflow model defaults', () => {
   it('does not pretend special image protocols or unknown video protocols work', () => {
     expect(
       mapModelDefaults(
-        [{ ...profile, imageApiCompatibility: 'tuzi-gpt-image' }],
+        [{ ...profile, imageApiCompatibility: 'openai-compatible-basic' }],
         [],
         [route],
         []

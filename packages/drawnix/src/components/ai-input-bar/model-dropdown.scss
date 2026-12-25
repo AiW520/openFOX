@@ -10,7 +10,6 @@ $gray-light: #f3f4f6;
 $gray-medium: #9ca3af;
 $gray-dark: #6b7280;
 $text-dark: #1f2937;
-$green-health: #10b981;
 
 .model-dropdown {
   position: relative;
@@ -84,11 +83,6 @@ $green-health: #10b981;
       }
     }
 
-    // 触发器上的健康状态指示
-    .model-health-signal {
-      margin-left: -2px;
-      margin-right: 2px;
-    }
   }
 
   &__form-content {

@@ -291,11 +291,11 @@ describe('custom-http-adapter', () => {
       )
     );
     const context = buildContext(fetcher);
-    context.baseUrl = 'https://bus.tu-zi.com/v1';
+    context.baseUrl = 'https://api.aiw520.com/v1';
     context.requestId = 'custom-http-interrupted-response';
     context.provider = {
       ...context.provider!,
-      baseUrl: 'https://bus.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
     };
     context.binding = {
       ...context.binding!,
@@ -319,11 +319,11 @@ describe('custom-http-adapter', () => {
       .fn<typeof fetch>()
       .mockRejectedValue(new Error('Failed to fetch'));
     const context = buildContext(fetcher);
-    context.baseUrl = 'https://bus.tu-zi.com/v1';
+    context.baseUrl = 'https://api.aiw520.com/v1';
     context.requestId = 'custom-http-implicit-post';
     context.provider = {
       ...context.provider!,
-      baseUrl: 'https://bus.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
     };
     context.binding = {
       ...context.binding!,
@@ -346,7 +346,7 @@ describe('custom-http-adapter', () => {
 
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledWith(
-      'https://bus.tu-zi.com/v1/images/generations?ch=2',
+      'https://api.aiw520.com/v1/images/generations',
       expect.objectContaining({ method: 'POST' })
     );
   });
@@ -359,11 +359,11 @@ describe('custom-http-adapter', () => {
       })
     );
     const context = buildContext(fetcher);
-    context.baseUrl = 'https://api.tu-zi.com/v1';
+    context.baseUrl = 'https://api.aiw520.com/v1';
     context.requestId = 'custom-http-truncated-response';
     context.provider = {
       ...context.provider!,
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
     };
     context.binding = {
       ...context.binding!,
@@ -395,11 +395,11 @@ describe('custom-http-adapter', () => {
       })
     );
     const context = buildContext(fetcher);
-    context.baseUrl = 'https://api.tu-zi.com/v1';
+    context.baseUrl = 'https://api.aiw520.com/v1';
     context.requestId = 'custom-http-complete-non-json';
     context.provider = {
       ...context.provider!,
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
     };
     context.binding = {
       ...context.binding!,
@@ -426,11 +426,11 @@ describe('custom-http-adapter', () => {
     const networkError = new Error('Failed to fetch');
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(networkError);
     const context = buildContext(fetcher);
-    context.baseUrl = 'https://api.tu-zi.com/v1';
+    context.baseUrl = 'https://api.aiw520.com/v1';
     context.requestId = 'custom-http-async-response';
     context.provider = {
       ...context.provider!,
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
     };
     context.binding = {
       ...context.binding!,

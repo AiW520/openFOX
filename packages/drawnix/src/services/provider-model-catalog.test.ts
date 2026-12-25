@@ -6,17 +6,14 @@ import type {
 
 const mocks = vi.hoisted(() => ({
   fetchAndCache: vi.fn(),
-  resolvePricingConfig: vi.fn(),
   catalogs: [] as ProviderCatalog[],
 }));
 
 vi.mock('../utils/model-pricing-service', () => ({
-  resolveProviderPricingConfig: mocks.resolvePricingConfig,
   modelPricingService: { fetchAndCache: mocks.fetchAndCache },
 }));
 vi.mock('../utils/settings-manager', () => ({
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-  TUZI_PROVIDER_DEFAULT_BASE_URL: 'https://api.tu-zi.com/v1',
   providerCatalogsSettings: {
     get: () => mocks.catalogs,
     update: vi.fn(async (catalogs: ProviderCatalog[]) => {
@@ -28,14 +25,13 @@ vi.mock('../utils/settings-manager', () => ({
   invocationPresetsSettings: { addListener: vi.fn() },
   settingsManager: { getSetting: () => [], addListener: vi.fn() },
 }));
-vi.mock('./tuzi-embedded-config', () => ({ isTuziEmbeddedMode: () => false }));
 
 function profile(overrides: Partial<ProviderProfile> = {}): ProviderProfile {
   return {
-    id: 'tuzi-token-default',
-    name: 'Tuzi default',
+    id: 'provider-default',
+    name: 'Custom provider',
     apiKey: 'key-a',
-    baseUrl: 'https://api.tu-zi.com/v1',
+    baseUrl: 'https://models.example.test/v1',
     enabled: true,
     capabilities: { supportsModelsEndpoint: true },
     ...overrides,
@@ -57,26 +53,10 @@ describe('provider model catalog authenticated discovery', () => {
     vi.resetModules();
     vi.clearAllMocks();
     mocks.catalogs = [];
-    mocks.resolvePricingConfig.mockImplementation((value: ProviderProfile) => ({
-      pricingUrl: 'https://api.tu-zi.com/api/pricing',
-      pricingGroup: value.pricingGroup || 'default', cnyPerUsd: 0.7,
-    }));
-    mocks.fetchAndCache.mockResolvedValue({
-      prices: {
-        'model-a': { description: 'Marketplace image' },
-        'model-b': {},
-        'public-only': {},
-        'suno/cover': {},
-      },
-      modelCatalog: { 'model-a': { category: '生图', owned_by: 'Gemini' } },
-      modelEndpoints: {
-        'suno/cover': { native: { path: '/suno/v2/cover', method: 'POST' } },
-      },
-    });
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('uses each Key response despite the same public pricing and preserves unpriced models', async () => {
+  it('uses each Key response and preserves unpriced models', async () => {
     const fetcher = vi.fn(async (_url, init) =>
       init.headers.Authorization === 'Bearer key-a'
         ? response('model-a', 'unpriced-a')
@@ -86,7 +66,6 @@ describe('provider model catalog authenticated discovery', () => {
     const { discoverProviderModels, runtimeModelDiscovery } = await setup();
     const first = await discoverProviderModels(profile(), [], {
       selectAll: true,
-      forceMarketplaceRefresh: true,
     });
     const second = await discoverProviderModels(
       profile({ apiKey: 'key-b' }),
@@ -94,11 +73,6 @@ describe('provider model catalog authenticated discovery', () => {
       { selectAll: true }
     );
     expect(first.map((model) => model.id)).toEqual(['model-a', 'unpriced-a']);
-    expect(first[0]).toMatchObject({
-      type: 'image',
-      vendor: 'GOOGLE',
-      description: 'Marketplace image',
-    });
     expect(second.map((model) => model.id)).toEqual(['model-b']);
     expect(runtimeModelDiscovery.getState(profile().id)).toMatchObject({
       status: 'ready',
@@ -107,20 +81,12 @@ describe('provider model catalog authenticated discovery', () => {
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(fetcher.mock.calls[0][0]).toContain(
-      '/__opentu_tuzi_session__/v1/models'
+      'https://models.example.test/v1/models'
     );
     expect(fetcher.mock.calls[1][1]).toMatchObject({
       headers: { Authorization: 'Bearer key-b' },
       cache: 'no-store',
     });
-    expect(mocks.fetchAndCache).toHaveBeenCalledWith(
-      profile().id,
-      'https://api.tu-zi.com/api/pricing',
-      'key-a',
-      'default',
-      0.7,
-      { force: true }
-    );
     expect(
       runtimeModelDiscovery.getPinnedSelectableModel('text', 'public-only', {
         profileId: profile().id,
@@ -128,23 +94,6 @@ describe('provider model catalog authenticated discovery', () => {
       })
     ).toBeNull();
   });
-
-  it.each(['failure', 'empty'] as const)(
-    'keeps authenticated models when pricing is %s',
-    async (mode) => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => response('unpriced'))
-      );
-      if (mode === 'failure')
-        mocks.fetchAndCache.mockRejectedValue(new Error('Pricing 503'));
-      else mocks.fetchAndCache.mockResolvedValue({ prices: {} });
-      const { discoverProviderModels } = await setup();
-      expect(
-        (await discoverProviderModels(profile())).map((model) => model.id)
-      ).toEqual(['unpriced']);
-    }
-  );
 
   it('rejects an invalid Key before loading prices and never retains old automatic results', async () => {
     const fetcher = vi
@@ -177,7 +126,7 @@ describe('provider model catalog authenticated discovery', () => {
     await Promise.all([
       discoverProviderModels(profile(), [], { selectAll: true }),
       discoverProviderModels(
-        profile({ id: 'tuzi-token-other', apiKey: 'key-b' }),
+        profile({ id: 'provider-other', apiKey: 'key-b' }),
         [],
         { selectAll: true }
       ),
@@ -186,11 +135,11 @@ describe('provider model catalog authenticated discovery', () => {
       'model-a',
     ]);
     expect(
-      runtimeModelDiscovery.getSelectedModelIds('tuzi-token-other')
+      runtimeModelDiscovery.getSelectedModelIds('provider-other')
     ).toEqual(['model-b']);
   });
 
-  it('keeps custom provider discovery independent of Tuzi pricing', async () => {
+  it('keeps custom provider discovery independent of pricing', async () => {
     const fetcher = vi.fn(async () => response('custom-model'));
     vi.stubGlobal('fetch', fetcher);
     const { discoverProviderModels } = await setup();
@@ -253,7 +202,7 @@ describe('provider model catalog authenticated discovery', () => {
       discoverProviderModels(profile()),
     ]);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(mocks.fetchAndCache).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchAndCache).not.toHaveBeenCalled();
   });
 
   it('invalidates old public catalogs while preserving manual models, selections and bindings', async () => {
@@ -405,42 +354,6 @@ describe('provider model catalog authenticated discovery', () => {
     }
   );
 
-  it('does not replace the new list when old pricing metadata returns late', async () => {
-    let settleMetadata!: (value: { prices: Record<string, object> }) => void;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_url, init) =>
-        init.headers.Authorization === 'Bearer key-a'
-          ? response('model-a')
-          : response('model-b')
-      )
-    );
-    mocks.fetchAndCache.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          settleMetadata = resolve;
-        })
-    );
-    const { discoverProviderModels, runtimeModelDiscovery } = await setup();
-    const oldRequest = discoverProviderModels(profile(), [], {
-      selectAll: true,
-    });
-    const oldRejected = expect(oldRequest).rejects.toMatchObject({
-      name: 'AbortError',
-    });
-    await vi.waitFor(() =>
-      expect(mocks.fetchAndCache).toHaveBeenCalledTimes(1)
-    );
-    await discoverProviderModels(profile({ apiKey: 'key-b' }), [], {
-      selectAll: true,
-    });
-    settleMetadata({ prices: { 'model-a': {} } });
-    await oldRejected;
-    expect(runtimeModelDiscovery.getSelectedModelIds(profile().id)).toEqual([
-      'model-b',
-    ]);
-  });
-
   it('ends the loading state when the active request is cancelled', async () => {
     vi.stubGlobal(
       'fetch',
@@ -456,14 +369,13 @@ describe('provider model catalog authenticated discovery', () => {
     expect(mocks.fetchAndCache).not.toHaveBeenCalled();
   });
   it('continues authenticated discovery without pricing configuration', async () => {
-    mocks.resolvePricingConfig.mockReturnValueOnce(null);
     vi.stubGlobal('fetch', vi.fn(async () => response('key-only-model')));
     const { discoverProviderModels } = await setup();
     expect((await discoverProviderModels(profile())).map((model) => model.id)).toEqual(['key-only-model']);
     expect(mocks.fetchAndCache).not.toHaveBeenCalled();
   });
 
-  it('prefers authenticated metadata over conflicting marketplace metadata', async () => {
+  it('uses authenticated metadata', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [{
       id: 'model-a', category: 'text', description: 'Key response',
     }] })));

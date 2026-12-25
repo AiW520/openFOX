@@ -1,15 +1,9 @@
-import {
-  TUZI_PROVIDER_DEFAULT_BASE_URL,
-  type ProviderProfile,
-} from '../../utils/settings-manager';
+import type { ProviderProfile } from '../../utils/settings-manager';
+import { DEFAULT_MODEL_API_BASE_URL } from '../../utils/provider-base-url';
 import {
   normalizeModelApiBaseUrl,
   runtimeModelDiscovery,
 } from '../../utils/runtime-model-discovery';
-import {
-  discoverProviderModels,
-  usesTuziMarketplace,
-} from '../../services/provider-model-catalog';
 
 export function getCredentialChangedProfiles(
   profiles: ProviderProfile[],
@@ -21,10 +15,10 @@ export function getCredentialChangedProfiles(
       !previous ||
       profile.apiKey.trim() !== previous.apiKey.trim() ||
       normalizeModelApiBaseUrl(
-        profile.baseUrl || TUZI_PROVIDER_DEFAULT_BASE_URL
+        profile.baseUrl || DEFAULT_MODEL_API_BASE_URL
       ) !==
         normalizeModelApiBaseUrl(
-          previous.baseUrl || TUZI_PROVIDER_DEFAULT_BASE_URL
+          previous.baseUrl || DEFAULT_MODEL_API_BASE_URL
         )
     );
   });
@@ -42,11 +36,9 @@ export async function refreshChangedProviderModels(
         return null;
       }
       try {
-        const models = usesTuziMarketplace(profile)
-          ? await discoverProviderModels(profile)
-          : await runtimeModelDiscovery.discover(
+        const models = await runtimeModelDiscovery.discover(
               profile.id,
-              profile.baseUrl || TUZI_PROVIDER_DEFAULT_BASE_URL,
+              profile.baseUrl || DEFAULT_MODEL_API_BASE_URL,
               profile.apiKey.trim()
             );
         runtimeModelDiscovery.applySelection(profile.id, [

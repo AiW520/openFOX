@@ -12,7 +12,7 @@ import {
 } from './minimax-h3-video-workflow';
 
 const provider: ResolvedProviderContext = {
-  profileId: 'tuzi-managed-default',
+  profileId: 'provider-default',
   profileName: 'default 分组',
   providerType: 'openai-compatible',
   baseUrl: 'https://video.example.com/v1',

@@ -136,12 +136,12 @@ export async function recoverWorkflowTask(id: string, config: AiConfig): Promise
     return work;
 }
 
-export async function recoverWorkflowImageOnce(id: string, getConfig: () => AiConfig): Promise<string[]> {
+export async function recoverWorkflowImageOnce(id: string, getConfig: () => AiConfig, lookupOnly = false): Promise<string[]> {
     const task = await readWorkflowTask(id);
     if (!task) throw new Error('原任务不存在');
     if (!('localInput' in task.params)) {
         const { recoverNativeImageOnce } = await import('../../../host/native-task-recovery');
-        return recoverNativeImageOnce(id);
+        return recoverNativeImageOnce(id, lookupOnly);
     }
     const { recoverOriginalImage } = await import('../../../../services/manual-image-recovery');
     return recoverOriginalImage(id, async original => {
@@ -152,7 +152,7 @@ export async function recoverWorkflowImageOnce(id: string, getConfig: () => AiCo
         const owner = original.params.workflow as { routeIdentity: string };
         if (await workflowRouteIdentity(originalConfig, model, 'image') !== owner.routeIdentity) throw new WorkflowRecoveryUnavailable('等待原配置：原渠道或 Key 已修改');
         return resolveModelRequestConfig(originalConfig, model, 'image');
-    });
+    }, lookupOnly);
 }
 
 async function recoverStoredWorkflowTask(id: string, config: AiConfig): Promise<GenerationResult | null> {

@@ -36,7 +36,7 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/api/publisher/session', route => route.fulfill({ json: {
-      enabled: true, name: 'Performance fixture', baseUrl: 'https://api.tu-zi.com/v1',
+      enabled: true, name: 'Performance fixture', baseUrl: 'https://api.aiw520.com/v1',
       models: [{ id: 'gpt-image-2.5', label: 'GPT-image-2.5', type: 'image' }],
     } }));
     await page.route('**/*', route => {

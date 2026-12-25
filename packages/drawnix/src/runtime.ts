@@ -36,18 +36,6 @@ export async function refreshModelsAfterAppUpdate(version: string): Promise<void
   await runtimeModelDiscovery.refreshAfterAppUpdate(version);
 }
 export {
-  hasTuziSystemToken,
-  importLocalTuziCredentials,
-  isLocalTuziSession,
-} from './services/tuzi-token-auth';
-export { isTuziEmbeddedMode } from './services/tuzi-embedded-config';
-export async function syncTuziSessionProvidersOnStartup(): Promise<boolean> {
-  const { syncTuziSessionProviders } = await import(
-    './services/tuzi-session-provider-sync'
-  );
-  return syncTuziSessionProviders();
-}
-export {
   requestServiceWorkerIdlePrefetch,
   type IdlePrefetchGroup,
 } from './utils/startup-prefetch';

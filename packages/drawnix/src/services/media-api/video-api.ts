@@ -1,7 +1,4 @@
-import { encodeTuziVideoBytes } from '../tuzi-video-media';
 import { joinProviderUrl } from '../../utils/provider-base-url';
-import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
-import { buildTuziVideoRequest } from '../tuzi-video-request';
 import {
   createGenerationApiError,
   readGenerationApiError,
@@ -36,6 +33,7 @@ import {
   extractInlineVideoUrl,
   isMiniMaxH3Model,
   isOpenFoxVideoBinding,
+  isSub2MuseVideoBinding,
   parseVideoTaskResponse,
   resolveVideoPollPathForModel,
   resolveVideoSubmission,
@@ -49,6 +47,41 @@ const DURATION_IN_MODEL_PREFIX = 'sora-2-';
 const PROVIDER_ERROR_PREVIEW_LIMIT = 1000;
 const durationEncodedInModel = (model?: string | null) =>
   Boolean(model && model.startsWith(DURATION_IN_MODEL_PREFIX));
+
+function resolveMuseAspectRatio(
+  size?: string,
+  params?: Record<string, unknown>
+): '16:9' | '9:16' {
+  const explicit = params?.aspect_ratio || params?.aspectRatio || params?.ratio;
+  if (explicit === '9:16') return '9:16';
+  if (explicit === '16:9') return '16:9';
+  const match = String(size || '').match(/^(\d+)[x:](\d+)$/);
+  return match && Number(match[1]) < Number(match[2]) ? '9:16' : '16:9';
+}
+
+function buildSub2MuseVideoBody(
+  model: string,
+  prompt: string,
+  duration: string | undefined,
+  size: string | undefined,
+  params?: Record<string, unknown>,
+  referenceImages?: string[]
+): Record<string, unknown> {
+  const refs = (referenceImages || []).filter(Boolean);
+  if (refs.length > 4) {
+    throw new Error('Muse 视频最多支持 4 张参考图片');
+  }
+  return {
+    model,
+    prompt,
+    duration: Number(duration || 8),
+    aspect_ratio: resolveMuseAspectRatio(size, params),
+    ...(refs[0] ? { image: { url: refs[0] } } : {}),
+    ...(refs.length > 1
+      ? { reference_images: refs.slice(1).map((url) => ({ url })) }
+      : {}),
+  };
+}
 
 /**
  * 视频生成业务失败错误
@@ -228,15 +261,10 @@ export async function submitVideoTask(
     params.params as Record<string, string> | undefined
   );
   const explicitEndpoint = isOpenFoxVideoBinding(config.binding);
+  const sub2Muse = isSub2MuseVideoBinding(config.binding);
+  const jsonEndpoint = explicitEndpoint || sub2Muse;
   const generations = config.binding?.requestSchema === 'openfox.video.generations';
   const isMiniMaxH3 = !explicitEndpoint && isMiniMaxH3Model(model);
-  const tuziBody = explicitEndpoint ? undefined : await buildTuziVideoRequest({
-    ...params, model, duration: secondsParam,
-  }, async (url) => {
-    const response = await fetchFn(url, { signal });
-    if (!response.ok) throw new Error('参考图片读取失败');
-    return encodeTuziVideoBytes(new Uint8Array(await response.arrayBuffer()), response.headers.get('Content-Type')?.split(';')[0] || 'application/octet-stream');
-  });
 
   // 构建 FormData
   const formData = new FormData();
@@ -247,7 +275,7 @@ export async function submitVideoTask(
     formData.append(submission.durationField, String(submission.duration));
   }
 
-  if (explicitEndpoint) {
+  if (jsonEndpoint) {
     if (params.size) formData.append('size', params.size);
     if (params.params && Object.keys(params.params).length) formData.append('metadata', JSON.stringify(params.params));
   } else {
@@ -262,7 +290,7 @@ export async function submitVideoTask(
 
   // 处理参考图片（体积控制在 1MB 内，与图片生成一致）
   if (
-    !generations && !isMiniMaxH3 && !tuziBody &&
+    !generations && !isMiniMaxH3 && !sub2Muse &&
     params.referenceImages &&
     params.referenceImages.length > 0
   ) {
@@ -301,15 +329,24 @@ export async function submitVideoTask(
       )
     : null;
   const submitPath =
-    miniMaxSubmission?.path || (!explicitEndpoint && getTuziVideoModelConfig(model) ? '/videos' : config.binding?.submitPath || '/v1/videos');
-  const jsonBody = generations ? {
+    miniMaxSubmission?.path || config.binding?.submitPath || '/v1/videos';
+  const jsonBody = sub2Muse
+    ? buildSub2MuseVideoBody(
+        model,
+        params.prompt,
+        submission.duration,
+        params.size,
+        params.params,
+        params.referenceImages
+      )
+    : generations ? {
     model, prompt: params.prompt, duration: secondsParam, size: params.size,
     images: params.referenceImages, metadata: params.params,
-  } : tuziBody || miniMaxSubmission?.body;
+  } : miniMaxSubmission?.body;
 
   const response = await providerTransport.send(providerContext, {
     path: submitPath,
-    baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : !explicitEndpoint && getTuziVideoModelConfig(model) ? 'ensure-v1' : config.binding?.baseUrlStrategy,
+    baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : config.binding?.baseUrlStrategy,
     method: 'POST',
     headers: jsonBody ? { 'Content-Type': 'application/json' } : undefined,
     body: jsonBody ? JSON.stringify(jsonBody) : formData,
@@ -402,7 +439,7 @@ export async function queryVideoStatus(
 function videoQueryBaseStrategy(config: VideoApiConfig) {
   if (isOpenFoxVideoBinding(config.binding)) return config.binding?.baseUrlStrategy;
   if (isMiniMaxH3Model(config.defaultModel)) return 'trim-v1';
-  return config.defaultModel && getTuziVideoModelConfig(config.defaultModel) ? 'ensure-v1' : config.binding?.baseUrlStrategy;
+  return config.binding?.baseUrlStrategy;
 }
 
 /**

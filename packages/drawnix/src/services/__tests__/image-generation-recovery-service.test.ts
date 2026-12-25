@@ -17,22 +17,13 @@ import {
 } from '../image-generation-recovery-service';
 import { PUBLISHER_CREDENTIAL_MARKER } from '../publisher-transport';
 
-// Exercise the transport independently of OpenFox's disabled legacy discovery.
-vi.mock('../provider-routing/tuzi-api-endpoints', async importOriginal => {
-  const actual = await importOriginal<typeof import('../provider-routing/tuzi-api-endpoints')>();
-  const origins = new Set(['https://primary.provider.test', 'https://secondary.provider.test', 'https://fallback.provider.test']);
-  const accepts = (url?: string | null) => origins.has(actual.normalizeTuziApiEndpointUrl(url));
-  return { ...actual, isTrustedTuziApiBaseUrl: accepts, isTuziRequestRecoveryBaseUrl: accepts,
-    isTuziRequestIdCorsBaseUrl: accepts, isTuziCompatibleBaseUrl: accepts };
-});
-
 function createPlan() {
   return {
     provider: {
-      profileId: 'tuzi-profile',
-      profileName: 'Tuzi',
+      profileId: 'openfox-profile',
+      profileName: 'OpenFox',
       providerType: 'openai-compatible',
-      baseUrl: 'https://secondary.provider.test/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
       apiKey: 'secret-token',
       authType: 'bearer',
       extraHeaders: {
@@ -41,16 +32,16 @@ function createPlan() {
       },
     },
     modelRef: {
-      profileId: 'tuzi-profile',
+      profileId: 'openfox-profile',
       modelId: 'gpt-image-2',
     },
     binding: {
-      id: 'tuzi-sync-image',
-      profileId: 'tuzi-profile',
+      id: 'openfox-sync-image',
+      profileId: 'openfox-profile',
       modelId: 'gpt-image-2',
       operation: 'image',
       protocol: 'openai.images.generations',
-      requestSchema: 'tuzi.image.gpt-generation-json',
+      requestSchema: 'openai.image.gpt-generation-json',
       responseSchema: 'openai.image.url',
       submitPath: '/images/generations',
       baseUrlStrategy: 'ensure-v1',
@@ -82,11 +73,11 @@ function createTask(
     executionPhase: TaskExecutionPhase.POLLING,
     invocationRoute: {
       operation: 'image',
-      providerProfileId: 'tuzi-profile',
+      providerProfileId: 'openfox-profile',
       providerType: 'openai-compatible',
       modelId: 'gpt-image-2',
       modelRef: {
-        profileId: 'tuzi-profile',
+        profileId: 'openfox-profile',
         modelId: 'gpt-image-2',
       },
       binding: {
@@ -234,7 +225,7 @@ describe('image generation recovery service', () => {
 
     const [url, init] = fetcher.mock.calls[0] || [];
     expect(String(url)).toBe(
-      'https://secondary.provider.test/v1/images/generations/result?request_id=submission-1'
+      'https://api.aiw520.com/v1/images/generations/result?request_id=submission-1'
     );
     const headers = new Headers(init?.headers);
     expect(headers.get('Authorization')).toBe('Bearer secret-token');
@@ -284,10 +275,10 @@ describe('image generation recovery service', () => {
     );
   });
 
-  it('queries a main Tuzi task directly after page recovery', async () => {
+  it('queries a main OpenFox task directly after page recovery', async () => {
     vi.stubGlobal('location', new URL('https://opentu.ai'));
     const plan = createPlan();
-    plan.provider.baseUrl = 'https://primary.provider.test/v1';
+    plan.provider.baseUrl = 'https://api.openfox.vip/v1';
     const fetcher = vi.fn(async () =>
       Response.json({
         status: 'succeeded',
@@ -313,7 +304,7 @@ describe('image generation recovery service', () => {
 
     const [url, init] = fetcher.mock.calls[0] || [];
     expect(String(url)).toBe(
-      'https://primary.provider.test/v1/images/generations/result?request_id=submission-main'
+      'https://api.openfox.vip/v1/images/generations/result?request_id=submission-main'
     );
     const headers = new Headers(init?.headers);
     expect(headers.get('Authorization')).toBe('Bearer secret-token');
@@ -322,7 +313,7 @@ describe('image generation recovery service', () => {
 
   it('routes shared publisher credential recovery through the same-origin proxy', async () => {
     const plan = createPlan();
-    plan.provider.baseUrl = 'https://primary.provider.test/coding/v1';
+    plan.provider.baseUrl = 'https://api.openfox.vip/v1';
     plan.provider.apiKey = PUBLISHER_CREDENTIAL_MARKER;
     const fetcher = vi.fn(async () =>
       Response.json({
@@ -348,7 +339,7 @@ describe('image generation recovery service', () => {
     const parsed = new URL(String(url));
     expect(parsed.pathname).toBe('/api/publisher/proxy');
     expect(parsed.searchParams.get('path')).toBe(
-      '/coding/v1/images/generations/result?request_id=submission-shared'
+      '/v1/images/generations/result?request_id=submission-shared'
     );
     const headers = new Headers(init?.headers);
     expect(headers.get('Authorization')).toBeNull();
@@ -384,51 +375,20 @@ describe('image generation recovery service', () => {
       1,
       'image',
       expect.objectContaining({
-        profileId: 'tuzi-profile',
+        profileId: 'openfox-profile',
         modelId: 'gpt-image-2',
       }),
-      { bindingId: 'tuzi-sync-image' }
+      { bindingId: 'openfox-sync-image' }
     );
     expect(resolveInvocationPlan).toHaveBeenNthCalledWith(
       2,
       'image',
       expect.objectContaining({
-        profileId: 'tuzi-profile',
+        profileId: 'openfox-profile',
         modelId: 'gpt-image-2',
       })
     );
     expect(fetcher).toHaveBeenCalledTimes(1);
-  });
-
-  it('queries a trusted fallback after the original recovery node is unavailable', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(Response.json({}, { status: 503 }))
-      .mockResolvedValueOnce(
-        Response.json({
-          status: 'succeeded',
-          data: [{ url: 'https://images.example.com/fallback.webp' }],
-        })
-      );
-    const onSucceeded = vi.fn();
-    const service = new ImageGenerationRecoveryService({
-      fetcher,
-      resolveInvocationPlan: vi.fn(() => createPlan()),
-      pollIntervalMs: 1,
-      maxBackoffMs: 1,
-      jitterRatio: 0,
-      loadEndpointBaseUrls: vi.fn(async () => ['https://primary.provider.test']),
-    });
-
-    service.start(createTask('task-2'), {
-      onSucceeded,
-      onFailed: vi.fn(),
-    });
-    await vi.waitFor(() => expect(onSucceeded).toHaveBeenCalledTimes(1));
-
-    expect(
-      fetcher.mock.calls.map(([url]) => new URL(String(url)).host)
-    ).toEqual(['secondary.provider.test', 'primary.provider.test']);
   });
 
   it('queries only the configured OpenFox API after an ambiguous image submission', async () => {
@@ -445,7 +405,6 @@ describe('image generation recovery service', () => {
       pollIntervalMs: 1,
       maxBackoffMs: 1,
       jitterRatio: 0,
-      loadEndpointBaseUrls: vi.fn(async () => ['https://another-api.example.com']),
     });
     const task = createTask('openfox-result-task');
 
@@ -484,7 +443,6 @@ describe('image generation recovery service', () => {
       pollIntervalMs: 1,
       maxBackoffMs: 1,
       jitterRatio: 0,
-      loadEndpointBaseUrls: vi.fn(async () => ['https://fallback.provider.test']),
     });
 
     service.start(createTask('task-release-body'), {
@@ -496,7 +454,7 @@ describe('image generation recovery service', () => {
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(
       fetcher.mock.calls.map(([url]) => new URL(String(url)).host)
-    ).toEqual(['secondary.provider.test', 'fallback.provider.test']);
+    ).toEqual(['api.aiw520.com', 'api.aiw520.com']);
   });
 
   it('does not wait indefinitely for an error response body to cancel', async () => {
@@ -982,32 +940,8 @@ describe('image generation recovery service', () => {
     }
   );
 
-  it.each([
-    [
-      'succeeded response for another request',
-      {
-        status: 'succeeded',
-        request_id: 'another-submission',
-        data: [{ url: 'https://images.example.com/wrong-request.png' }],
-      },
-    ],
-    [
-      'failed response for another request',
-      {
-        status: 'failed',
-        requestId: 'another-submission',
-        error: { message: 'wrong request failed' },
-      },
-    ],
-    [
-      'response with a blank echoed request ID',
-      {
-        status: 'failed',
-        request_id: ' ',
-        error: { message: 'blank request failed' },
-      },
-    ],
-  ])('ignores a %s', async (_label, payload) => {
+  it('ignores a response with a blank echoed request ID', async () => {
+    const payload = { status: 'failed', request_id: ' ', error: { message: 'blank request failed' } };
     const fetcher = vi.fn(async () => Response.json(payload));
     const onSucceeded = vi.fn();
     const onFailed = vi.fn();
@@ -1249,8 +1183,8 @@ describe('image generation recovery service', () => {
       'https://images.example.com/v1/images/generations',
     ],
     [
-      'non-CORS Tuzi absolute submission URL',
-      'https://primary.provider.test/v1/images/generations',
+      'cross-origin OpenFox absolute submission URL',
+      'https://api.openfox.vip/v1/images/generations',
     ],
   ])('rejects a custom binding using a %s', (_label, submitPath) => {
     const plan = createPlan();

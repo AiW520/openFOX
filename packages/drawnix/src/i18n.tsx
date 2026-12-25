@@ -212,7 +212,7 @@ export interface Translations {
 // Translation data
 const translations: Record<Language, Translations> = {
   zh: {
-    'resources.download': '下载兔子助手',
+    'resources.download': '下载 OpenFox 助手',
     'resources.downloadIncluded': '内置 OpenTu，让创作延续到桌面',
     'resources.downloadConfirmation': '即将前往官方下载页，选择适合你系统的版本。',
     'resources.confirmDownload': '确认下载',
@@ -410,7 +410,7 @@ const translations: Record<Language, Translations> = {
     'toolbar.resumeSpeech': '继续朗读',
   },
   en: {
-    'resources.download': 'Download Tuzi Assistant',
+    'resources.download': 'Download OpenFox Assistant',
     'resources.downloadIncluded': 'OpenTu built in. Bring your creativity to desktop.',
     'resources.downloadConfirmation': 'Continue to the official download page to choose the version for your system.',
     'resources.confirmDownload': 'Confirm download',

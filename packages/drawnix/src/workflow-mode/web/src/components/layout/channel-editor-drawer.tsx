@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { OPENFOX_API_BASE_URL, guessCapability, normalizeChannelModels, type ApiCallFormat, type ChannelModel, type ModelCapability, type ModelChannel } from "@/stores/use-config-store";
+import { isSupportedOpenAiBaseUrl, normalizeModelApiBaseUrl } from "../../../../../utils/provider-base-url";
 import { ModelScriptEditor } from "./model-script-editor";
 import { ModelSelectModal } from "./model-select-modal";
 
@@ -14,28 +15,34 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
     const [draft, setDraft] = useState<ModelChannel | null>(channel);
     const [selectOpen, setSelectOpen] = useState(false);
     const [scriptTarget, setScriptTarget] = useState<ScriptTarget | null>(null);
-    const credentialsEdited = useRef(false);
+    const lastValidOrigin = useRef<string | null>(null);
     const apiFormatOptions: Array<{ label: string; value: ApiCallFormat }> = [{ label: "OpenAI", value: "openai" }];
     const capabilityOptions: Array<{ label: string; value: ModelCapability }> = ["image", "video", "text", "audio"].map((value) => ({ label: t(`config.channelEditor.capabilities.${value}`), value: value as ModelCapability }));
 
     useEffect(() => {
-        let active = true;
-        credentialsEdited.current = false;
+        lastValidOrigin.current = getOrigin(channel?.baseUrl);
         setDraft(open ? channel : null);
         setSelectOpen(false);
         setScriptTarget(null);
-        return () => { active = false; };
     }, [open, channel]);
 
     if (!draft) return null;
 
     const patch = (value: Partial<ModelChannel>) => setDraft((current) => (current ? { ...current, ...value } : current));
-    const patchCredentials = (value: Partial<ModelChannel>) => {
-        credentialsEdited.current = true;
-        patch(value);
+    const validBaseUrl = isSupportedOpenAiBaseUrl(draft.baseUrl);
+    const changeBaseUrl = (value: string) => {
+        const origin = getOrigin(value);
+        const originChanged = Boolean(origin && lastValidOrigin.current && origin !== lastValidOrigin.current);
+        if (origin) lastValidOrigin.current = origin;
+        patch({
+            baseUrl: value,
+            ...(originChanged
+                ? { apiKey: "", credentials: undefined, activeCredentialId: undefined }
+                : {}),
+        });
     };
     const setModels = (models: ChannelModel[]) => patch({ models });
-    const changeApiFormat = (apiFormat: ApiCallFormat) => patchCredentials({ apiFormat, baseUrl: OPENFOX_API_BASE_URL });
+    const changeApiFormat = (apiFormat: ApiCallFormat) => patch({ apiFormat });
 
     const applySelection = (names: string[]) => {
         const map = new Map(draft.models.map((model) => [model.name, model]));
@@ -47,7 +54,9 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
     const removeModel = (name: string) => setModels(draft.models.filter((model) => model.name !== name));
 
     const save = () => {
-        onSave({ ...draft, name: draft.name.trim() || t("config.channels.unnamed"), models: normalizeChannelModels(draft.models) });
+        if (!validBaseUrl) return;
+        const baseUrl = normalizeModelApiBaseUrl(draft.baseUrl);
+        onSave({ ...draft, baseUrl, name: draft.name.trim() || t("config.channels.unnamed"), models: normalizeChannelModels(draft.models) });
         onClose();
     };
 
@@ -61,7 +70,7 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
             extra={
                 <Space>
                     <Button onClick={onClose}>{t("common.cancel")}</Button>
-                    <Button type="primary" onClick={save}>
+                    <Button type="primary" disabled={!validBaseUrl} onClick={save}>
                         {t("common.save")}
                     </Button>
                 </Space>
@@ -77,13 +86,13 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
                     <Select className="w-full" value={draft.apiFormat} options={apiFormatOptions} onChange={changeApiFormat} />
                 </label>
                 <label className="block md:col-span-2">
-                    <span className="mb-1 block text-sm font-medium">OpenFox API 地址</span>
-                    <Input value={OPENFOX_API_BASE_URL} readOnly />
-                    <span className="mt-1 block text-xs text-stone-500">浏览器将直接请求 OpenFox，API Key 仅保存在当前浏览器。</span>
+                    <span className="mb-1 block text-sm font-medium">OpenAI 兼容 API 地址</span>
+                    <Input value={draft.baseUrl} onChange={(event) => changeBaseUrl(event.target.value)} placeholder={OPENFOX_API_BASE_URL} />
+                    <span className="mt-1 block text-xs text-stone-500">支持 OpenFox 和 Sub2，浏览器将直接请求所填地址。</span>
                 </label>
                 <label className="block md:col-span-2">
                     <span className="mb-1 block text-sm font-medium">API Key</span>
-                    <Input.Password value={draft.apiKey} onChange={(event) => patchCredentials({ apiKey: event.target.value })} placeholder="sk-..." />
+                    <Input.Password value={draft.apiKey} onChange={(event) => patch({ apiKey: event.target.value })} placeholder="sk-..." />
                 </label>
             </div>
 
@@ -92,7 +101,7 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
                     <div className="text-sm font-semibold">{t("config.channelEditor.models")}</div>
                     <div className="mt-0.5 text-xs text-stone-500">{t("config.channelEditor.modelDescription", { count: draft.models.length })}</div>
                 </div>
-                <Button type="primary" icon={<ListPlus className="size-4" />} onClick={() => setSelectOpen(true)}>
+                <Button type="primary" disabled={!validBaseUrl} icon={<ListPlus className="size-4" />} onClick={() => setSelectOpen(true)}>
                     {t("config.channelEditor.selectModels")}
                 </Button>
             </div>
@@ -130,4 +139,8 @@ export function ChannelEditorDrawer({ open, channel, onSave, onClose }: { open: 
             />
         </Drawer>
     );
+}
+
+function getOrigin(value?: string | null): string | null {
+    return value && isSupportedOpenAiBaseUrl(value) ? new URL(value).origin : null;
 }

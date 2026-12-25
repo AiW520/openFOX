@@ -6,6 +6,7 @@
  */
 
 import type { VideoAPIConfig, GeminiConfig } from './types';
+import { ImageLookupStopped } from '../image-result-lookup';
 import {
   readVideoTaskRequestId,
   withVideoRequestId,
@@ -766,6 +767,7 @@ export async function cacheRemoteUrl(
           } catch (recoveryError) {
             options.signal?.throwIfAborted();
             lastError = recoveryError;
+            if (recoveryError instanceof ImageLookupStopped) break;
           }
         }
         if (!recovered) throw lastError;

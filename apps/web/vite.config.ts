@@ -1095,34 +1095,6 @@ const isWatchMode = process.argv.includes('--watch');
 const isServeMode = process.argv.includes('serve');
 const reactNodeEnv = process.env.VITEST ? 'test' : isWatchMode || isServeMode ? 'development' : 'production';
 
-// Local dev mirrors the publisher build so the trial gate is visible on the
-// usual 7200/7206 URL. Set VITE_PERSONAL_MODE=1 to work without the gate.
-const publisherDevMode =
-  process.env.VITE_PUBLISHER_MODE === '1' ||
-  (isServeMode && process.env.VITE_PERSONAL_MODE !== '1');
-const publisherProxyTarget =
-  process.env.OPENTU_PUBLISHER_PROXY_TARGET ||
-  (publisherDevMode ? 'https://op.47.107.92.13.nip.io' : undefined);
-const publisherDevProxy: ProxyOptions | undefined = publisherProxyTarget ? {
-  target: publisherProxyTarget,
-  changeOrigin: true,
-  configure: (proxy) => {
-    const targetOrigin = new URL(publisherProxyTarget).origin;
-    const isLoopback = (host?: string) => /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host || '');
-    proxy.on('proxyReq', (request, incoming) => {
-      if (isLoopback(incoming.headers.host) && incoming.headers.origin === `http://${incoming.headers.host}`) {
-        request.setHeader('Origin', targetOrigin);
-      }
-    });
-    proxy.on('proxyRes', (response, incoming) => {
-      // HTTPS trial sessions also work on the explicitly enabled HTTP loopback proxy.
-      if (isLoopback(incoming.headers.host) && response.headers['set-cookie']) {
-        response.headers['set-cookie'] = response.headers['set-cookie'].map(cookie => cookie.replace(/;\s*Secure\b/gi, ''));
-      }
-    });
-  },
-} : undefined;
-
 // The standalone debug page loads native ESM at fixed URLs in dev and production.
 function sharedBackupScripts(): Plugin {
   const scripts = ['backup-core.js', 'backup-part-manager-core.js'].map(name => ({
@@ -1156,11 +1128,6 @@ export default defineConfig({
 
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
-    ...(isServeMode ? {
-      'import.meta.env.VITE_PUBLISHER_MODE': JSON.stringify(
-        publisherDevMode ? '1' : '0'
-      ),
-    } : {}),
     'process.env.NODE_ENV': JSON.stringify(reactNodeEnv),
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_CHANGELOG__: appChangelog,
@@ -1179,10 +1146,6 @@ export default defineConfig({
     port: DEV_SERVER_PORT,
     host: process.env.OPENTU_HOST || 'localhost',
     proxy: {
-      ...(publisherDevProxy ? {
-        '/api/publisher/': publisherDevProxy,
-        '/publisher': publisherDevProxy,
-      } : {}),
       ...createLayerDecomposerProxy(),
     },
     headers: {

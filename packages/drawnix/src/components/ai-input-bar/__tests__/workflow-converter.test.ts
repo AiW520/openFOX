@@ -19,7 +19,6 @@ import { buildImageTaskAIInputPrefillData, buildImageRerollPrefillData } from '.
 import { TaskType, TaskStatus } from '../../../types/task.types';
 import { initializeMCP } from '../../../mcp';
 import { buildGPTImageGenerationBody } from '../../../services/model-adapters/gpt-image-adapter';
-import { buildTuziGPTImageRequestBody } from '../../../services/model-adapters/tuzi-gpt-image-adapter';
 
 vi.hoisted(() => {
   const storage = new Map<string, string>();
@@ -180,7 +179,7 @@ describe('workflow-converter', () => {
             prompt: step.args.prompt as string,
             params: step.args.params as Record<string, unknown>,
           };
-          for (const build of [buildGPTImageGenerationBody, buildTuziGPTImageRequestBody]) {
+          for (const build of [buildGPTImageGenerationBody]) {
             for (let attempt = 0; attempt < 2; attempt++) {
               expect(() => build(request)).toThrow('尚未验证');
             }

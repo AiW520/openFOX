@@ -33,6 +33,7 @@ export type CanvasGenerationMode = "text" | "image" | "video" | "audio";
 export type CanvasImageGenerationType = "generation" | "edit";
 
 export type CanvasNodeImage = {
+    batchOutput?: { slotId: string; index: number; count: number };
     enhancementEligibleAt?: number;
     enhancement?: CanvasImageEnhancement;
     id: string;
@@ -95,7 +96,7 @@ export type CanvasNodeMetadata = {
     videoTaskId?: string;
     videoTaskProvider?: "openai" | "gemini" | "native" | "plugin";
     videoTaskProtocol?: import("../services/api/video").VideoGenerationTask["protocol"];
-    videoTaskTuziCredential?: { channelId: string; credentialId: string };
+    videoTaskCredential?: { channelId: string; credentialId: string };
     groupId?: string;
     interactive?: boolean; // Plugin node interaction/move state; see CanvasNodeDefinition.interactionToggle.
 };

@@ -23,8 +23,9 @@ export function localVideoContract(model: string, baseUrl = '') {
   const contract = describeNativeModel(model, 'video');
   if (!contract.parameters?.length) return undefined;
   const known = getModelConfig(model);
+  let binding: ReturnType<typeof inferBindingsForProviderModel>[number] | null = null;
   if (known) {
-    const binding =
+    binding =
       inferBindingsForProviderModel(
         {
           id: 'workflow-local',
@@ -40,6 +41,7 @@ export function localVideoContract(model: string, baseUrl = '') {
       model,
       null,
       null,
+      binding,
     ).map(serializeNativeParameter);
     contract.parameters = contract.parameters.map((parameter) =>
       adapterId === 'seedance-video-adapter' && parameter.id === 'size'
@@ -54,6 +56,7 @@ export function localVideoContract(model: string, baseUrl = '') {
           model,
           null,
           { [selector.id]: option.value },
+          binding,
         ).map(serializeNativeParameter);
         for (const parameter of contract.parameters) {
           if (parameter.id === selector.id) continue;
@@ -93,6 +96,8 @@ export function localVideoContract(model: string, baseUrl = '') {
   return {
     ...contract,
     adapterId,
+    binding,
+    requestSchema: binding?.requestSchema,
     unavailableReason,
     referenceInputs:
       adapterId === 'kling-video-adapter'

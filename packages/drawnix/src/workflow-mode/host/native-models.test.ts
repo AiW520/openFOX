@@ -9,8 +9,8 @@ import type { ProviderProfile } from '../../utils/settings-types';
 
 describe('native workflow models', () => {
   it('publishes a provider display address without exporting credentials', () => {
-    const result = mapNativeModels([{id:'legacy-default',name:'Default',enabled:true,baseUrl:'https://user:password@api.tu-zi.com/v1?key=secret#private',apiKey:'secret-key'}] as ProviderProfile[],[],[],[{id:'text',type:'text'}] as ModelConfig[]);
-    expect(result.channels[0].baseUrl).toBe('https://api.tu-zi.com/v1');
+    const result = mapNativeModels([{id:'legacy-default',name:'Default',enabled:true,baseUrl:'https://user:password@api.aiw520.com/v1?key=secret#private',apiKey:'secret-key'}] as ProviderProfile[],[],[],[{id:'text',type:'text'}] as ModelConfig[]);
+    expect(result.channels[0].baseUrl).toBe('https://api.aiw520.com/v1');
     expect(result.channels[0].apiKey).toBe('');
     expect(JSON.stringify(result)).not.toContain('secret');
   });

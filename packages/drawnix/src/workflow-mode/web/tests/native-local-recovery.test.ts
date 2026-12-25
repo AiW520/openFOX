@@ -1,21 +1,15 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { webcrypto } from 'node:crypto';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import axios from 'axios';
 import { taskStorageWriter } from '../../../services/media-executor/task-storage-writer';
 import { runLocalWorkflowTask, recoverWorkflowTask, isDefinitiveSubmissionFailure } from '../src/services/workflow-local-task';
 import { defaultConfig } from '../src/stores/use-config-store';
 import { gptImageAdapter } from '../../../services/model-adapters/gpt-image-adapter';
-import { tuziGPTImageAdapter } from '../../../services/model-adapters/tuzi-gpt-image-adapter';
 import { notifyTaskSubmitted, SubmissionPersistenceError } from '../../../services/submission-persistence';
-vi.mock('axios', () => ({ default: { get: vi.fn() } }));
-vi.mock('../../../services/provider-routing/tuzi-api-endpoints', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../services/provider-routing/tuzi-api-endpoints')>(),
-  loadTuziApiEndpointBaseUrls: vi.fn(async () => []),
-}));
+const lookup = vi.fn(async () => Response.json({ status: 'processing' }, { status: 202 }));
 vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => 'owner' }));
 const config = { ...defaultConfig, model: 'image', baseUrl: 'https://api.aiw520.com/v1', apiKey: 'fictional-key', apiFormat: 'openai' as const, channels: [] };
-beforeEach(() => { taskStorageWriter.close(); taskStorageWriter.resumeWrites(); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('crypto', webcrypto); vi.clearAllMocks(); });
+beforeEach(() => { taskStorageWriter.close(); taskStorageWriter.resumeWrites(); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('crypto', webcrypto); vi.stubGlobal('fetch', lookup); vi.clearAllMocks(); });
 afterEach(() => { taskStorageWriter.close(); taskStorageWriter.resumeWrites(); vi.unstubAllGlobals(); });
 describe('workflow synchronous recovery', () => {
   it.each(['image', 'audio'] as const)('preserves an accepted %s id after a transient storage failure and forbids resubmission', async kind => {
@@ -30,38 +24,47 @@ describe('workflow synchronous recovery', () => {
     await expect(runLocalWorkflowTask('accepted-attempt', kind, config, 'image', {}, post, () => null)).rejects.toThrow();
     expect(post).toHaveBeenCalledTimes(1);
   });
-  it.each([gptImageAdapter, tuziGPTImageAdapter])('persists $id HTTP rejection rather than an uncertain submission', async adapter => {
+  it.each([gptImageAdapter])('persists $id HTTP rejection rather than an uncertain submission', async adapter => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: 'model_price_error: unavailable group' } }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
     await expect(runLocalWorkflowTask('adapter-reject', 'image', config, 'image', {},
-      () => adapter.generateImage({ baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'fictional-key', operation: 'image', requestId: 'adapter-reject', fetcher }, { prompt: 'cat', model: 'gpt-image-2.5' }), () => null)).rejects.toMatchObject({ httpStatus: 403 });
+      () => adapter.generateImage({ baseUrl: 'https://api.aiw520.com/v1', apiKey: 'fictional-key', operation: 'image', requestId: 'adapter-reject', fetcher }, { prompt: 'cat', model: 'gpt-image-2.5' }), () => null)).rejects.toMatchObject({ httpStatus: 403 });
     taskStorageWriter.close();
     await expect(recoverWorkflowTask('adapter-reject', config)).rejects.toThrow('model_price_error');
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(axios.get).not.toHaveBeenCalled();
+    expect(lookup).not.toHaveBeenCalled();
   });
-  it('retains the original input after interruption and blocks an unsupported lookup', async () => {
+  it('retains the original input after interruption and queries the original id without resubmitting', async () => {
     const post = vi.fn().mockRejectedValue(new Error('connection closed'));
     await expect(runLocalWorkflowTask('one', 'image', config, 'image', { prompt: 'cat' }, post, () => null)).rejects.toThrow();
     taskStorageWriter.close();
-    await expect(recoverWorkflowTask('one', config)).rejects.toThrow('暂未启用图片结果查询');
+    await expect(recoverWorkflowTask('one', config)).resolves.toBeNull();
     expect((await taskStorageWriter.getTask('one'))?.params.localInput).toEqual({ prompt: 'cat' });
     expect(post).toHaveBeenCalledTimes(1);
-    expect(axios.get).not.toHaveBeenCalled();
+    expect(lookup).toHaveBeenCalledWith('https://api.aiw520.com/v1/images/generations/result?request_id=one', expect.objectContaining({ method: 'GET' }));
+  });
+  it('persists an explicit failure returned by the original image query without resubmitting', async () => {
+    const post = vi.fn().mockRejectedValue(new Error('connection closed'));
+    await expect(runLocalWorkflowTask('failed-image', 'image', config, 'image', {}, post, () => null)).rejects.toThrow();
+    lookup.mockResolvedValueOnce(Response.json({ status: 'failed' }));
+    await expect(recoverWorkflowTask('failed-image', config)).rejects.toMatchObject({ name: 'WorkflowTaskFailed' });
+    expect((await taskStorageWriter.getTask('failed-image'))?.status).toBe('failed');
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledTimes(1);
   });
   it('never queries with a replaced credential', async () => {
     await expect(runLocalWorkflowTask('one', 'image', config, 'image', {}, async () => { throw new Error('interrupt'); }, () => ({ urls: [] }))).rejects.toThrow();
     await expect(recoverWorkflowTask('one', { ...config, apiKey: 'replacement' })).rejects.toThrow('等待原配置');
-    expect(axios.get).not.toHaveBeenCalled();
+    expect(lookup).not.toHaveBeenCalled();
   });
-  it('leaves simultaneous recovery scans pending without querying or posting again', async () => {
+  it('shares one GET between simultaneous scans without posting again', async () => {
     const post = vi.fn().mockRejectedValue(new Error('connection closed'));
     await expect(runLocalWorkflowTask('slow', 'image', config, 'image', {}, post, () => null)).rejects.toThrow();
     await Promise.all([
-      expect(recoverWorkflowTask('slow', config)).rejects.toThrow('暂未启用图片结果查询'),
-      expect(recoverWorkflowTask('slow', config)).rejects.toThrow('暂未启用图片结果查询'),
+      expect(recoverWorkflowTask('slow', config)).resolves.toBeNull(),
+      expect(recoverWorkflowTask('slow', config)).resolves.toBeNull(),
     ]);
     expect((await taskStorageWriter.getTask('slow'))?.status).toBe('processing');
-    expect(axios.get).not.toHaveBeenCalled();
+    expect(lookup).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledTimes(1);
   });
   it('keeps an interrupted text request pending without resubmitting', async () => {
@@ -70,7 +73,7 @@ describe('workflow synchronous recovery', () => {
     expect((await taskStorageWriter.getTask('one'))?.params.recoveryError).toBe('interrupt');
     expect(await recoverWorkflowTask('one', config)).toBeNull();
     expect(post).toHaveBeenCalledTimes(1);
-    expect(axios.get).not.toHaveBeenCalled();
+    expect(lookup).not.toHaveBeenCalled();
   });
   it('persists definitive provider rejection so refresh shows the provider error', async () => {
     const providerError = Object.assign(new Error('Request failed with status code 400'), {
@@ -85,7 +88,7 @@ describe('workflow synchronous recovery', () => {
     await expect(runLocalWorkflowTask('unknown', 'image', config, 'image', {}, async () => { throw error; }, () => null)).rejects.toBe(error);
     expect((await taskStorageWriter.getTask('unknown'))?.status).toBe('processing');
   });
-  it('keeps an old interrupted task pending across reloads without contacting the provider', async () => {
+  it('keeps an old interrupted task pending across reloads with query-only recovery', async () => {
     const post = vi.fn().mockRejectedValue(new Error('connection closed'));
     await expect(runLocalWorkflowTask('pending', 'image', config, 'image', {}, post, () => null)).rejects.toThrow();
     await taskStorageWriter.mutateWorkflowTask('pending', 'owner', task => {
@@ -94,11 +97,11 @@ describe('workflow synchronous recovery', () => {
     });
     for (let reload = 0; reload < 2; reload++) {
       taskStorageWriter.close();
-      await expect(recoverWorkflowTask('pending', config)).rejects.toThrow('暂未启用图片结果查询');
+      await expect(recoverWorkflowTask('pending', config)).resolves.toBeNull();
       expect((await taskStorageWriter.getTask('pending'))?.status).toBe('processing');
     }
     expect(post).toHaveBeenCalledTimes(1);
-    expect(axios.get).not.toHaveBeenCalled();
+    expect(lookup).toHaveBeenCalledTimes(2);
   });
   it('stops before POST if storage is unavailable', async () => {
     const post = vi.fn(); taskStorageWriter.pauseWrites();

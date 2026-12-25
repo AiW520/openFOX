@@ -11,8 +11,8 @@ const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('../provider-routing', () => ({ providerTransport: { send }, resolveInvocationPlanFromRoute: vi.fn() }));
 vi.mock('../../utils/settings-manager', () => ({ resolveInvocationRoute: vi.fn() }));
 vi.mock('../media-executor/llm-api-logger', () => ({ startLLMApiLog: vi.fn(), completeLLMApiLog: vi.fn(), failLLMApiLog: vi.fn(), updateLLMApiLogMetadata: vi.fn() }));
-const context: AudioRequestContext = { providerContext: { profileId: 'p', profileName: 'Tuzi', providerType: 'openai-compatible', baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'test', authType: 'bearer' },
-  binding: { id: 'native', profileId: 'p', modelId: 'suno_act_mp4', operation: 'audio', protocol: 'tuzi.suno.native', requestSchema: 'tuzi.suno.native.submit', responseSchema: 'tuzi.suno.native.task', baseUrlStrategy: 'trim-v1', priority: 400, confidence: 'high', source: 'template' } };
+const context: AudioRequestContext = { providerContext: { profileId: 'p', profileName: 'Example', providerType: 'openai-compatible', baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test', authType: 'bearer' },
+  binding: { id: 'native', profileId: 'p', modelId: 'suno_act_mp4', operation: 'audio', protocol: 'suno.native', requestSchema: 'suno.native.submit', responseSchema: 'suno.native.task', baseUrlStrategy: 'trim-v1', priority: 400, confidence: 'high', source: 'template' } };
 
 function request(action: NativeSunoAction): Record<string, unknown> {
   const body: Record<string, unknown> = {};
@@ -49,8 +49,8 @@ function success(action: NativeSunoAction): unknown {
 const nativeActions = SUNO_NATIVE_ACTIONS.filter((action) => !action.legacy);
 beforeEach(() => send.mockReset());
 
-describe('Tuzi Suno native actions', () => {
-  it('covers exactly the 26 native operation contracts verified against Tuzi routes', () => {
+describe('Suno native actions', () => {
+  it('covers exactly the 26 native operation contracts in the fixture', () => {
     expect(nativeActions.map((a) => a.path)).toEqual(contract.actions.map((a) => a.path));
   });
   it.each(nativeActions)('$action carries every schema field into its exact request and result contract', async (action) => {
@@ -93,7 +93,7 @@ describe('Tuzi Suno native actions', () => {
     expect(() => normalizeSunoNativeResponse({ code: 400, msg: 'bad' }, mp4, 'p')).toThrow('bad');
     expect(() => normalizeSunoNativeResponse({ code: 200, data: { status: 'SUCCESS' } }, mp4, 'p')).toThrow('有效结果');
     expect(() => getSunoNativeAction('suno_act_mp4', { sunoNativeAction: 'unknown' })).toThrow('未知');
-    await expect(audioAPIService.submitAudioGeneration({ model: 'suno_act_mp4', prompt: '', params: { sunoNativeBody: request(mp4) } }, { ...context, binding: { ...(context.binding as NonNullable<AudioRequestContext['binding']>), protocol: 'tuzi.suno.v2' } })).rejects.toThrow('其他协议');
+    await expect(audioAPIService.submitAudioGeneration({ model: 'suno_act_mp4', prompt: '', params: { sunoNativeBody: request(mp4) } }, { ...context, binding: { ...(context.binding as NonNullable<AudioRequestContext['binding']>), protocol: 'suno.v2' } })).rejects.toThrow('其他协议');
   });
   it('validates callback URLs, source choices, resource ownership and related IDs', () => {
     const mp4 = getSunoNativeAction('suno_act_mp4'); const body = request(mp4);
@@ -104,18 +104,17 @@ describe('Tuzi Suno native actions', () => {
     const params = { sunoNativeAction: 'stems', sunoNativeBody: { callBackUrl: 'https://callback.test', taskId: 't', audioId: 'a', audioUrl: 'https://cdn.test/a.mp3' } };
     expect(() => buildSunoNativeBody({ model: 'suno_act_stems', prompt: '', params }, 'p')).toThrow('一种来源');
   });
-  it('infers native bindings for the screenshot entries without v2 or chat fallback', () => {
-    const profile = { id: 'p', name: 'Tuzi', providerType: 'openai-compatible' as const, baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'test', authType: 'bearer' as const };
+  it('does not infer native actions from model names alone', () => {
+    const profile = { id: 'p', name: 'Example', providerType: 'openai-compatible' as const, baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test', authType: 'bearer' as const };
     for (const id of ['suno_act_mp4', 'suno_act_midi', 'suno_act_vox', 'suno_persona_create', 'suno_act_tags']) {
       const bindings = inferBindingsForProviderModel(profile, { id, label: id, vendor: ModelVendor.SUNO, type: 'text' });
-      expect(bindings).toHaveLength(1); expect(bindings[0].protocol).toBe('tuzi.suno.native');
-      expect(bindings[0].submitPath).toBe(getSunoNativeAction(id).path);
+      expect(bindings).toEqual([]);
     }
   });
 });
 
 describe('native Suno workflow boundaries', () => {
-  it.each(['legacy-upload', 'legacy-concat', 'upload-url'])('%s uses the exact legacy query when Tuzi returns an asynchronous proxy task', async (actionName) => {
+  it.each(['legacy-upload', 'legacy-concat', 'upload-url'])('%s uses the exact legacy query when the provider returns an asynchronous proxy task', async (actionName) => {
     const action = getSunoNativeAction('suno_uploads', { sunoNativeAction: actionName });
     send.mockResolvedValueOnce(Response.json({ code: 'success', data: 'public-upload' }));
     send.mockResolvedValueOnce(Response.json({ code: 'success', data: { task_id: 'public-upload', status: 'SUCCESS', data: [{ id: 'public-clip', audio_url: 'https://cdn.test/upload.mp3' }] } }));
@@ -173,7 +172,7 @@ describe('native Suno workflow boundaries', () => {
 });
 
 it('recognizes native endpoint metadata and never maps record-info or unknown native paths to legacy', () => {
-  expect(inferBindingHintFromEndpoints({ native: { path: '/suno/api/v1/mp4/generate', method: 'POST' } })).toMatchObject({ protocol: 'tuzi.suno.native', submitPath: '/suno/api/v1/mp4/generate' });
+  expect(inferBindingHintFromEndpoints({ native: { path: '/suno/api/v1/mp4/generate', method: 'POST' } })).toMatchObject({ protocol: 'suno.native', submitPath: '/suno/api/v1/mp4/generate' });
   expect(inferBindingHintFromEndpoints({ query: { path: '/suno/api/v1/mp4/record-info', method: 'GET' } })).toBeNull();
   expect(inferBindingHintFromEndpoints({ unknown: { path: '/suno/api/unknown', method: 'POST' } })).toBeNull();
 });

@@ -24,7 +24,6 @@ import {
 } from '../../constants/model-config';
 import { ModelVendorMark } from '../shared/ModelVendorBrand';
 import { VendorTabPanel, type VendorTab } from '../shared/VendorTabPanel';
-import { ModelHealthBadge } from '../shared/ModelHealthBadge';
 import { ModelBenchmarkBadge } from '../shared/ModelBenchmarkBadge';
 import { HoverTip } from '../shared/hover';
 import { useModelPriceText, useModelMeta } from '../../hooks/use-model-pricing';
@@ -393,10 +392,6 @@ export const ModelSelector: React.FC<ModelSelectorProps> = React.memo(
                               {getProviderLabel(model)}
                             </span>
                           ) : null}
-                          <ModelHealthBadge
-                            modelId={model.id}
-                            profileId={model.sourceProfileId || null}
-                          />
                           <ModelBenchmarkBadge modelId={model.id} />
                           <ModelSelectorPriceTag model={model} />
                         </div>
@@ -454,11 +449,6 @@ export const ModelSelector: React.FC<ModelSelectorProps> = React.memo(
           aria-expanded={isOpen}
         >
           <div className="model-selector__trigger-content">
-            <ModelHealthBadge
-              modelId={currentModel?.id || selectedModel}
-              profileId={currentModel?.sourceProfileId || null}
-              className="model-selector__trigger-health"
-            />
             <span className="model-selector__trigger-text">
               {currentModel?.shortLabel || currentModel?.label || '选择模型'}
             </span>

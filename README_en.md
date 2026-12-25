@@ -87,7 +87,7 @@ The repository keeps several supported deployment paths:
 
 - Vercel / Netlify: use the one-click buttons above or the included static hosting config.
 - Docker: build the static-site image with the root `Dockerfile`.
-- Hybrid CDN + self-hosting: see [NPM CDN Deploy](./docs/NPM_CDN_DEPLOY.md) and [CDN Deployment](./docs/CDN_DEPLOYMENT.md).
+- Self-hosted release process: see [Prerelease and Production Deployment](./docs/PRERELEASE_DEPLOYMENT.md).
 
 ## Repository Structure
 

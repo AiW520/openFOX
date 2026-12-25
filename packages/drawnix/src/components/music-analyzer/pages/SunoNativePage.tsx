@@ -34,7 +34,7 @@ export const SunoNativePage: React.FC<Props> = ({ record, model, modelRef, model
   const unique = Array.from(new Map(resources.map((resource) => [JSON.stringify(resource), resource])).values());
   const fields = getSunoNativeParams(model, values, unique.filter((resource) => resource.profileId === profileId));
   const action = getSunoNativeAction(model, values);
-  const available = plan?.binding.protocol === 'tuzi.suno.native' && models.some((item) => item.id === model && item.sourceProfileId === profileId);
+  const available = plan?.binding.protocol === 'suno.native' && models.some((item) => item.id === model && item.sourceProfileId === profileId);
   const setField = (name: string, value: string) => setValues((current) => name === 'sunoNativeAction' ? { sunoNativeAction: value, callBackUrl: current.callBackUrl || '' } : { ...current, [name]: value });
   const submit = async () => {
     if (!available || lock.current || !plan) return;

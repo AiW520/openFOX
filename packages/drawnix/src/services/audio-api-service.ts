@@ -954,7 +954,7 @@ class AudioAPIService {
 
     const model = params.modelRef?.modelId || params.model;
     if (isSunoNativeModel(model)) {
-      if (binding?.protocol !== 'tuzi.suno.native') throw new Error('Suno 原生动作不能使用其他协议绑定');
+      if (binding?.protocol !== 'suno.native') throw new Error('Suno 原生动作不能使用其他协议绑定');
       const action = getSunoNativeAction(model, params.params);
       const body = buildSunoNativeBody(params, providerContext.profileId);
       const response = await providerTransport.send(providerContext, {
@@ -966,12 +966,12 @@ class AudioAPIService {
       if (!response.ok) throw Object.assign(new Error(String(payload.msg || payload.message || payload.error || `Suno HTTP ${response.status}`)), { workflowProviderFailure: true });
       return normalizeSunoNativeResponse(payload, action, providerContext.profileId, '', true);
     }
-    if (binding?.protocol === 'tuzi.suno.native') throw new Error('当前模型不能使用 Suno 原生绑定');
+    if (binding?.protocol === 'suno.native') throw new Error('当前模型不能使用 Suno 原生绑定');
     const v2 = isSunoV2Model(model) ? assertSunoV2Action(model) : null;
-    if (v2 && binding?.protocol !== 'tuzi.suno.v2') {
+    if (v2 && binding?.protocol !== 'suno.v2') {
       throw new Error('Suno v2 不能使用 legacy 或 Chat Completions 绑定');
     }
-    if (!v2 && binding?.protocol === 'tuzi.suno.v2') throw new Error('legacy Suno 不能使用 v2 绑定');
+    if (!v2 && binding?.protocol === 'suno.v2') throw new Error('legacy Suno 不能使用 v2 绑定');
     const action = v2?.action || resolveRequestedAction(params);
     const submitPath = v2 ? `/suno/v2/${v2.action}` : resolveSubmitPath(params, binding);
     const variables = buildManualHttpVariables({
@@ -1093,7 +1093,7 @@ class AudioAPIService {
 
     const { providerContext, binding } = requestContext || resolveAudioPlanContext(routeModel);
     const baseUrlStrategy = inferAudioBaseUrlStrategy(providerContext, binding);
-    const manualHttpTemplate = binding?.protocol === 'tuzi.suno.v2'
+    const manualHttpTemplate = binding?.protocol === 'suno.v2'
       ? null : getManualHttpTemplate(binding?.metadata);
 
     if (!providerContext.apiKey) {
@@ -1102,7 +1102,7 @@ class AudioAPIService {
 
     const model = typeof routeModel === 'string' ? routeModel : routeModel?.modelId || binding?.modelId;
     if (isSunoNativeModel(model)) {
-      if (binding?.protocol !== 'tuzi.suno.native') throw new Error('Suno 原生查询不能使用其他协议绑定');
+      if (binding?.protocol !== 'suno.native') throw new Error('Suno 原生查询不能使用其他协议绑定');
       const action = getSunoNativeAction(model!, params);
       const path = action.pollPath
         ? action.pollPath.includes('{taskId}') ? action.pollPath.replace('{taskId}', encodeURIComponent(taskId)) : `${action.pollPath}?taskId=${encodeURIComponent(taskId)}`
@@ -1113,10 +1113,10 @@ class AudioAPIService {
       if (!response.ok) throw Object.assign(new Error(String(payload.msg || payload.message || payload.error || `Suno HTTP ${response.status}`)), { workflowProviderFailure: true });
       return normalizeSunoNativeResponse(payload, action, providerContext.profileId, taskId);
     }
-    if (binding?.protocol === 'tuzi.suno.native') throw new Error('当前模型不能使用 Suno 原生查询');
-    const v2 = isSunoV2Model(model) || binding?.protocol === 'tuzi.suno.v2';
-    if (v2 && binding?.protocol !== 'tuzi.suno.v2') throw new Error('Suno v2 查询不能使用 legacy 绑定');
-    if (!isSunoV2Model(model) && binding?.protocol === 'tuzi.suno.v2') throw new Error('legacy Suno 查询不能使用 v2 绑定');
+    if (binding?.protocol === 'suno.native') throw new Error('当前模型不能使用 Suno 原生查询');
+    const v2 = isSunoV2Model(model) || binding?.protocol === 'suno.v2';
+    if (v2 && binding?.protocol !== 'suno.v2') throw new Error('Suno v2 查询不能使用 legacy 绑定');
+    if (!isSunoV2Model(model) && binding?.protocol === 'suno.v2') throw new Error('legacy Suno 查询不能使用 v2 绑定');
     const path = v2 ? `/suno/v2/fetch/${encodeURIComponent(taskId)}` : binding?.pollPathTemplate
       ? replaceTaskIdTemplate(binding.pollPathTemplate, taskId)
       : `/suno/fetch/${taskId}`;

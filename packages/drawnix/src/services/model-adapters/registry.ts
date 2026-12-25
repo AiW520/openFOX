@@ -6,16 +6,11 @@ import {
 import type { ModelAdapter, ModelKind } from './types';
 import { getModelConfig, ModelVendor } from '../../constants/model-config';
 import type { ModelType } from '../../constants/model-config';
-import {
-  resolveInvocationRoute,
-  type ModelRef,
-} from '../../utils/settings-manager';
+import type { ModelRef } from '../../utils/settings-manager';
 import {
   resolveInvocationPlanFromRoute,
   type ProviderModelBinding,
 } from '../provider-routing';
-import { isTuziCompatibleBaseUrl } from '../provider-routing/tuzi-api-endpoints';
-import { isTuziGPTImageAlias } from './image-request-schemas';
 import { isSunoV2Model } from '../suno-v2';
 
 const adapterRegistry = new Map<string, ModelAdapter>();
@@ -160,24 +155,6 @@ function findImageAdapterBySchema(schema: string): ModelAdapter | undefined {
   );
 }
 
-function resolveGPTImageAdapterForLegacyRoute(
-  modelId?: string | null,
-  modelRef?: ModelRef | null
-): ModelAdapter | undefined {
-  if (!isGPTImageModel(modelId) && !isTuziGPTImageAlias(modelId)) {
-    return undefined;
-  }
-
-  const route = resolveInvocationRoute('image', modelRef || modelId);
-  if (isTuziCompatibleBaseUrl(route.baseUrl)) {
-    return findImageAdapterBySchema('tuzi.image.gpt-generation-json');
-  }
-
-  return isGPTImageModel(modelId)
-    ? findImageAdapterBySchema('openai.image.gpt-generation-json')
-    : undefined;
-}
-
 export function resolveAdapterForInvocation(
   kind: ModelKind,
   modelId?: string | null,
@@ -194,17 +171,11 @@ export function resolveAdapterForInvocation(
     options
   );
 
-  if (isSunoNativeModel(modelRef?.modelId || modelId) && (kind !== 'audio' || plan?.binding.protocol !== 'tuzi.suno.native')) return undefined;
+  if (isSunoNativeModel(modelRef?.modelId || modelId) && (kind !== 'audio' || plan?.binding.protocol !== 'suno.native')) return undefined;
   if (isSunoV2Model(modelRef?.modelId || modelId) &&
-      (kind !== 'audio' || plan?.binding.protocol !== 'tuzi.suno.v2')) return undefined;
+      (kind !== 'audio' || plan?.binding.protocol !== 'suno.v2')) return undefined;
 
   if (plan) {
-    // Persisted discovery data can still advertise the unverified Flux task path.
-    if (kind === 'image' && plan.binding.modelId === 'flux-3-image' &&
-        isTuziCompatibleBaseUrl(plan.provider.baseUrl)) {
-      const flux3 = findImageAdapterBySchema('tuzi.image.flux-3-generation-json');
-      if (flux3) return flux3;
-    }
     const adapter = resolveAdapterForBinding(plan.binding, kind);
     if (adapter) {
       return adapter;
@@ -216,10 +187,9 @@ export function resolveAdapterForInvocation(
   }
 
   if (kind === 'image') {
-    const routeAdapter = resolveGPTImageAdapterForLegacyRoute(
-      modelId,
-      modelRef
-    );
+    const routeAdapter = isGPTImageModel(modelId)
+      ? findImageAdapterBySchema('openai.image.gpt-generation-json')
+      : undefined;
     if (routeAdapter) {
       return routeAdapter;
     }

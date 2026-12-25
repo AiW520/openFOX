@@ -1,4 +1,3 @@
-import { normalizeTuziVideoParams } from '../../constants/tuzi-video-models';
 import { SunoFileInput } from '../shared/SunoFileInput';
 /**
  * 参数下拉选择器组件
@@ -135,7 +134,7 @@ export const ParametersDropdown: React.FC<ParametersDropdownProps> = ({
   placement = 'auto',
 }) => {
   const selectedParams = useMemo(() => {
-    const params = normalizeGPTImage26RasterParams(modelId, normalizeTuziVideoParams(modelId, savedParams));
+    const params = normalizeGPTImage26RasterParams(modelId, savedParams);
     if (!isGPTImage26ModelId(modelId) || !params.gpt_image_26_output) {
       return params;
     }
@@ -158,8 +157,6 @@ export const ParametersDropdown: React.FC<ParametersDropdownProps> = ({
   // 获取当前模型兼容的所有参数（排除已有专用 UI 的参数）
   const allParams = useMemo(() => {
     const params = (compatibleParamsProp ?? getCompatibleParams(modelId))
-      .filter((param) => param.control !== 'video-media')
-      .filter((param) => modelId !== 'wan3.0-video' || param.id !== 'reference_mode')
       .filter(
         (param) => !isGPTImage26ModelId(modelId) || isGPTImage26ParamVisible(param.id, selectedParams)
       ).map((param) => isGPTImage26ModelId(modelId) && param.id === 'size'

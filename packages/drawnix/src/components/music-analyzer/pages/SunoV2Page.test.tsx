@@ -13,7 +13,7 @@ const { createTask, updateRecord, onSelectModel } = vi.hoisted(() => ({
 vi.mock('../../../hooks/useTaskQueue', () => ({ useTaskQueue: () => ({ tasks: [], cancelTask: vi.fn() }) }));
 vi.mock('../../../services/task-queue', () => ({ taskQueueService: { createTask } }));
 vi.mock('../../../services/provider-routing', () => ({ resolveInvocationPlanFromRoute: () => ({
-  provider: { profileId: 'p' }, binding: { protocol: 'tuzi.suno.v2' },
+  provider: { profileId: 'p' }, binding: { protocol: 'suno.v2' },
 }) }));
 vi.mock('../storage', () => ({ updateRecord }));
 // ModelDropdown has its own settings/pricing subscriptions; selection is controlled by this page's parent.

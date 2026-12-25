@@ -90,7 +90,7 @@ describe('normalizeAspectRatio', () => {
 
 describe('Nano Banana 2.1 generateContent', () => {
   const config = {
-    baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'test-key',
+    baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test-key',
     modelName: 'gemini-nano-banana-2.1', protocol: 'google.generateContent' as const,
   };
   beforeEach(() => {

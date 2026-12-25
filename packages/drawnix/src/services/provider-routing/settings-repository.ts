@@ -10,10 +10,7 @@ import {
 } from '../../constants/model-config';
 import {
   DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
-  LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
-  TUZI_DEFAULT_PROVIDER_NAME,
-  TUZI_PROVIDER_DEFAULT_BASE_URL,
   createModelRef,
   geminiSettings,
   providerCatalogsSettings,
@@ -24,7 +21,7 @@ import {
 } from '../../utils/settings-manager';
 import { InvocationPlanner } from './invocation-planner';
 import { inferBindingsForProviderCatalog } from './binding-inference';
-import { isTuziCompatibleBaseUrl } from './tuzi-api-endpoints';
+import { DEFAULT_MODEL_API_BASE_URL } from '../../utils/provider-base-url';
 import { modelPricingService } from '../../utils/model-pricing-service';
 import type {
   InvocationPlan,
@@ -62,17 +59,12 @@ function inferProviderTypeFromBaseUrl(
   if (
     normalizedBaseUrl.includes('/openai') ||
     normalizedBaseUrl.endsWith('/v1') ||
-    normalizedBaseUrl.includes('api.openai.com') ||
-    isTuziBaseUrl(normalizedBaseUrl)
+    normalizedBaseUrl.includes('api.openai.com')
   ) {
     return 'openai-compatible';
   }
 
   return 'custom';
-}
-
-function isTuziBaseUrl(baseUrl: string): boolean {
-  return isTuziCompatibleBaseUrl(baseUrl);
 }
 
 function inferAuthType(
@@ -186,10 +178,7 @@ function buildLegacyProfileSnapshot(): ProviderProfileSnapshot {
   const existingLegacyProfile = providerProfilesSettings
     .get()
     .find((profile) => profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID);
-  const baseUrl = gemini.baseUrl?.trim() || TUZI_PROVIDER_DEFAULT_BASE_URL;
-  const legacyImageApiCompatibilityFallback = isTuziBaseUrl(baseUrl)
-    ? LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY
-    : DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY;
+  const baseUrl = gemini.baseUrl?.trim() || DEFAULT_MODEL_API_BASE_URL;
   const providerType =
     existingLegacyProfile?.providerType === 'openai-compatible' ||
     existingLegacyProfile?.providerType === 'gemini-compatible' ||
@@ -199,7 +188,7 @@ function buildLegacyProfileSnapshot(): ProviderProfileSnapshot {
 
   return {
     id: LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
-    name: TUZI_DEFAULT_PROVIDER_NAME,
+    name: 'OpenFox API',
     providerType,
     baseUrl,
     apiKey: gemini.apiKey?.trim() || '',
@@ -210,7 +199,7 @@ function buildLegacyProfileSnapshot(): ProviderProfileSnapshot {
     ),
     imageApiCompatibility:
       existingLegacyProfile?.imageApiCompatibility ||
-      legacyImageApiCompatibilityFallback,
+      DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
     preferAsyncImageEndpoint:
       existingLegacyProfile?.preferAsyncImageEndpoint ?? false,
     mediaEndpoints: gemini.mediaEndpoints,

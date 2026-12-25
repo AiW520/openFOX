@@ -33,19 +33,20 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('OpenFox channel credentials', () => {
-    it('opens with an empty masked key, shows the fixed endpoint, and saves only the typed key', () => {
+    it('opens with an empty masked key and saves the selected compatible endpoint', () => {
         const onSave = vi.fn();
         render(editor({ onSave }));
         expect(input('API Key').type).toBe('password');
         expect(input('API Key').value).toBe('');
         const endpoint = screen.getByDisplayValue(defaultConfig.baseUrl) as HTMLInputElement;
-        expect(endpoint.readOnly).toBe(true);
+        expect(endpoint.readOnly).toBe(false);
+        fireEvent.change(endpoint, { target: { value: 'https://sub-fox.aiw520.com/v1' } });
         fireEvent.change(input('API Key'), { target: { value: 'manual-key' } });
         expect(onSave).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
         const saved = onSave.mock.calls[0][0];
         expect(resolveModelRequestConfig({ ...defaultConfig, channels: [saved] }, defaultConfig.imageModel))
-            .toMatchObject({ baseUrl: defaultConfig.baseUrl, apiKey: 'manual-key', apiFormat: 'openai' });
+            .toMatchObject({ baseUrl: 'https://sub-fox.aiw520.com/v1', apiKey: 'manual-key', apiFormat: 'openai' });
         expect(channel.apiKey).toBe('');
         expect(readNativeProviderCredentials).not.toHaveBeenCalled();
     });
@@ -65,5 +66,29 @@ describe('OpenFox channel credentials', () => {
         expect(input('API Key').value).toBe('saved-key');
         expect(onSave).not.toHaveBeenCalled();
         expect(readNativeProviderCredentials).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])('clears existing credentials when switching to Sub2 (clear first: %s)', (clearFirst) => {
+        const configured = { ...channel, apiKey: 'openfox-key',
+            credentials: [{ id: 'old', label: 'old', createdAt: 1, apiKey: 'old-key' }], activeCredentialId: 'old' };
+        const onSave = vi.fn();
+        render(editor({ channel: configured, onSave }));
+        const endpoint = screen.getByDisplayValue(defaultConfig.baseUrl) as HTMLInputElement;
+        if (clearFirst) {
+            fireEvent.change(endpoint, { target: { value: '' } });
+            fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+            expect(onSave).not.toHaveBeenCalled();
+        }
+        fireEvent.change(endpoint, { target: { value: 'https://sub-fox.aiw520.com/v1' } });
+        expect(input('API Key').value).toBe('');
+        fireEvent.change(input('API Key'), { target: { value: 'sub2-key' } });
+        fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+        expect(onSave.mock.calls[0][0]).toMatchObject({
+            baseUrl: 'https://sub-fox.aiw520.com/v1',
+            apiKey: 'sub2-key',
+        });
+        expect(onSave.mock.calls[0][0].credentials).toBeUndefined();
+        expect(onSave.mock.calls[0][0].activeCredentialId).toBeUndefined();
+        expect(configured.apiKey).toBe('openfox-key');
     });
 });

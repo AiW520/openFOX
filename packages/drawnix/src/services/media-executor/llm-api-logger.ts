@@ -6,7 +6,6 @@
  */
 
 import { truncate, sanitizeRequestBody } from '@aitu/utils';
-import { fetchWithTuziClientChannel } from '../tuzi-client-attribution';
 
 // 与 SW 端保持一致的数据库配置
 const DB_NAME = 'llm-api-logs';
@@ -297,7 +296,7 @@ export async function llmFetch(
   });
 
   try {
-    const response = await fetchWithTuziClientChannel(input, init);
+    const response = await fetch(input, init);
     const duration = Date.now() - startTime;
 
     if (response.ok) {

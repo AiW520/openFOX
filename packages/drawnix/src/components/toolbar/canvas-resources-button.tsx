@@ -56,7 +56,7 @@ export const CanvasResourcesButton: React.FC = () => {
         onOpenChange={setOpen}
         onConfirm={() => {
           window.open(
-            'https://tuziapi.github.io/tuzi-switch/#td-r0-downloads',
+            'https://openfox.vip',
             '_blank',
             'noopener,noreferrer'
           );

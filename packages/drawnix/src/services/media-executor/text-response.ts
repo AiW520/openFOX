@@ -1,6 +1,5 @@
 import { extractGenerationErrorDiagnostics } from '../../utils/generation-error-details';
 import type { GeminiMessage } from '../../utils/gemini-api/types';
-import { fetchWithTuziClientChannel, withTuziClientChannel } from '../tuzi-client-attribution';
 
 export function textCompletionPath(baseUrl: string, submitPath?: string, multimodal = false): string {
   if (submitPath && !['/chat/completions', '/v1/chat/completions', '/responses', '/v1/responses'].includes(submitPath)) return submitPath;

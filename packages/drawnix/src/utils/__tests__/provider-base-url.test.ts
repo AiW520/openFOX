@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOpenFoxImageApiBaseUrl, joinProviderUrl, normalizeModelApiBaseUrl, normalizeSavedProviderBaseUrl } from '../provider-base-url';
+import { isOpenFoxImageApiBaseUrl, isSub2ApiBaseUrl, joinProviderUrl, normalizeModelApiBaseUrl, normalizeSavedProviderBaseUrl } from '../provider-base-url';
 
 it.each([
   ['https://api.aiw520.com/', 'https://api.aiw520.com'],
@@ -26,6 +26,21 @@ it('recognizes only the OpenFox API hosts for image result recovery', () => {
   expect(isOpenFoxImageApiBaseUrl('https://api.aiw520.com.example/v1')).toBe(false);
 });
 
+it('accepts only the documented Sub2 API address forms', () => {
+  expect(isSub2ApiBaseUrl('https://sub-fox.aiw520.com/v1')).toBe(true);
+  expect(isSub2ApiBaseUrl('https://sub-fox.aiw520.com/v1/models/')).toBe(true);
+  for (const value of [
+    'http://sub-fox.aiw520.com/v1',
+    'https://sub-fox.aiw520.com:443/v1',
+    'https://user:pass@sub-fox.aiw520.com/v1',
+    'https://sub-fox.aiw520.com/v1?key=leak',
+    'https://sub-fox.aiw520.com/proxy/v1',
+    'https://sub-fox.aiw520.com.example/v1',
+  ]) expect(isSub2ApiBaseUrl(value)).toBe(false);
+  expect(normalizeModelApiBaseUrl('https://sub-fox.aiw520.com')).toBe('https://sub-fox.aiw520.com/v1');
+  expect(normalizeModelApiBaseUrl('https://sub-fox.aiw520.com/v1/models/')).toBe('https://sub-fox.aiw520.com/v1');
+});
+
 describe('normalizeModelApiBaseUrl', () => {
   it('does not append /v1 to an explicit API version', () => {
     expect(normalizeModelApiBaseUrl('https://example.com/proxy/v1beta/')).toBe(
@@ -39,16 +54,7 @@ describe('normalizeModelApiBaseUrl', () => {
     expect(normalizeModelApiBaseUrl('https://api.openfox.vip.example/v1')).toBe('https://api.openfox.vip.example/v1');
   });
 
-  it('将 Tuzi 的 HTTP 地址升级为 HTTPS，避免模型发现预检被重定向', () => {
-    expect(normalizeModelApiBaseUrl('http://api.tu-zi.com')).toBe(
-      'https://api.tu-zi.com/v1'
-    );
-    expect(normalizeModelApiBaseUrl('http://apius.tu-zi.com/v1/')).toBe(
-      'https://apius.tu-zi.com/v1'
-    );
-  });
-
-  it('保留本地及非 Tuzi 供应商的 HTTP 地址', () => {
+  it('保留本地及自定义供应商的 HTTP 地址', () => {
     expect(normalizeModelApiBaseUrl('http://localhost:3100')).toBe(
       'http://localhost:3100/v1'
     );

@@ -28,13 +28,13 @@ describe.each(['doubao-seedream-5-0-lite-260128', 'seedream-5.0'])(
     const model = getStaticModelConfig(id);
     if (!model) throw new Error('Expected Seedream model contract');
     const profile = {
-      id: 'tuzi', name: 'Tuzi', providerType: 'openai-compatible' as const,
-      baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'test', authType: 'bearer' as const,
+      id: 'provider-a', name: 'Example', providerType: 'openai-compatible' as const,
+      baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test', authType: 'bearer' as const,
     };
     const binding = inferBindingsForProviderModel(profile, model)
       .find(item => item.requestSchema === 'openai.image.seedream-json');
     if (!binding) throw new Error('Expected Seedream JSON binding');
-    expect(binding).toMatchObject({ modelId: id, profileId: 'tuzi' });
+    expect(binding).toMatchObject({ modelId: id, profileId: 'provider-a' });
     expect(resolveAdapterForBinding(binding, 'image')?.id).toBe(seedreamImageAdapter.id);
     expect(resolveAdapterForModel(id, 'image')?.id).toBe(seedreamImageAdapter.id);
 
@@ -44,7 +44,7 @@ describe.each(['doubao-seedream-5-0-lite-260128', 'seedream-5.0'])(
     await seedreamImageAdapter.generateImage({
       baseUrl: profile.baseUrl, apiKey: 'test', authType: 'bearer', binding,
     }, {
-      model: id, modelRef: { profileId: 'tuzi', modelId: id }, prompt: 'test', size: '16x9',
+      model: id, modelRef: { profileId: 'provider-a', modelId: id }, prompt: 'test', size: '16x9',
       params: { seedream_quality: quality, watermark: true, output_format: 'jpeg' },
       referenceImages: ['https://example.test/reference.png'],
     });

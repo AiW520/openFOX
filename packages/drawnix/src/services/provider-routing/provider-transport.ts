@@ -6,20 +6,14 @@ import type {
 } from './types';
 import { isPublisherCredential, preparePublisherRequest } from '../publisher-transport';
 import { isOpenFoxImageApiBaseUrl, joinProviderUrl } from '../../utils/provider-base-url';
-import {
-  isTuziRequestRecoveryBaseUrl,
-  isTrustedTuziApiBaseUrl,
-  loadTuziApiEndpointBaseUrls,
-  normalizeTuziApiEndpointUrl,
-} from './tuzi-api-endpoints';
 
 function trimTrailingSlashes(value: string): string {
   return value.replace(/\/+$/, '');
 }
 
-const TUZI_IMAGE_SUBMISSION_PATH_PATTERN =
+const OPENFOX_IMAGE_SUBMISSION_PATH_PATTERN =
   /^\/(?:v\d+(?:beta\d*)?\/)?images\/(?:generations|edits)\/?$/i;
-const TUZI_IMAGE_RECOVERY_PATH_PATTERN =
+const OPENFOX_IMAGE_RECOVERY_PATH_PATTERN =
   /^\/(?:v\d+(?:beta\d*)?\/)?images\/generations\/result\/?$/i;
 
 function discardResponseBody(response: Response): void {
@@ -323,40 +317,6 @@ export async function readProviderResponseText(
   return readProviderResponseBody(response);
 }
 
-async function shouldRetryTuziResponse(
-  context: ResolvedProviderContext,
-  request: ProviderTransportRequest,
-  response: Response
-): Promise<boolean> {
-  return (
-    isRecoverableTuziImageSubmission(context, request) &&
-    response.headers.get('X-Tuzi-Request-Accepted')?.trim().toLowerCase() ===
-      'false' &&
-    response.headers.get('X-Tuzi-Request-Retryable')?.trim().toLowerCase() ===
-      'true'
-  );
-}
-
-async function getTuziFallbackBaseUrls(baseUrl: string): Promise<string[]> {
-  if (!isTrustedTuziApiBaseUrl(baseUrl)) {
-    return [];
-  }
-
-  const currentOrigin = normalizeTuziApiEndpointUrl(baseUrl);
-  const versionSuffix = /\/v\d+(?:beta\d*)?\/?$/i.test(baseUrl.trim())
-    ? baseUrl.trim().match(/(\/v\d+(?:beta\d*)?)\/?$/i)?.[1] || ''
-    : '';
-  const candidates = await loadTuziApiEndpointBaseUrls();
-  return [...new Set(candidates)]
-    .filter(
-      (candidate) =>
-        isTrustedTuziApiBaseUrl(candidate) &&
-        normalizeTuziApiEndpointUrl(candidate) !== currentOrigin
-    )
-    .slice(0, 1)
-    .map((candidate) => `${candidate}${versionSuffix}`);
-}
-
 function buildQueryString(
   query?: Record<string, string | number | boolean | null | undefined>
 ): string {
@@ -512,13 +472,11 @@ function applyRequestIdHeader(
   return nextHeaders;
 }
 
-function isTrustedTuziRequestTarget(
+function isTrustedOpenFoxRequestTarget(
   context: ResolvedProviderContext,
   request: Pick<ProviderTransportRequest, 'path' | 'baseUrlStrategy'>
 ): boolean {
-  if (!isTuziRequestRecoveryBaseUrl(context.baseUrl)) {
-    return false;
-  }
+  if (!isOpenFoxImageApiBaseUrl(context.baseUrl)) return false;
 
   const resolvedBaseUrl = applyBaseUrlStrategy(
     context.baseUrl,
@@ -527,8 +485,7 @@ function isTrustedTuziRequestTarget(
   const requestUrl = joinProviderUrl(resolvedBaseUrl, request.path);
 
   return (
-    !/^https?:\/\//i.test(requestUrl) ||
-    isTuziRequestRecoveryBaseUrl(requestUrl)
+    !/^https?:\/\//i.test(requestUrl) || isOpenFoxImageApiBaseUrl(requestUrl)
   );
 }
 
@@ -566,31 +523,21 @@ function shouldInheritProviderCredentials(
   return Boolean(profileOrigin && requestOrigin === profileOrigin);
 }
 
-function isTuziRequestIdSubmission(
-  context: ResolvedProviderContext,
-  request: ProviderTransportRequest
-): boolean {
-  return Boolean(
-    request.requestId &&
-      isPostRequestMethod(request.method) &&
-      isTrustedTuziRequestTarget(context, request)
-  );
-}
-
-function isRecoverableTuziImageSubmission(
+function isRecoverableOpenFoxImageSubmission(
   context: ResolvedProviderContext,
   request: ProviderTransportRequest
 ): boolean {
   const requestPath = request.path.split(/[?#]/, 1)[0] || '';
   return (
     request.allowImageSubmissionOutcomeRecovery !== false &&
-    isTuziRequestIdSubmission(context, request) &&
+    Boolean(request.requestId) &&
     isPostRequestMethod(request.method) &&
-    TUZI_IMAGE_SUBMISSION_PATH_PATTERN.test(requestPath)
+    isTrustedOpenFoxRequestTarget(context, request) &&
+    OPENFOX_IMAGE_SUBMISSION_PATH_PATTERN.test(requestPath)
   );
 }
 
-function isTuziImageRecoveryQuery(
+function isOpenFoxImageRecoveryQuery(
   context: ResolvedProviderContext,
   request: ProviderTransportRequest
 ): boolean {
@@ -598,15 +545,9 @@ function isTuziImageRecoveryQuery(
   return Boolean(
     request.requestId &&
       (request.method || 'GET').toUpperCase() === 'GET' &&
-      isTrustedTuziRequestTarget(context, request) &&
-      TUZI_IMAGE_RECOVERY_PATH_PATTERN.test(requestPath)
+      isTrustedOpenFoxRequestTarget(context, request) &&
+      OPENFOX_IMAGE_RECOVERY_PATH_PATTERN.test(requestPath)
   );
-}
-
-function allowsNetworkFallback(request: ProviderTransportRequest): boolean {
-  // 通用传输层不跨节点重放；恢复服务会在原节点失败后自行查询共享节点。
-  void request;
-  return false;
 }
 
 /** X-Request-Id 仅用于可信 OpenFox 的同步图片 POST 与对应结果查询。 */
@@ -630,8 +571,8 @@ export function canAttachProviderRequestIdHeader(
   );
   return (
     openFoxImageResultSubmission ||
-    isRecoverableTuziImageSubmission(context, request) ||
-    isTuziImageRecoveryQuery(context, request)
+    isRecoverableOpenFoxImageSubmission(context, request) ||
+    isOpenFoxImageRecoveryQuery(context, request)
   );
 }
 
@@ -726,7 +667,7 @@ export class ProviderTransport {
         throw error;
       }
     }
-    const recoverableImageSubmission = isRecoverableTuziImageSubmission(
+    const recoverableImageSubmission = isRecoverableOpenFoxImageSubmission(
       context,
       request
     );
@@ -754,65 +695,11 @@ export class ProviderTransport {
       responseCleanupDeferred = true;
       return response;
     };
-    const shouldContinueFallback = (error: unknown): boolean =>
-      isAmbiguousNetworkError(error) && allowsNetworkFallback(request);
-    const sendFallbackRequests = async (
-      initialResponse?: Response
-    ): Promise<Response | null> => {
-      const fallbackBaseUrls = await getTuziFallbackBaseUrls(context.baseUrl);
-      let retryResponse = initialResponse;
-      for (const fallbackBaseUrl of fallbackBaseUrls) {
-        try {
-          const fallbackPrepared = this.prepareRequest(
-            { ...context, baseUrl: fallbackBaseUrl },
-            { ...request, signal: timeoutControl.signal }
-          );
-          const fallbackResponse = await fetcher(
-            fallbackPrepared.url,
-            fallbackPrepared.init
-          );
-          if (
-            !(await shouldRetryTuziResponse(context, request, fallbackResponse))
-          ) {
-            if (retryResponse) {
-              discardResponseBody(retryResponse);
-            }
-            return fallbackResponse;
-          }
-          if (retryResponse) {
-            discardResponseBody(retryResponse);
-          }
-          retryResponse = fallbackResponse;
-        } catch (fallbackError) {
-          if (
-            timeoutControl.didTimeout() ||
-            !shouldContinueFallback(fallbackError)
-          ) {
-            if (retryResponse) {
-              discardResponseBody(retryResponse);
-            }
-            throw fallbackError;
-          }
-        }
-      }
-
-      return retryResponse || null;
-    };
-
     try {
       const response = await fetcher(prepared.url, prepared.init);
-      if (!(await shouldRetryTuziResponse(context, request, response))) {
-        return await returnResponse(
-          response,
-          recoverableImageSubmission && response.ok
-        );
-      }
-
-      const fallbackResponse = await sendFallbackRequests(response);
-      const finalResponse = fallbackResponse || response;
       return await returnResponse(
-        finalResponse,
-        recoverableImageSubmission && finalResponse.ok
+        response,
+        recoverableImageSubmission && response.ok
       );
     } catch (error) {
       if (timeoutControl.didTimeout()) {
@@ -824,15 +711,6 @@ export class ProviderTransport {
         isAmbiguousNetworkError(error)
       ) {
         throw new ImageSubmissionOutcomeUnknownError(error);
-      }
-      if (shouldContinueFallback(error)) {
-        const fallbackResponse = await sendFallbackRequests();
-        if (fallbackResponse) {
-          return await returnResponse(
-            fallbackResponse,
-            recoverableImageSubmission && fallbackResponse.ok
-          );
-        }
       }
       throw error;
     } finally {

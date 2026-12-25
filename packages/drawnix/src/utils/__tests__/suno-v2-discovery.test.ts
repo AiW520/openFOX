@@ -12,7 +12,7 @@ vi.mock('../settings-manager', () => ({
     ], selectedModelIds: ['suno/music', 'suno_music', 'suno/cover'] }],
     addListener: vi.fn(), update: vi.fn(),
   },
-  providerProfilesSettings: { get: () => [{ id: 'p', name: 'Tuzi', enabled: true }], addListener: vi.fn() },
+  providerProfilesSettings: { get: () => [{ id: 'p', name: 'Example', enabled: true }], addListener: vi.fn() },
   invocationPresetsSettings: { addListener: vi.fn() },
   settingsManager: {
     addListener: (key: string, listener: () => void) => {
@@ -21,7 +21,6 @@ vi.mock('../settings-manager', () => ({
     getSetting: () => pricing.caches,
   },
 }));
-vi.mock('../../services/tuzi-embedded-config', () => ({ isTuziEmbeddedMode: () => false }));
 
 describe('Suno v2 discovery', () => {
   beforeEach(() => { vi.resetModules(); pricing.changed = undefined; });
@@ -43,7 +42,7 @@ describe('Suno v2 discovery', () => {
     ] })));
     try {
       const { runtimeModelDiscovery } = await import('../runtime-model-discovery');
-      await runtimeModelDiscovery.discover('p', 'https://api.tu-zi.com', 'test', [], { selectAll: true });
+      await runtimeModelDiscovery.discover('p', 'https://audio.example.test', 'test', [], { selectAll: true });
       expect(runtimeModelDiscovery.getConfiguredSelectableModels('audio').map((model) => model.id).sort()).toEqual(['suno/cover', 'suno/music']);
     } finally { vi.unstubAllGlobals(); }
   });
@@ -67,7 +66,7 @@ describe('Suno v2 discovery', () => {
       .toEqual(['suno/music', 'suno_music']);
     expect(runtimeModelDiscovery.getSelectedModelIds('p')).toEqual(['suno/music', 'suno_music']);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ data: [{ id: 'suno_music' }] })));
-    await runtimeModelDiscovery.discover('p', 'https://api.tu-zi.com', 'test', [], { selectAll: true });
+    await runtimeModelDiscovery.discover('p', 'https://audio.example.test', 'test', [], { selectAll: true });
     expect(runtimeModelDiscovery.getConfiguredSelectableModels('audio').map((model) => model.id).sort())
       .toEqual(['suno_music']);
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -81,7 +80,7 @@ describe('Suno v2 discovery', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ data: ids.map((id) => ({ id, category: 'text', supported_endpoint_types: ['openai-chat'] })) })));
     try {
       const { runtimeModelDiscovery } = await import('../runtime-model-discovery');
-      await runtimeModelDiscovery.discover('p', 'https://api.tu-zi.com', 'test', [], { selectAll: true });
+      await runtimeModelDiscovery.discover('p', 'https://audio.example.test', 'test', [], { selectAll: true });
       expect(runtimeModelDiscovery.getConfiguredSelectableModels('audio').map((model) => model.id).sort()).toEqual([...ids].sort());
       expect(runtimeModelDiscovery.getConfiguredSelectableModels('text')).toEqual([]);
     } finally { vi.unstubAllGlobals(); }

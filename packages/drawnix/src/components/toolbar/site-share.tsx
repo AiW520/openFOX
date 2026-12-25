@@ -5,12 +5,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '../popover/popover';
 import { useI18n } from '../../i18n';
 
 export const SITE_SHARE_URL = 'https://openfox.vip';
-export const TUZI_SITE_URL = 'https://api.aiw520.com';
+export const OPENFOX_API_SITE_URL = 'https://api.aiw520.com';
 
 export function getSiteShareText(language: string) {
   return language === 'zh'
-    ? `OpenFox 开图｜把灵感，放进同一张画布。\n用 AI 生成图片、批量探索创意，把参考素材与创作结果整理在一起。\n\n体验 OpenFox：\n${SITE_SHARE_URL}\n\nOpenFox API：一站接入全球主流 AI 模型。\n${TUZI_SITE_URL}`
-    : `OpenFox | Bring your ideas together on one canvas.\nGenerate images with AI, explore ideas in batches, and organize references and results together.\n\nTry OpenFox:\n${SITE_SHARE_URL}\n\nOpenFox API: One API aggregation platform for leading AI models worldwide.\n${TUZI_SITE_URL}`;
+    ? `OpenFox 开图｜把灵感，放进同一张画布。\n用 AI 生成图片、批量探索创意，把参考素材与创作结果整理在一起。\n\n体验 OpenFox：\n${SITE_SHARE_URL}\n\nOpenFox API：一站接入全球主流 AI 模型。\n${OPENFOX_API_SITE_URL}`
+    : `OpenFox | Bring your ideas together on one canvas.\nGenerate images with AI, explore ideas in batches, and organize references and results together.\n\nTry OpenFox:\n${SITE_SHARE_URL}\n\nOpenFox API: One API aggregation platform for leading AI models worldwide.\n${OPENFOX_API_SITE_URL}`;
 }
 
 export const SiteShare = React.memo(function SiteShare({
@@ -143,7 +143,7 @@ export const SiteShare = React.memo(function SiteShare({
           <a href={SITE_SHARE_URL} target="_blank" rel="noopener noreferrer">
             {zh ? '打开工作台' : 'Open workbench'} <ExternalLink size={13} />
           </a>
-          <a href={TUZI_SITE_URL} target="_blank" rel="noopener noreferrer">
+          <a href={OPENFOX_API_SITE_URL} target="_blank" rel="noopener noreferrer">
             {zh ? '了解OpenFox API' : 'About OpenFox API'} <ExternalLink size={13} />
           </a>
         </div>

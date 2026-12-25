@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../utils/settings-manager', () => ({
   LEGACY_DEFAULT_PROVIDER_PROFILE_ID: 'legacy-default',
-  TUZI_PROVIDER_DEFAULT_BASE_URL: 'https://api.tu-zi.com/v1',
   providerProfilesSettings: {
     get: () => mocks.profiles,
     addListener: vi.fn(),
@@ -29,16 +28,6 @@ vi.mock('../utils/settings-manager', () => ({
     addListener: vi.fn(),
     waitForInitialization: mocks.initialize,
   },
-}));
-vi.mock('./tuzi-embedded-config', () => ({ isTuziEmbeddedMode: () => false }));
-vi.mock('./tuzi-provider-reuse-state', () => ({
-  isCurrentTuziEndpoint: () => false,
-  isVerifiedTuziProvider: () => true,
-  TUZI_PROVIDER_REUSE_EVENT: 'test-verified',
-}));
-vi.mock('./tuzi-postmessage-bridge', () => ({
-  requestTuziParentContext: vi.fn(),
-  TUZI_BRIDGE_EVENT: 'test-bridge',
 }));
 function profile(id = 'custom'): ProviderProfile {
   return {

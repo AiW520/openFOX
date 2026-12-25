@@ -70,19 +70,6 @@ const gptImageAdapter: ImageModelAdapter = {
   },
 };
 
-const tuziGptImageAdapter: ImageModelAdapter = {
-  id: 'tuzi-gpt-image',
-  label: 'Tuzi GPT Image',
-  kind: 'image',
-  matchRequestSchemas: [
-    'tuzi.image.gpt-generation-json',
-    'tuzi.image.gpt-edit-json',
-  ],
-  async generateImage() {
-    throw new Error('not implemented');
-  },
-};
-
 const seedanceVideoAdapter: VideoModelAdapter = {
   id: 'seedance-video-adapter',
   label: 'Seedance Video',
@@ -156,7 +143,6 @@ describe('model adapter registry', () => {
     registerModelAdapter(genericImageAdapter);
     registerModelAdapter(seedreamImageAdapter);
     registerModelAdapter(gptImageAdapter);
-    registerModelAdapter(tuziGptImageAdapter);
     registerModelAdapter(seedanceVideoAdapter);
     registerModelAdapter(seedance2VideoAdapter);
     registerModelAdapter(happyHorseVideoAdapter);
@@ -215,30 +201,6 @@ describe('model adapter registry', () => {
     );
 
     expect(adapter?.id).toBe('gpt-image');
-  });
-
-  it('routes Tuzi GPT Image schemas to the dedicated Tuzi adapter', () => {
-    const adapter = resolveAdapterForBinding(
-      createBinding({
-        modelId: 'gpt-image-2',
-        requestSchema: 'tuzi.image.gpt-generation-json',
-      }),
-      'image'
-    );
-
-    expect(adapter?.id).toBe('tuzi-gpt-image');
-  });
-
-  it('routes Tuzi GPT Image edit schemas to the dedicated Tuzi adapter', () => {
-    const adapter = resolveAdapterForBinding(
-      createBinding({
-        modelId: 'gpt-image-2',
-        requestSchema: 'tuzi.image.gpt-edit-json',
-      }),
-      'image'
-    );
-
-    expect(adapter?.id).toBe('tuzi-gpt-image');
   });
 
   it('routes Seedance 1.x bindings to the legacy Seedance adapter before generic video handlers', () => {

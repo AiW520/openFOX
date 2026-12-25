@@ -20,7 +20,7 @@ const validModelId = (id) => typeof id === 'string' && id.length > 0 && id.lengt
 const initialConfig = {
   enabled: false,
   name: '平台共享模型',
-  baseUrl: 'https://api.tu-zi.com/coding/v1',
+  baseUrl: 'https://api.aiw520.com/v1',
   apiKey: '',
   models: [{ id: 'gpt-image-2', label: 'GPT Image 2', type: 'image' }],
   limits: { dailyPerIp: 20, dailyTotal: 100, perMinute: 6, concurrency: 2, queryConcurrency: 2 },
@@ -49,10 +49,10 @@ function normalizeConfig(input, previous) {
   const baseUrl = new URL(String(input.baseUrl || ''));
   requireCondition(
     baseUrl.protocol === 'https:' &&
-    ['api.tu-zi.com', 'business.tu-zi.com', 'test-business.tu-zi.com'].includes(baseUrl.hostname) &&
+    ['api.aiw520.com', 'api.openfox.vip'].includes(baseUrl.hostname) &&
     !baseUrl.username && !baseUrl.password && !baseUrl.search && !baseUrl.hash &&
-    !baseUrl.port && /^\/(?:coding\/)?v1\/?$/.test(baseUrl.pathname),
-    400, '接口地址必须是 Tuzi 的 HTTPS /v1 或 /coding/v1 地址'
+    !baseUrl.port && /^\/v1\/?$/.test(baseUrl.pathname),
+    400, '接口地址必须是 OpenFox API 的 HTTPS /v1 地址'
   );
   requireCondition(Array.isArray(input.models) && input.models.length <= 10000, 400, '模型数量最多 10000 个');
   const ids = new Set();
@@ -219,6 +219,11 @@ export function createGateway(options = {}) {
   const usagePath = join(dataDir, 'usage.json');
   const codePath = join(dataDir, 'access-code.json');
   let config = load(configPath, structuredClone(initialConfig));
+  try {
+    config = normalizeConfig(config, initialConfig);
+  } catch {
+    config = structuredClone(initialConfig);
+  }
   config.limits = { ...initialConfig.limits, ...config.limits };
   let usage = load(usagePath, { day: '', total: 0, ips: {}, tasks: {} });
   const salt = randomBytes(16);

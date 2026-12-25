@@ -80,7 +80,7 @@ describe('getMiniMaxH3RegenerationEligibility', () => {
     ).toEqual({ supported: false, enabled: false, reason: '' });
   });
 
-  it.each(['source-provider', 'tuzi-managed-default', 'tuzi-managed-future'])(
+  it.each(['source-provider', 'provider-default', 'provider-future'])(
     'preserves source provider %s without a group restriction',
     (profileId) => {
       const sourceTask = createTask({

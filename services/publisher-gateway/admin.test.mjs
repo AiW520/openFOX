@@ -13,7 +13,7 @@ test('sharing toggle distinguishes unsaved changes, failed saves and confirmed s
   let savedEnabled = false;
   let rejectSave = false;
   let readCount = 0;
-  const config = { name: 'Test', baseUrl: 'https://api.tu-zi.com/coding/v1', models: [], hasApiKey: true,
+  const config = { name: 'Test', baseUrl: 'https://api.aiw520.com/v1', models: [], hasApiKey: true,
     limits: { dailyPerIp: 20, dailyTotal: 100, perMinute: 6, concurrency: 2, queryConcurrency: 2 },
     usage: { total: 0, activeGeneration: 0, queued: 0, activeQueries: 0 } };
   window.fetch = async (_url, options) => {

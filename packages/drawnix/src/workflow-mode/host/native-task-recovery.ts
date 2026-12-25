@@ -133,7 +133,7 @@ export function recoverNativeTask(id: string): Promise<GenerationResult | null> 
   return work;
 }
 
-export async function recoverNativeImageOnce(id: string): Promise<string[]> {
+export async function recoverNativeImageOnce(id: string, lookupOnly = false): Promise<string[]> {
   const { recoverOriginalImage } = await import('../../services/manual-image-recovery');
   return recoverOriginalImage(id, async task => {
     const request = task.params.nativeRequest as GenerationRequest;
@@ -143,7 +143,7 @@ export async function recoverNativeImageOnce(id: string): Promise<string[]> {
     const context = getAdapterContextFromSettings('image', route.modelRef, routeOptions(request));
     if (!context.apiKey) throw new WorkflowRecoveryUnavailable('原渠道未配置 Key');
     return { baseUrl: context.baseUrl, apiKey: context.apiKey };
-  });
+  }, lookupOnly);
 }
 
 async function recoverPreparedTask(id: string): Promise<GenerationResult | null> {

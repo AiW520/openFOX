@@ -58,7 +58,7 @@ describe('persisted recoverable task detection', () => {
         },
         invocationRoute: {
           operation: 'image',
-          providerProfileId: 'tuzi-profile',
+          providerProfileId: 'profile-a',
           modelId: 'gpt-image-2',
         },
       }),
