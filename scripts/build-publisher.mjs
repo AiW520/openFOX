@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 
 const env = {
   ...process.env,
-  VITE_PUBLISHER_MODE: '1',
   // The publisher is served from the domain root. Root-relative assets also
   // keep deep SPA routes such as /workflow/canvas/:id from resolving assets
   // under the route itself.

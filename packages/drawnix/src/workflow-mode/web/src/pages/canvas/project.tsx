@@ -16,7 +16,7 @@ import { saveAs } from "file-saver";
 import { useTranslation } from "react-i18next";
 
 import { requestEdit, requestGeneration, requestImageQuestion } from "@/services/api/image";
-import { queryWorkflowImageResult } from "@/services/api/image-recovery";
+import { createImageRecovery } from "../../../../../services/image-result-lookup";
 import { isOpenFoxImageApiBaseUrl } from "../../../../../utils/provider-base-url";
 import { nativeImageCount, singleImageConfig } from "@/integration/native-parameters";
 import { requestAudioGeneration, storeGeneratedAudioResult } from "@/services/api/audio";
@@ -86,6 +86,7 @@ import {
     resolveMetadataReferences,
     sourceNodeReferenceImages,
     storeWorkflowImageResults,
+    restoreBatchImages,
 } from "@/lib/canvas/canvas-generation-helpers";
 import { getNodeDefinition, isBuiltinNodeType as isBuiltinType, useNodeRegistryVersion } from "@/lib/canvas/node-registry";
 import { registerBuiltinNodes } from "@/components/canvas/nodes/builtin-nodes";
@@ -153,14 +154,10 @@ const NODE_STATUS_LOADING = "loading" as const;
 const NODE_STATUS_SUCCESS = "success" as const;
 const NODE_STATUS_ERROR = "error" as const;
 
-function createWorkflowImageRecovery(config: AiConfig, taskId: string) {
+function createWorkflowImageRecovery(config: AiConfig, taskId: string, count: number) {
     const route = resolveModelRequestConfig(config, config.model || config.imageModel, "image");
     if (!isOpenFoxImageApiBaseUrl(route.baseUrl)) return undefined;
-    return async (_attempt: number, index: number) => {
-        const result = await queryWorkflowImageResult(route.baseUrl, route.apiKey, taskId);
-        const urls = result.data.map((item: { url?: string }) => item.url).filter((url: unknown): url is string => typeof url === "string");
-        return urls[index] || urls[0];
-    };
+    return createImageRecovery(route, taskId, count);
 }
 
 function applyGeneratedVideo(item: CanvasNodeData, video: UploadedFile, extra: CanvasNodeData["metadata"] = {}): CanvasNodeData {
@@ -638,7 +635,8 @@ function InfiniteCanvasPage() {
             for (const node of nodesRef.current) for (const [slotId, attempt] of Object.entries(node.metadata?.workflowTasks || {})) {
                 if (attempt.scopeId !== getDocumentBatchScope() || generationRequestsRef.current.has(node.id)) continue;
                 const savedSlot = attempt.kind === "text" ? node.metadata?.texts?.find(item => item.id === slotId) : attempt.kind === "image" ? node.metadata?.images?.find(item => item.id === slotId) : node.metadata;
-                if (savedSlot?.status === NODE_STATUS_SUCCESS || (!savedSlot && node.metadata?.status === NODE_STATUS_SUCCESS)) {
+                const batchExhausted = savedSlot?.status === NODE_STATUS_ERROR && 'batchOutput' in savedSlot && savedSlot.batchOutput;
+                if (batchExhausted || savedSlot?.status === NODE_STATUS_SUCCESS || (!savedSlot && node.metadata?.status === NODE_STATUS_SUCCESS)) {
                     recoveryStartedAtRef.current.delete(attempt.id);
                     continue;
                 }
@@ -689,7 +687,7 @@ function InfiniteCanvasPage() {
                         return;
                     }
                     if (attempt.kind === "image") {
-                        const images = await storeWorkflowImageResults(result.urls || [], slotId, { isCurrent: () => !cancelled && !!workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope()), recoverImageUrl: createWorkflowImageRecovery(recoveryConfigRef.current, attempt.id) });
+                        const images = await storeWorkflowImageResults(result.urls || [], slotId, { isCurrent: () => !cancelled && !!workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope()), recoverImageUrl: createWorkflowImageRecovery(recoveryConfigRef.current, attempt.id, result.urls?.length || 0) });
                         if (cancelled || !workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope())) return;
                         setNodes(previous => previous.map(item => item.id === node.id ? mergeWorkflowImageResults(item, slotId, images) : item));
                         recoveryStartedAtRef.current.delete(attempt.id);
@@ -2355,8 +2353,9 @@ function InfiniteCanvasPage() {
             try {
                 const taskId = await prepareCanvasAttempt(childId, childId, "image");
                 const results = await requestEdit(generationConfig, prompt, references, { signal: controller.signal, taskId });
-                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), childId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
-                const size = fitNodeSize(images[0].naturalWidth, images[0].naturalHeight, node.width, node.height);
+                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), childId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length) });
+                const primary = images.find(image => image.status === NODE_STATUS_SUCCESS);
+                const size = primary ? fitNodeSize(primary.naturalWidth, primary.naturalHeight, node.width, node.height) : {};
                 setNodes((prev) => prev.map((item) => (item.id === childId ? mergeWorkflowImageResults({ ...item, ...size }, childId, images) : item)));
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
@@ -2437,8 +2436,9 @@ function InfiniteCanvasPage() {
                     [{ id: node.id, name: `${node.title || node.id}.png`, type: node.metadata.mimeType || "image/png", dataUrl: node.metadata.content, storageKey: node.metadata.storageKey }],
                     { signal: controller.signal, taskId },
                 );
-                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), childId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
-                const size = fitNodeSize(images[0].naturalWidth, images[0].naturalHeight, imageConfig.width, imageConfig.height);
+                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), childId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length) });
+                const primary = images.find(image => image.status === NODE_STATUS_SUCCESS);
+                const size = primary ? fitNodeSize(primary.naturalWidth, primary.naturalHeight, imageConfig.width, imageConfig.height) : {};
                 setNodes((prev) => prev.map((item) => (item.id === childId ? mergeWorkflowImageResults({ ...item, ...size }, childId, images) : item)));
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
@@ -2665,7 +2665,7 @@ function InfiniteCanvasPage() {
                     const results = refs.length
                         ? await requestEdit(singleImageConfig(generationConfig), context.prompt, refs, { signal: controller.signal, taskId })
                         : await requestGeneration(singleImageConfig(generationConfig), context.prompt, { signal: controller.signal, taskId });
-                    const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), nodeId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
+                    const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), nodeId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length) });
                     setNodes((prev) =>
                         prev.map((node) => (node.id === nodeId ? mergeWorkflowImageResults({ ...node, metadata: { ...node.metadata, images: undefined, primaryImageId: undefined, prompt: scene, model: generationConfig.model } }, nodeId, images) : node)),
                     );
@@ -2806,13 +2806,14 @@ function InfiniteCanvasPage() {
                                 const results = referenceImages.length
                                     ? await requestEdit(singleImageConfig(generationConfig), effectivePrompt, referenceImages, { signal: controller.signal, taskId })
                                     : await requestGeneration(singleImageConfig(generationConfig), effectivePrompt, { signal: controller.signal, taskId });
-                                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
-                                const imageSize = fitNodeSize(images[0].naturalWidth, images[0].naturalHeight, imageConfig.width, imageConfig.height);
+                                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length) });
+                                const primary = images.find(image => image.status === NODE_STATUS_SUCCESS);
+                                const imageSize = primary && fitNodeSize(primary.naturalWidth, primary.naturalHeight, imageConfig.width, imageConfig.height);
                                 setNodes((prev) =>
                                     prev.map((node) => {
                                         if (node.id !== rootId || node.metadata?.workflowTasks?.[imageId]?.id !== taskId) return node;
                                         const merged = mergeWorkflowImageResults(node, imageId, images);
-                                        if (merged === node || node.metadata?.primaryImageId) return merged;
+                                        if (!imageSize || merged === node || node.metadata?.primaryImageId) return merged;
                                         const center = { x: node.position.x + node.width / 2, y: node.position.y + node.height / 2 };
                                         return { ...merged, position: { x: center.x - imageSize.width / 2, y: center.y - imageSize.height / 2 }, ...imageSize };
                                     }),
@@ -3192,8 +3193,8 @@ function InfiniteCanvasPage() {
                 const results = useReferenceImages
                     ? await requestEdit(singleImageConfig(generationConfig), prompt, retryImages, { signal: controller.signal, taskId })
                     : await requestGeneration(singleImageConfig(generationConfig), prompt, { signal: controller.signal, taskId });
-                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageSlotId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId) });
-                const primary = images[0];
+                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageSlotId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length) });
+                const primary = images.find(image => image.status === NODE_STATUS_SUCCESS);
                 const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
                 const generationMetadata = savedImageMetadata?.generationType
                     ? {
@@ -3211,7 +3212,8 @@ function InfiniteCanvasPage() {
                     prev.map((item) => {
                         if (item.id !== node.id || item.metadata?.workflowTasks?.[imageSlotId]?.id !== taskId) return item;
                         const merged = mergeWorkflowImageResults({ ...item, metadata: { ...item.metadata, prompt, ...generationMetadata } }, imageSlotId, images);
-                        const makePrimary = merged.metadata?.primaryImageId === imageSlotId;
+                        if (!primary) return merged;
+                        const makePrimary = merged.metadata?.primaryImageId === primary.id;
                         const edge = imageId ? Math.max(item.width, item.height) : 0;
                         const imageSize = imageId && item.metadata?.freeResize ? { width: item.width, height: item.height } : imageId ? fitNodeSize(primary.naturalWidth, primary.naturalHeight, edge, edge) : fitNodeSize(primary.naturalWidth, primary.naturalHeight, imageConfig.width, imageConfig.height);
                         return {
@@ -3450,12 +3452,21 @@ function InfiniteCanvasPage() {
                         try {
                             for (const [slotId, attempt] of Object.entries(node.metadata?.workflowTasks || {})) {
                                 if (attempt.kind !== 'image' || attempt.scopeId !== getDocumentBatchScope()) continue;
-                                const urls = await recoverWorkflowImageOnce(attempt.id, () => recoveryConfigRef.current);
-                                if (!urls.length || !workflowRecoveryTarget(nodesRef.current, nodeId, slotId, attempt.id, getDocumentBatchScope())) continue;
-                                const images = urls.map((content, index) => ({ id: index ? `${slotId}-recovered-${index}` : slotId, content,
+                                const batch = node.metadata?.images?.filter(image => image.batchOutput?.slotId === slotId) || [];
+                                const missing = batch.filter(image => image.status === 'error');
+                                if (batch.length && !missing.length) continue;
+                                const current = () => workflowRecoveryTarget(nodesRef.current, nodeId, slotId, attempt.id, getDocumentBatchScope());
+                                const urls = await recoverWorkflowImageOnce(attempt.id, () => recoveryConfigRef.current, !!batch.length);
+                                if (!urls.length || !current()) continue;
+                                const images = batch.length ? await restoreBatchImages(urls, missing, () => {
+                                    const target = current();
+                                    return missing.every(image => target?.metadata?.images?.some(item => item.id === image.id && item.status === 'error'));
+                                }) : urls.map((content, index) => ({ id: index ? `${slotId}-recovered-${index}` : slotId, content,
+                                    batchOutput: urls.length > 1 ? { slotId, index, count: urls.length } : undefined,
                                     status: NODE_STATUS_SUCCESS, naturalWidth: node.metadata?.naturalWidth || node.width,
                                     naturalHeight: node.metadata?.naturalHeight || node.height, bytes: 0, mimeType: '' }));
-                                setNodes(previous => previous.map(item => item.id === nodeId ? mergeWorkflowImageResults(item, slotId, images) : item));
+                                if (!images.length || !current()) continue;
+                                setNodes(previous => previous.map(item => item.id === nodeId && item.metadata?.workflowTasks?.[slotId]?.id === attempt.id ? mergeWorkflowImageResults(item, slotId, images) : item));
                                 found = true;
                             }
                             useCanvasStore.getState().updateProject(projectId, { nodes: nodesRef.current });

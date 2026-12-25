@@ -24,7 +24,7 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self' https: data: blob:; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://umami.tu-zi.com https://wiki.tu-zi.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: data: blob:; frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://api.tu-zi.com;"
+    Content-Security-Policy = "default-src 'self' https: data: blob:; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: data: blob:; frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://openfox.vip https://www.openfox.vip https://api.aiw520.com;"
     X-XSS-Protection = "1; mode=block"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "origin-when-cross-origin"
@@ -33,14 +33,14 @@
 [[headers]]
   for = "/*.html"
   [headers.values]
-    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://api.tu-zi.com"
+    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://openfox.vip https://www.openfox.vip https://api.aiw520.com"
     Cache-Control = "public, max-age=0, must-revalidate"
 
 # iframe测试页面配置
 [[headers]]
   for = "/iframe-test.html"
   [headers.values]
-    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://api.tu-zi.com; frame-src 'self' localhost:* https://api.tu-zi.com data:"
+    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://openfox.vip https://www.openfox.vip https://api.aiw520.com; frame-src 'self' localhost:* https://openfox.vip https://www.openfox.vip https://api.aiw520.com data:"
     Cache-Control = "public, max-age=0, must-revalidate"
 
 # 缓存设置
@@ -53,20 +53,20 @@
   for = "/*.js"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
-    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://api.tu-zi.com"
+    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://openfox.vip https://www.openfox.vip https://api.aiw520.com"
 
 [[headers]]
   for = "/*.css"  
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
-    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://api.tu-zi.com"
+    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://openfox.vip https://www.openfox.vip https://api.aiw520.com"
 
 # Service Worker特殊配置
 [[headers]]
   for = "/sw.js"
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
-    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://api.tu-zi.com"
+    Content-Security-Policy = "frame-ancestors 'self' localhost:* 127.0.0.1:* *.localhost:* https://openfox.vip https://www.openfox.vip https://api.aiw520.com"
 
 # 版本信息 - 不缓存，确保总是获取最新版本
 [[headers]]
@@ -97,15 +97,3 @@
 
 [context.branch-deploy.environment]
   AITU_REWRITE_ENTRY_ASSETS_TO_CDN = "0"
-
-[[redirects]]
-  from = "/__opentu_tuzi_proxy__/api/*"
-  to = "https://api.tu-zi.com/:splat"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/__opentu_tuzi_session__/*"
-  to = "https://api.tu-zi.com/:splat"
-  status = 200
-  force = true

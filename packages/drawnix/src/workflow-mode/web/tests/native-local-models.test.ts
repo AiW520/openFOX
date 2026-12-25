@@ -1,5 +1,4 @@
 import "fake-indexeddb/auto";
-import * as endpoints from "../../../services/provider-routing/tuzi-api-endpoints";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAllBuiltInModelConfigs } from "../../../constants/model-config";
 import { localModelContract } from "../../host/local-model-contract";
@@ -8,12 +7,6 @@ import { getNativeParameterValues, nativeModel, setNativeParameterValue } from "
 import { requestGeneration, requestImageQuestion } from "../src/services/api/image";
 import { requestAudioGeneration } from "../src/services/api/audio";
 import { queryLocalImageTask, requestLocalModelImage } from "../src/services/api/local-model";
-
-// Exercise legacy adapter serialization in isolation. Production discovery stays disabled.
-function simulateTuziAdapter() {
-    vi.spyOn(endpoints, "isTuziCompatibleBaseUrl").mockImplementation(url =>
-        url === "https://api.tu-zi.com" || url === "https://api.tu-zi.com/v1");
-}
 
 function configFor(name: string, capability: ModelCapability, values: Record<string, string | number | boolean> = {}, apiFormat: "openai" | "gemini" = "openai"): AiConfig {
     const config: AiConfig = {
@@ -100,23 +93,14 @@ describe("OpenTu complete local model parameters", () => {
             responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "16:9", imageSize: "2K" }, thinkingConfig: { thinkingLevel: "high" },
         });
     });
-    it("does not select the legacy Tuzi edit adapter by default", async () => {
-        const fetcher = vi.fn();
-        vi.stubGlobal("fetch", fetcher);
-        const config = configFor("gemini-nano-banana-2.1", "image");
-        config.channels[0].baseUrl = "https://api.tu-zi.com";
-        await expect(requestLocalModelImage(config, "edit", ["data:image/png;base64,AAAA"])).rejects.toThrow("参考图编辑接口");
-        expect(fetcher).not.toHaveBeenCalled();
-    });
-    it.each(["https://api.tu-zi.com", "https://api.tu-zi.com/v1"])("uses the Nano Banana 2.1 binding on an OpenAI Tuzi channel %s", async (baseUrl) => {
-        simulateTuziAdapter();
+    it.each(["https://api.aiw520.com", "https://api.aiw520.com/v1"])("uses the Nano Banana 2.1 binding on an OpenFox channel %s", async (baseUrl) => {
         const fetcher = vi.fn().mockResolvedValue(json({ candidates: [{ content: { parts: [{ fileData: { fileUri: "https://result.example/image.jpg" } }] } }] }));
         vi.stubGlobal("fetch", fetcher);
         const config = configFor("gemini-nano-banana-2.1", "image", { quality: "1k", thinking: "minimal" });
         config.channels[0].baseUrl = baseUrl;
         expect(nativeModel(config, "image")?.referenceInputs?.images?.maxCount).toBe(14);
         await requestLocalModelImage(config, "edit", ["data:image/png;base64,AAAA"]);
-        expect(fetcher.mock.calls[0][0]).toBe("https://api.tu-zi.com/v1beta/models/gemini-nano-banana-2.1:generateContent");
+        expect(fetcher.mock.calls[0][0]).toBe("https://api.aiw520.com/v1beta/models/gemini-nano-banana-2.1:generateContent");
         expect(fetcher.mock.calls[0][1].headers.Authorization).toBe("Bearer local-key");
         expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
             contents: [{ parts: [{ text: "edit" }, { inline_data: { mime_type: "image/png", data: "AAAA" } }] }],
@@ -220,11 +204,10 @@ describe("OpenTu complete local model parameters", () => {
         expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
     });
     it("does not infer async routing from a name suffix and uses OpenTu Suno alias rules", () => {
-        expect(localModelContract("gemini-3-pro-image-preview-async", "image", "openai", "https://api.tu-zi.com")?.requestSchema).toBe("openai.image.basic-json");
+        expect(localModelContract("gemini-3-pro-image-preview-async", "image", "openai", "https://api.aiw520.com")?.requestSchema).toBe("openai.image.basic-json");
         expect(getNativeParameterValues(configFor("suno_lyrics", "audio"), "local::suno_lyrics", "audio").sunoAction).toBe("lyrics");
     });
-    it("uses official edit multipart and Tuzi edit JSON without sharing their credentials", async () => {
-        simulateTuziAdapter();
+    it("uses official multipart edits and rejects basic channels before sending credentials", async () => {
         const fetcher = vi.fn().mockImplementation(async () => json({ data: [{ url: "https://result.example/image.png", width: 1024, height: 1024 }] }));
         vi.stubGlobal("fetch", fetcher);
         const config = configFor("gpt-image-2", "image");
@@ -233,21 +216,11 @@ describe("OpenTu complete local model parameters", () => {
         await requestLocalModelImage(config, "edit", [reference]);
         expect(fetcher.mock.calls[0][0]).toBe("https://api.openai.com/v1/images/edits");
         expect(fetcher.mock.calls[0][1].body).toBeInstanceOf(FormData);
-        config.channels[0].baseUrl = "https://api.tu-zi.com";
-        config.channels[0].apiKey = "tuzi-local-key";
-        await requestLocalModelImage(config, "edit", [reference]);
-        expect(fetcher.mock.calls[1][0]).toBe("https://api.tu-zi.com/v1/images/generations");
-        expect(fetcher.mock.calls[1][1].headers.Authorization).toBe("Bearer tuzi-local-key");
-        expect(JSON.parse(fetcher.mock.calls[1][1].body).image).toEqual([reference]);
-    });
-    it("rejects official-only GPT settings on Tuzi instead of silently dropping them", async () => {
-        simulateTuziAdapter();
-        const fetcher = vi.fn();
-        vi.stubGlobal("fetch", fetcher);
-        const config = configFor("gpt-image-2", "image", { background: "transparent" });
-        config.channels[0].baseUrl = "https://api.tu-zi.com";
-        await expect(requestGeneration(config, "test")).rejects.toThrow();
-        expect(fetcher).not.toHaveBeenCalled();
+        expect(new Headers(fetcher.mock.calls[0][1].headers).get("Authorization")).toBe("Bearer local-key");
+        config.channels[0].baseUrl = "https://compatible.example.com";
+        config.channels[0].apiKey = "provider-local-key";
+        await expect(requestLocalModelImage(config, "edit", [reference])).rejects.toThrow("参考图编辑接口");
+        expect(fetcher).toHaveBeenCalledTimes(1);
     });
     it("keeps parameters isolated by channel, model and capability", () => {
         const config = configFor("gemini-3-pro-image-preview", "image", { quality: "2k" });

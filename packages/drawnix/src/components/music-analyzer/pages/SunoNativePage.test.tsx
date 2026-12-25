@@ -8,7 +8,7 @@ import type { MusicAnalysisRecord } from '../types';
 const { createTask, updateRecord } = vi.hoisted(() => ({ createTask: vi.fn(), updateRecord: vi.fn() }));
 vi.mock('../../../hooks/useTaskQueue', () => ({ useTaskQueue: () => ({ tasks: [], cancelTask: vi.fn() }) }));
 vi.mock('../../../services/task-queue', () => ({ taskQueueService: { createTask } }));
-vi.mock('../../../services/provider-routing', () => ({ resolveInvocationPlanFromRoute: () => ({ provider: { profileId: 'p' }, binding: { protocol: 'tuzi.suno.native' } }) }));
+vi.mock('../../../services/provider-routing', () => ({ resolveInvocationPlanFromRoute: () => ({ provider: { profileId: 'p' }, binding: { protocol: 'suno.native' } }) }));
 vi.mock('../storage', () => ({ updateRecord }));
 vi.mock('../../ai-input-bar/ModelDropdown', () => ({ ModelDropdown: () => null }));
 const base: MusicAnalysisRecord = { id: 'record', createdAt: 1, source: 'scratch', sourceLabel: '新建', starred: false };

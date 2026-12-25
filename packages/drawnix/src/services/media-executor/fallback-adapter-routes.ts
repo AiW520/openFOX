@@ -32,7 +32,6 @@ import {
 } from '../../utils/api-auth-error-event';
 import {
   getAdapterContextFromSettings,
-  getTuziGPTImageRequestPath,
   GPT_IMAGE_EDIT_REQUEST_SCHEMAS,
   isGPTImageEditRequestSchema,
 } from '../model-adapters';
@@ -43,7 +42,7 @@ import {
   cacheRemoteUrls,
 } from './fallback-utils';
 import { isImageSubmissionOutcomeUnknownError } from '../provider-routing';
-import { lookupOriginalImage } from '../image-result-lookup';
+import { createImageRecovery } from '../image-result-lookup';
 import { isOpenFoxImageApiBaseUrl } from '../../utils/provider-base-url';
 import {
   attachImageRecoveryRequestId,
@@ -55,10 +54,6 @@ type ImageGenerationMode = 'text_to_image' | 'image_to_image' | 'image_edit';
 type ImageInputFidelity = 'high' | 'low';
 type ImageBackground = 'transparent' | 'opaque' | 'auto';
 type ImageOutputFormat = 'png' | 'jpeg' | 'webp';
-
-const supportsRemoteImageReferences = (requestSchema?: string): boolean =>
-  requestSchema === 'tuzi.image.gpt-generation-json' ||
-  requestSchema === 'tuzi.image.gpt-edit-json';
 
 function isCurrentExecutionAttempt(options?: ExecutionOptions): boolean {
   return !options?.signal?.aborted && options?.isCurrentAttempt?.() !== false;
@@ -170,16 +165,7 @@ export async function executeImageViaAdapter(
     adapterContext.binding?.modelId || params.modelRef?.modelId || params.model;
 
   const logId = startLLMApiLog({
-    endpoint:
-      adapter.id === 'tuzi-gpt-image-adapter'
-        ? getTuziGPTImageRequestPath({
-            prompt: params.prompt,
-            model: requestModel,
-            referenceImages: params.referenceImages,
-            maskImage: params.maskImage,
-            params: params.params,
-          })
-        : `adapter:${adapter.id}`,
+    endpoint: `adapter:${adapter.id}`,
     model: requestModel,
     taskType: 'image',
     prompt: params.prompt,
@@ -205,17 +191,14 @@ export async function executeImageViaAdapter(
             // Flash validates/materializes its own references without lossy compression.
             requestModel === SEEDREAM_FLASH_MODEL_ID ||
             // Mask coordinates require the original image dimensions.
-            (adapter.id === 'tuzi-gpt-image-adapter' &&
+            (adapter.id === 'gpt-image-adapter' &&
               !!(params.maskImage?.trim() ||
                 getStringParam(params, ['maskImage', 'mask_image']))) ||
             // Native Seedream accepts signed URLs directly; fetching them here
             // fails for display-only CDN responses without CORS headers.
             (adapter.id === 'seedream-image-adapter' &&
               requestModel === SEEDREAM_55_MODEL_ID &&
-              isPublicHttpMediaUrl(imgUrl) && !isVirtualMediaUrl(imgUrl)) ||
-            (supportsRemoteImageReferences(
-              adapterContext.binding?.requestSchema
-            ) && /^https?:\/\//i.test(imgUrl)),
+              isPublicHttpMediaUrl(imgUrl) && !isVirtualMediaUrl(imgUrl)),
         }
       );
     }
@@ -296,14 +279,9 @@ export async function executeImageViaAdapter(
       forceRemoteCache: true,
       returnLocalCacheUrl: true,
       cacheKey: submissionRequestId,
-      ...(recoveryApiKey && isOpenFoxImageApiBaseUrl(adapterContext.baseUrl) ? { recoverImageUrl: async (_attempt: number, index?: number) => {
-        const urls = await lookupOriginalImage(
-          { baseUrl: adapterContext.baseUrl, apiKey: recoveryApiKey },
-          submissionRequestId,
-          recoveryRequestId
-        );
-        return urls[index || 0] || urls[0];
-      } } : {}),
+      recoverImageUrl: recoveryApiKey && isOpenFoxImageApiBaseUrl(adapterContext.baseUrl)
+        ? createImageRecovery({ baseUrl: adapterContext.baseUrl, apiKey: recoveryApiKey }, submissionRequestId, allUrls.length, recoveryRequestId)
+        : undefined,
       extraMetadata: params.assetMetadata
         ? { ...params.assetMetadata }
         : undefined,

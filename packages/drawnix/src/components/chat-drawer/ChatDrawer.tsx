@@ -55,10 +55,6 @@ import {
 } from './workflow-media-results';
 
 import { analytics } from '../../utils/umami-analytics';
-import {
-  canResumeTuziRequest,
-  prepareTuziManagedRoute,
-} from '../../services/tuzi-managed-route-gate';
 import { resolveDrawerGenerationRoute } from './drawer-generation-route';
 import { HoverTip } from '../shared';
 import './chat-drawer.scss';
@@ -283,7 +279,6 @@ export const ChatDrawer = forwardRef<ChatDrawerRef, ChatDrawerProps>(
       selectedContent,
       submitGenerationFromDrawer,
       generationSubmitterReady,
-      registerGenerationCredentialGate,
       setIsDrawerOpen: setContextIsOpen,
       setDrawerWidth: setContextDrawerWidth,
     } = useChatDrawer();
@@ -584,11 +579,7 @@ export const ChatDrawer = forwardRef<ChatDrawerRef, ChatDrawerProps>(
 
     // Send pending message when session is ready
     useEffect(() => {
-      if (
-        activeSessionId &&
-        pendingMessageRef.current &&
-        canResumeTuziRequest(pendingTuziUserRef.current)
-      ) {
+      if (activeSessionId && pendingMessageRef.current) {
         const msg = pendingMessageRef.current;
         pendingMessageRef.current = null;
         // Use setTimeout to ensure handler is updated
@@ -603,7 +594,7 @@ export const ChatDrawer = forwardRef<ChatDrawerRef, ChatDrawerProps>(
       // When settings dialog closes, check if we have a pending message and API key
       if (!appState.openSettings && pendingMessageRef.current) {
         const route = resolveInvocationRoute('text');
-        if (route.apiKey && canResumeTuziRequest(pendingTuziUserRef.current)) {
+        if (route.apiKey) {
           const msg = pendingMessageRef.current;
           pendingMessageRef.current = null;
           // If there's no active session, create one first
@@ -952,11 +943,9 @@ export const ChatDrawer = forwardRef<ChatDrawerRef, ChatDrawerProps>(
 
     // Store pending message for retry after session creation or API key config
     const pendingMessageRef = React.useRef<Message | null>(null);
-    const pendingTuziUserRef = React.useRef<string | undefined>(undefined);
     const pendingGenerationRef =
       React.useRef<DrawerGenerationSubmitParams | null>(null);
     const isResumingGenerationRef = React.useRef(false);
-    const isPreparingGenerationCredentialsRef = React.useRef(false);
     const [providerProfilesRevision, setProviderProfilesRevision] = useState(0);
 
     useEffect(() => {
@@ -972,29 +961,8 @@ export const ChatDrawer = forwardRef<ChatDrawerRef, ChatDrawerProps>(
       async (params: DrawerGenerationSubmitParams): Promise<boolean> => {
         await settingsManager.waitForInitialization();
         const route = resolveDrawerGenerationRoute(params);
-        const preparation = await prepareTuziManagedRoute(route);
-        pendingTuziUserRef.current = preparation.context?.userId;
-        if (preparation.requiresSetup) {
+        if (!route.apiKey) {
           pendingGenerationRef.current = params;
-          setAppState((current) => ({ ...current, openSettings: true }));
-          return true;
-        }
-        if (!route.apiKey || preparation.managedRoute) {
-          pendingGenerationRef.current = params;
-          isPreparingGenerationCredentialsRef.current = true;
-          const preparedRoute = resolveDrawerGenerationRoute(params);
-          if (
-            preparedRoute.apiKey &&
-            (!preparation.managedRoute ||
-              preparation.context?.status === 'ready')
-          ) {
-            window.setTimeout(() => {
-              isPreparingGenerationCredentialsRef.current = false;
-              setProviderProfilesRevision((current) => current + 1);
-            }, 0);
-            return true;
-          }
-          isPreparingGenerationCredentialsRef.current = false;
           setAppState((current) => ({ ...current, openSettings: true }));
           return true;
         }
@@ -1006,19 +974,12 @@ export const ChatDrawer = forwardRef<ChatDrawerRef, ChatDrawerProps>(
     );
 
     useEffect(() => {
-      registerGenerationCredentialGate(handleGenerationSubmit);
-      return () => registerGenerationCredentialGate(null);
-    }, [handleGenerationSubmit, registerGenerationCredentialGate]);
-
-    useEffect(() => {
       const pending = pendingGenerationRef.current;
       if (
         appState.openSettings ||
         !pending ||
         !generationSubmitterReady ||
-        isPreparingGenerationCredentialsRef.current ||
         isResumingGenerationRef.current ||
-        !canResumeTuziRequest(pendingTuziUserRef.current) ||
         !resolveDrawerGenerationRoute(pending).apiKey
       ) {
         return;
@@ -1072,15 +1033,7 @@ export const ChatDrawer = forwardRef<ChatDrawerRef, ChatDrawerProps>(
           });
           // Check if API key is configured
           const route = resolveInvocationRoute('text');
-          const preparation = await prepareTuziManagedRoute(route);
-          pendingTuziUserRef.current = preparation.context?.userId;
-          const preparedRoute = resolveInvocationRoute('text');
-          if (
-            preparation.requiresSetup ||
-            !preparedRoute.apiKey ||
-            (preparation.managedRoute &&
-              preparation.context?.status !== 'ready')
-          ) {
+          if (!route.apiKey) {
             // Store message for sending after API key is configured
             pendingMessageRef.current = msg;
             setAppState((current) => ({ ...current, openSettings: true }));

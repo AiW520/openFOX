@@ -79,7 +79,7 @@ function createBinding(
   overrides: Partial<TaskInvocationBindingSnapshot> = {}
 ): TaskInvocationBindingSnapshot {
   return {
-    id: 'tuzi-sync-image',
+    id: 'provider-sync-image',
     protocol: 'openai.images.generations',
     submitPath: '/images/generations',
     baseUrlStrategy: 'ensure-v1',
@@ -112,7 +112,7 @@ function createImageTask(
     executionPhase: TaskExecutionPhase.SUBMITTING,
     invocationRoute: {
       operation: 'image',
-      providerProfileId: 'tuzi-profile',
+      providerProfileId: 'profile-a',
       modelId: 'gpt-image-2',
       binding,
     },
@@ -463,7 +463,7 @@ describe('useTaskStorage image request recovery', () => {
     [
       'edit',
       createBinding({
-        id: 'tuzi-sync-edit',
+        id: 'provider-sync-edit',
         protocol: 'openai.images.edits',
         submitPath: '/images/edits',
       }),
@@ -472,7 +472,7 @@ describe('useTaskStorage image request recovery', () => {
     [
       'custom HTTP implicit POST',
       createBinding({
-        id: 'tuzi-custom-image',
+        id: 'provider-custom-image',
         protocol: 'custom-http',
         metadata: {
           manualHttp: {

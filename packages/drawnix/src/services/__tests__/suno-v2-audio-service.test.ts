@@ -14,10 +14,10 @@ vi.mock('../media-executor/llm-api-logger', () => ({
 vi.mock('../../utils/settings-manager', () => ({ resolveInvocationRoute: vi.fn() }));
 
 const context: AudioRequestContext = {
-  providerContext: { profileId: 'p', profileName: 'Tuzi', providerType: 'openai-compatible',
-    baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'test', authType: 'bearer' },
-  binding: { id: 'v2', profileId: 'p', modelId: 'suno/music', operation: 'audio', protocol: 'tuzi.suno.v2',
-    requestSchema: 'tuzi.suno.v2.submit', responseSchema: 'tuzi.suno.v2.task', submitPath: '/suno/v2/music',
+  providerContext: { profileId: 'p', profileName: 'Example', providerType: 'openai-compatible',
+    baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test', authType: 'bearer' },
+  binding: { id: 'v2', profileId: 'p', modelId: 'suno/music', operation: 'audio', protocol: 'suno.v2',
+    requestSchema: 'suno.v2.submit', responseSchema: 'suno.v2.task', submitPath: '/suno/v2/music',
     pollPathTemplate: '/suno/v2/fetch/{taskId}', baseUrlStrategy: 'trim-v1',
     priority: 400, confidence: 'high', source: 'template' },
 };
@@ -87,13 +87,13 @@ describe('Suno v2 audio execution', () => {
 
   it('rejects legacy bindings and unavailable actions before transport', async () => {
     await expect(audioAPIService.submitAudioGeneration({ model: 'suno/music', prompt: 'piano' }, {
-      ...context, binding: { ...context.binding!, protocol: 'tuzi.suno.music' },
+      ...context, binding: { ...context.binding!, protocol: 'suno.music' },
     })).rejects.toThrow('绑定');
     await expect(audioAPIService.submitAudioGeneration({ model: 'suno/not-a-real-action', prompt: '' }, context)).rejects.toThrow('不可用');
     await expect(audioAPIService.submitAudioGeneration({ model: 'suno_music', prompt: 'piano' }, context)).rejects.toThrow('绑定');
     await expect(audioAPIService.queryAudioTask('t', 'suno_music', context)).rejects.toThrow('绑定');
     await expect(audioAPIService.queryAudioTask('t', 'suno/music', {
-      ...context, binding: { ...context.binding!, protocol: 'tuzi.suno.music' },
+      ...context, binding: { ...context.binding!, protocol: 'suno.music' },
     })).rejects.toThrow('绑定');
     expect(mocks.send).not.toHaveBeenCalled();
   });

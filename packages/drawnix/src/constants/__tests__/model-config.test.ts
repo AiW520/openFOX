@@ -347,11 +347,11 @@ describe('model-config image size options', () => {
     expect(getStaticModelsByType('image').some(model => model.id === id)).toBe(false);
 
     setRuntimeModelConfigs([{
-      id, label: 'Tuzi Seedream', type: 'image', vendor: ModelVendor.DOUBAO,
-      sourceProfileId: 'tuzi', selectionKey: `tuzi::${id}`,
+      id, label: 'Seedream', type: 'image', vendor: ModelVendor.DOUBAO,
+      sourceProfileId: 'provider-a', selectionKey: `provider-a::${id}`,
     }]);
     expect(getCompatibleParams(id)).toEqual(getCompatibleParams(sourceId));
-    expect(getModelConfig(id)).toMatchObject({ id, sourceProfileId: 'tuzi', selectionKey: `tuzi::${id}` });
+    expect(getModelConfig(id)).toMatchObject({ id, sourceProfileId: 'provider-a', selectionKey: `provider-a::${id}` });
     for (const unknownId of ['doubao-seedream-5-0-lite-260128-custom', 'doubao-seedream-5-0-lite-260129', 'seedream-5.0-custom', 'seedream-5.0-pro']) {
       expect(getStaticModelConfig(unknownId)).toBeUndefined();
       expect(getCompatibleParams(unknownId)).toEqual([]);

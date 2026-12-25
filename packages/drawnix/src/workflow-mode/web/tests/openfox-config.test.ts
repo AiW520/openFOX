@@ -40,12 +40,15 @@ describe('OpenFox configuration migration', () => {
     expect(buildApiUrl('https://api.aiw520.com/v1/', '/v1/models')).toBe('https://api.aiw520.com/v1/models');
     expect(buildApiUrl('https://api.openfox.vip/v1', '/models')).toBe('https://api.aiw520.com/v1/models');
     expect(() => buildApiUrl('https://api.aiw520.com:9000/v1', '/models')).toThrow();
+    expect(buildApiUrl('https://sub-fox.aiw520.com/v1', '/models')).toBe('https://sub-fox.aiw520.com/v1/models');
     expect(() => buildApiUrl('https://old.example/v1', '/models')).toThrow();
     const foreign = createModelChannel({ baseUrl: 'https://old.example', apiKey: 'old-secret',
       credentials: [{ id: 'old', label: 'old', apiKey: 'old-secret', createdAt: 1 }], activeCredentialId: 'old' });
     expect(foreign.apiKey).toBe('');
     expect(foreign.credentials).toBeUndefined();
     expect(foreign.activeCredentialId).toBeUndefined();
+    const sub2 = createModelChannel({ baseUrl: 'https://sub-fox.aiw520.com/v1', apiKey: 'sub2-test-key', models: [{ name: 'muse-video', capability: 'video' }] });
+    expect(sub2).toMatchObject({ baseUrl: 'https://sub-fox.aiw520.com/v1', apiKey: 'sub2-test-key' });
   });
   it('imports preferences without replacing the shared API identity', async () => {
     const { useConfigStore, createModelChannel } = await import('../src/stores/use-config-store');

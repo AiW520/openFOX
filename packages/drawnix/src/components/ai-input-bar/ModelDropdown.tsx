@@ -1,8 +1,4 @@
 import { isSunoNativeModel } from '../../services/suno-native';
-import {
-  saveTuziActiveProviderId,
-  getTuziProviderVerification,
-} from '../../services/tuzi-provider-reuse-state';
 /**
  * 模型下拉选择器组件
  *
@@ -20,7 +16,6 @@ import React, {
   useEffect,
   useMemo,
   useSyncExternalStore,
-  useId,
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { copyToClipboard } from '../../utils/runtime-helpers';
@@ -61,7 +56,6 @@ import {
   type ContextMenuEntry,
 } from '../shared/ContextMenu';
 import './model-dropdown.scss';
-import { ModelHealthBadge } from '../shared/ModelHealthBadge';
 import { isSunoV2Model, isUnavailableSunoModel } from '../../services/suno-v2';
 import { ModelBenchmarkBadge } from '../shared/ModelBenchmarkBadge';
 import { modelPricingService } from '../../utils/model-pricing-service';
@@ -78,17 +72,7 @@ import {
   type ProviderProfile,
 } from '../../utils/settings-manager';
 import { runtimeModelDiscovery, filterModelsForSelection } from '../../utils/runtime-model-discovery';
-import {
-  queueProviderSettingsNavigation,
-  TUZI_GROUPS_ADDED_EVENT,
-} from '../settings-dialog/provider-settings-navigation';
-import { isTuziEmbeddedMode } from '../../services/tuzi-embedded-config';
-import {
-  requestTuziParentContext,
-  TUZI_BRIDGE_EVENT,
-} from '../../services/tuzi-postmessage-bridge';
-import { getTuziSystemUserId } from '../../services/tuzi-token-auth';
-import { saveTuziActiveProviderGroup } from '../../services/tuzi-provider-selection';
+import { queueProviderSettingsNavigation } from '../settings-dialog/provider-settings-navigation';
 
 const lazyProviderModelLoads = new Map<string, Promise<void>>();
 const subscribeToModelDiscovery = (listener: () => void) =>
@@ -311,22 +295,12 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
     () => showUnavailableSuno ? models : models.filter((model) => !isUnavailableSunoModel(model.id)),
     [models, showUnavailableSuno]
   );
-  const navigationId = useId();
-  useEffect(() => {
-    const resume = (event: Event) => {
-      if ((event as CustomEvent).detail?.returnTo === navigationId)
-        setIsOpen(true);
-    };
-    window.addEventListener(TUZI_GROUPS_ADDED_EVENT, resume);
-    return () => window.removeEventListener(TUZI_GROUPS_ADDED_EVENT, resume);
-  }, [navigationId, setIsOpen]);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [activeProviderId, setActiveProviderId] = useState<string | null>(null);
   const [activeVendor, setActiveVendor] = useState<string | null>(null);
   const [loadingProviderId, setLoadingProviderId] = useState<string | null>(
     null
   );
-  const [tuziMode, setTuziMode] = useState(() => isTuziEmbeddedMode());
   const loadingRequestRef = useRef(0);
   const {
     contextMenu,
@@ -340,29 +314,6 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
   const effectiveProviderProfiles =
     providerProfilesOverride || providerProfiles;
 
-  useEffect(() => {
-    let active = true;
-    const syncTuziMode = (event: Event) => {
-      const mode = (event as CustomEvent<{ mode?: string }>).detail?.mode;
-      setTuziMode(
-        mode === 'tuzi'
-          ? true
-          : mode === 'standalone'
-          ? false
-          : isTuziEmbeddedMode()
-      );
-    };
-    window.addEventListener(TUZI_BRIDGE_EVENT, syncTuziMode);
-    if (window.parent !== window) {
-      void requestTuziParentContext().then((nextContext) => {
-        if (active) setTuziMode(Boolean(nextContext) || isTuziEmbeddedMode());
-      });
-    }
-    return () => {
-      active = false;
-      window.removeEventListener(TUZI_BRIDGE_EVENT, syncTuziMode);
-    };
-  }, []);
   const providerProfileMap = useMemo(
     () =>
       new Map(
@@ -715,22 +666,14 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
     [openContextMenuAt]
   );
 
-  const handleOpenProviderSettings = useCallback(async (profileId?: string) => {
-    let openTuziGroups = tuziMode;
-    if (!profileId && !openTuziGroups && window.parent !== window) {
-      openTuziGroups = Boolean(await requestTuziParentContext());
-    }
-    queueProviderSettingsNavigation(
-      !profileId && openTuziGroups
-        ? { action: 'tuzi-groups', returnTo: navigationId }
-        : {
-            action: 'select',
-            profileId: profileId || LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
-          }
-    );
+  const handleOpenProviderSettings = useCallback((profileId?: string) => {
+    queueProviderSettingsNavigation({
+      action: 'select',
+      profileId: profileId || LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
+    });
     setIsOpen(false);
     drawnix?.setAppState((prev) => ({ ...prev, openSettings: true }));
-  }, [drawnix, setIsOpen, tuziMode, navigationId]);
+  }, [drawnix, setIsOpen]);
 
   // 当过滤结果变化时，高亮选中模型或重置到第一项
   useEffect(() => {
@@ -852,23 +795,6 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
         return;
       }
       closeContextMenu();
-      const profile = model.sourceProfileId
-        ? providerProfileMap.get(model.sourceProfileId)
-        : null;
-      const reusedGroup = profile
-        ? getTuziProviderVerification(profile)?.groups[0]
-        : undefined;
-      if (
-        profile &&
-        (reusedGroup ||
-          (profile.id.startsWith('tuzi-managed-') && profile.pricingGroup))
-      ) {
-        saveTuziActiveProviderId(profile.id);
-        saveTuziActiveProviderGroup(
-          getTuziSystemUserId(),
-          reusedGroup || profile.pricingGroup || ''
-        );
-      }
       onSelect(
         model.id,
         createModelRef(model.sourceProfileId || null, model.id)
@@ -885,7 +811,6 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
       closeContextMenu,
       onSelect,
       onSelectModel,
-      providerProfileMap,
       setIsOpen,
       variant,
     ]
@@ -1103,12 +1028,6 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
                 (language === 'zh' ? '无可用模型' : 'No models')}
             </span>
           )}
-          <ModelHealthBadge
-            modelId={selectedModel}
-            profileId={
-              currentProfile?.id || currentModel?.sourceProfileId || null
-            }
-          />
           <ChevronDown
             size={14}
             className={`model-dropdown__chevron ${
@@ -1168,12 +1087,6 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
               (language === 'zh' ? '选择或输入模型' : 'Select or enter model')
             }
             disabled={disabled}
-          />
-          <ModelHealthBadge
-            modelId={selectedModel}
-            profileId={
-              currentProfile?.id || currentModel?.sourceProfileId || null
-            }
           />
         </div>
         <ChevronDown
@@ -1335,26 +1248,10 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
                     type="button"
                     className="model-dropdown__provider-action"
                     onClick={() => void handleOpenProviderSettings()}
-                    aria-label={
-                      tuziMode
-                        ? language === 'zh'
-                          ? '添加 OpenFox 令牌'
-                          : 'Add group'
-                        : language === 'zh'
-                        ? '管理供应商'
-                        : 'Manage providers'
-                    }
+                    aria-label={language === 'zh' ? '管理供应商' : 'Manage providers'}
                   >
                     <Plus size={16} />
-                    <span>
-                      {tuziMode
-                        ? language === 'zh'
-                          ? '添加 OpenFox 令牌'
-                          : 'Add group'
-                        : language === 'zh'
-                        ? '管理供应商'
-                        : 'Manage providers'}
-                    </span>
+                    <span>{language === 'zh' ? '管理供应商' : 'Manage providers'}</span>
                   </button>
                 ) : null
               }
@@ -1445,10 +1342,6 @@ export const ModelDropdown: React.FC<ModelDropdownProps> = ({
                                   NEW
                                 </span>
                               )}
-                              <ModelHealthBadge
-                                modelId={model.id}
-                                profileId={model.sourceProfileId || null}
-                              />
                               <ModelBenchmarkBadge modelId={model.id} />
                             </div>
                             {showSunoModelId ? (

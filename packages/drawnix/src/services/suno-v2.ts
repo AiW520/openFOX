@@ -21,7 +21,7 @@ export interface SunoV2Field {
   items?: { type: string };
 }
 
-// A documented action does not establish a currently available Tuzi model.
+// A documented action does not establish a currently available provider model.
 // These models are explicitly excluded from this integration.
 const UNAVAILABLE_V2_ACTIONS = new Set(['create-voice', 'add-instrumental', 'add-vocals']);
 
@@ -195,7 +195,7 @@ export function normalizeSunoV2Response(
   if (code && !['success', '200', 'ok'].includes(code)) {
     throw Object.assign(new Error(text(outer.message) || `Suno v2 请求失败 (${code})`), { workflowProviderFailure: true });
   }
-  // Tuzi fetch wraps a flattened task in data; suppliers may retain data.data.
+  // Some providers wrap a flattened task in data and others retain data.data.
   const task = outer.status ? outer : record(outer.data);
   const data = { ...task, ...record(task.data) };
   const action = text(task.action || outer.action || fallbackAction).toLowerCase();

@@ -7,7 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SiteShare, SITE_SHARE_URL, TUZI_SITE_URL } from './site-share';
+import { SiteShare, SITE_SHARE_URL, OPENFOX_API_SITE_URL } from './site-share';
 
 vi.mock('../../i18n', () => ({ useI18n: () => ({ language: 'zh' }) }));
 
@@ -47,8 +47,8 @@ describe('site promotion sharing', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const text = writeText.mock.calls[0][0];
     expect(text).toContain(SITE_SHARE_URL);
-    expect(text).toContain(TUZI_SITE_URL);
-    expect(text).toContain('兔子 API');
+    expect(text).toContain(OPENFOX_API_SITE_URL);
+    expect(text).toContain('OpenFox API');
     expect(text).not.toMatch(
       /private-board|private-chat|localhost|127\.0\.0\.1/
     );

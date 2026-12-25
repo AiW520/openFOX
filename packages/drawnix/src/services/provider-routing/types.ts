@@ -14,9 +14,9 @@ export type ProviderProtocol =
   | 'openai.images.edits'
   | 'openai.async.media'
   | 'openai.async.video'
-  | 'tuzi.suno.music'
-  | 'tuzi.suno.v2'
-  | 'tuzi.suno.native'
+  | 'suno.music'
+  | 'suno.v2'
+  | 'suno.native'
   | 'google.generateContent'
   | 'mj.imagine'
   | 'flux.task'
@@ -209,8 +209,6 @@ export interface ProviderTransportRequest {
   requestId?: string;
   /** 是否允许同步图片请求在网络结果未知时进入 Request ID 恢复。 */
   allowImageSubmissionOutcomeRecovery?: boolean;
-  /** Disable even explicit pre-acceptance POST failover for GET-only recovery flows. */
-  allowImageSubmissionRetry?: boolean;
   /** 响应体将通过 provider transport 的有界 reader 读取。 */
   controlledResponseBody?: boolean;
   /** Observe the final response before its body is consumed. */

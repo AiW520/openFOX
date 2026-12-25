@@ -109,7 +109,7 @@ describe('kling adapter', () => {
 
     const generation = klingAdapter.generateVideo(
       {
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'test-key',
         authType: 'bearer',
         binding: createKlingBinding(),
@@ -210,7 +210,7 @@ describe('kling adapter', () => {
 
     const generation = klingAdapter.generateVideo(
       {
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'test-key',
         authType: 'bearer',
         binding: createKlingBinding(),
@@ -246,7 +246,7 @@ describe('kling adapter', () => {
     await expect(
       klingAdapter.generateVideo(
         {
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           apiKey: 'test-key',
           authType: 'bearer',
           binding: createKlingBinding(),
@@ -265,7 +265,7 @@ describe('kling adapter', () => {
     await expect(
       klingAdapter.generateVideo(
         {
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           apiKey: 'test-key',
           authType: 'bearer',
           binding: createKlingBinding(),
@@ -287,7 +287,7 @@ describe('kling adapter', () => {
     await expect(
       klingAdapter.generateVideo(
         {
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           apiKey: 'test-key',
           authType: 'bearer',
           binding: createKlingBinding(),

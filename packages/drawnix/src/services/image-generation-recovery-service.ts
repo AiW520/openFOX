@@ -18,12 +18,6 @@ import {
   getManualHttpTemplate,
   resolveManualHttpRequestMethod,
 } from './provider-routing/manual-http-template';
-import {
-  isTuziRequestRecoveryBaseUrl,
-  isTrustedTuziApiBaseUrl,
-  loadTuziApiEndpointBaseUrls,
-  normalizeTuziApiEndpointUrl,
-} from './provider-routing/tuzi-api-endpoints';
 import { isPublisherCredential, preparePublisherRequest } from './publisher-transport';
 import { isOpenFoxImageApiBaseUrl } from '../utils/provider-base-url';
 
@@ -124,7 +118,6 @@ interface ImageGenerationRecoveryServiceOptions {
   fetcher?: typeof fetch;
   resolveInvocationPlan?: InvocationResolver;
   transport?: RequestPreparer;
-  loadEndpointBaseUrls?: () => Promise<string[]>;
 }
 
 interface RecoveryRouteDescriptor {
@@ -524,7 +517,6 @@ export class ImageGenerationRecoveryService {
   private readonly fetcher: typeof fetch;
   private readonly resolveInvocationPlan: InvocationResolver;
   private readonly transport: RequestPreparer;
-  private readonly loadEndpointBaseUrls: () => Promise<string[]>;
 
   private readonly entries = new Map<string, RecoveryEntry>();
   private queue: RecoveryEntry[] = [];
@@ -557,8 +549,6 @@ export class ImageGenerationRecoveryService {
     this.resolveInvocationPlan =
       options.resolveInvocationPlan ?? resolveInvocationPlanFromRoute;
     this.transport = options.transport ?? providerTransport;
-    this.loadEndpointBaseUrls =
-      options.loadEndpointBaseUrls ?? loadTuziApiEndpointBaseUrls;
   }
 
   canRecover(task: ImageGenerationRecoveryTask): boolean {
@@ -738,8 +728,7 @@ export class ImageGenerationRecoveryService {
       plan.modelRef.modelId !== task.route.modelId ||
       !plan.provider.apiKey?.trim() ||
       CryptoUtils.isEncrypted(plan.provider.apiKey.trim()) ||
-      (!isTuziRequestRecoveryBaseUrl(plan.provider.baseUrl) &&
-        !isOpenFoxImageApiBaseUrl(plan.provider.baseUrl)) ||
+      !isOpenFoxImageApiBaseUrl(plan.provider.baseUrl) ||
       !isSynchronousImageBinding(resolvedBinding) ||
       !isSameRecoveryBinding(task.route.binding, resolvedBinding)
     ) {
@@ -842,12 +831,6 @@ export class ImageGenerationRecoveryService {
     }
 
     const queryTargets = this.createQueryTargets(plan);
-    let fallbackTargetsLoaded = false;
-    const appendFallbackTargets = async () => {
-      if (fallbackTargetsLoaded) return;
-      fallbackTargetsLoaded = true;
-      queryTargets.push(...(await this.createFallbackQueryTargets(plan)));
-    };
     for (const target of queryTargets) {
       if (!this.isCurrent(entry)) {
         return { type: 'transient' };
@@ -899,8 +882,7 @@ export class ImageGenerationRecoveryService {
         }
         if (isNodeFallbackStatus(response.status)) {
           releaseResponseBody(response);
-          await appendFallbackTargets();
-          continue;
+          return { type: 'transient' };
         }
         if (!response.ok) {
           releaseResponseBody(response);
@@ -931,7 +913,7 @@ export class ImageGenerationRecoveryService {
         if (!this.isCurrent(entry)) {
           return { type: 'transient' };
         }
-        await appendFallbackTargets();
+        return { type: 'transient' };
       } finally {
         if (entry.requestTimer) {
           clearTimeout(entry.requestTimer);
@@ -950,28 +932,6 @@ export class ImageGenerationRecoveryService {
     plan: InvocationPlan
   ): Array<{ url: string; isOriginalProvider: boolean }> {
     return [{ url: plan.provider.baseUrl, isOriginalProvider: true }];
-  }
-
-  private async createFallbackQueryTargets(
-    plan: InvocationPlan
-  ): Promise<Array<{ url: string; isOriginalProvider: boolean }>> {
-    const originalUrl = plan.provider.baseUrl;
-    if (isOpenFoxImageApiBaseUrl(originalUrl)) return [];
-    const originalOrigin = normalizeTuziApiEndpointUrl(originalUrl);
-    const versionSuffix = /\/v\d+(?:beta\d*)?\/?$/i.test(originalUrl.trim())
-      ? originalUrl.trim().match(/(\/v\d+(?:beta\d*)?)\/?$/i)?.[1] || ''
-      : '';
-    const fallbackUrls = await this.loadEndpointBaseUrls();
-    return [...new Set(fallbackUrls)]
-      .filter(
-        (url) =>
-          isTrustedTuziApiBaseUrl(url) &&
-          normalizeTuziApiEndpointUrl(url) !== originalOrigin
-      )
-      .map((url) => ({
-        url: `${url}${versionSuffix}`,
-        isOriginalProvider: false,
-      }));
   }
 
   private prepareNodeRequest(

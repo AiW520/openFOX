@@ -18,10 +18,10 @@ function resourcesFor(body: Record<string, unknown>): SunoV2Resource[] {
     return (Array.isArray(value) ? value : [value]).map((id) => ({ id: String(id), kind: kind as SunoV2Resource['kind'], profileId: 'p' }));
   });
 }
-const provider: AudioRequestContext['providerContext'] = { profileId: 'p', profileName: 'Tuzi',
-  providerType: 'openai-compatible', baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'test', authType: 'bearer' };
+const provider: AudioRequestContext['providerContext'] = { profileId: 'p', profileName: 'Example',
+  providerType: 'openai-compatible', baseUrl: 'https://api.aiw520.com/v1', apiKey: 'test', authType: 'bearer' };
 
-describe('Tuzi native Suno contract fixtures', () => {
+describe('Suno v2 contract fixtures', () => {
   beforeEach(() => send.mockReset());
   it.each(fixtures.actions.filter((fixture) => getSunoV2Action(fixture.model)?.supported))('$model submits its documented body and fetches its documented result', async (fixture) => {
     const definition = getSunoV2Action(fixture.model);
@@ -29,8 +29,8 @@ describe('Tuzi native Suno contract fixtures', () => {
     const params = { sunoV2Body: fixture.request, sunoV2Resources: resourcesFor(fixture.request) };
     expect(buildSunoV2Body({ model: fixture.model, prompt: '', params }, 'p')).toEqual(fixture.request);
     const requestContext: AudioRequestContext = { providerContext: provider, binding: {
-      id: fixture.action, profileId: 'p', modelId: fixture.model, operation: 'audio', protocol: 'tuzi.suno.v2',
-      requestSchema: 'tuzi.suno.v2.submit', responseSchema: 'tuzi.suno.v2.task', submitPath: fixture.path,
+      id: fixture.action, profileId: 'p', modelId: fixture.model, operation: 'audio', protocol: 'suno.v2',
+      requestSchema: 'suno.v2.submit', responseSchema: 'suno.v2.task', submitPath: fixture.path,
       pollPathTemplate: '/suno/v2/fetch/{taskId}', baseUrlStrategy: 'trim-v1',
       priority: 400, confidence: 'high', source: 'template',
     } };

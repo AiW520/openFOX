@@ -117,7 +117,7 @@ describe('callGoogleGenerateContentRaw', () => {
   it.each(['2K', '4K'])('serializes %s without dropping the image resolution tier', async (imageSize) => {
     const modelName = `gemini-3.1-flash-image-preview-${imageSize.toLowerCase()}`;
     await callGoogleGenerateContentRaw({
-      apiKey: 'test-key', baseUrl: 'https://api.tu-zi.com/v1',
+      apiKey: 'test-key', baseUrl: 'https://api.aiw520.com/v1',
       modelName, protocol: 'google.generateContent', authType: 'bearer',
     }, [{ role: 'user', content: [{ type: 'text', text: 'draw' }] }], {
       stream: false,
@@ -138,10 +138,10 @@ describe('callGoogleGenerateContentRaw', () => {
       { inlineData: { mimeType: 'image/jpeg', data: 'AAAA' } },
     ] } }] }));
     const result = await callGoogleGenerateContentRaw({
-      apiKey: 'test-key', baseUrl: 'https://api.tu-zi.com/v1',
+      apiKey: 'test-key', baseUrl: 'https://api.aiw520.com/v1',
       modelName: 'gemini-nano-banana-2.1', protocol: 'google.generateContent', authType: 'bearer',
       binding: {
-        id: 'nb21', profileId: 'tuzi', modelId: 'gemini-nano-banana-2.1', operation: 'image',
+        id: 'nb21', profileId: 'provider-a', modelId: 'gemini-nano-banana-2.1', operation: 'image',
         protocol: 'google.generateContent', requestSchema: 'google.generate-content.image-inline',
         responseSchema: 'google.generate-content.parts', submitPath: '/v1beta/models/{model}:generateContent',
         baseUrlStrategy: 'trim-v1', priority: 480, confidence: 'high', source: 'template',
@@ -169,7 +169,7 @@ describe('callGoogleGenerateContentRaw', () => {
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jK1sAAAAASUVORK5CYII=';
     const config = {
       apiKey: 'test-key',
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
       modelName: 'gemini-nano-banana-2.1',
       protocol: 'google.generateContent' as const,
       authType: 'bearer' as const,

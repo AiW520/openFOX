@@ -164,7 +164,6 @@ export const seedreamImageAdapter: ImageModelAdapter = {
   id: 'seedream-image-adapter',
   label: 'Seedream Image',
   kind: 'image',
-  docsUrl: 'https://tuzi-api.apifox.cn',
   matchProtocols: ['openai.images.generations'],
   matchRequestSchemas: ['openai.image.seedream-json'],
   matchTags: ['seedream'],

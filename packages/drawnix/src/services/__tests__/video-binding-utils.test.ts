@@ -244,7 +244,7 @@ describe('video binding utils', () => {
         id: 'third-party-openai',
         name: 'Third Party OpenAI',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://video.example.test/v1',
         apiKey: 'test-key',
         authType: 'bearer',
       },
@@ -408,10 +408,10 @@ describe('video binding utils', () => {
 
   it('routes Seedance 2.0 with official IDs and confirmed controls', () => {
     const profile = {
-      id: 'tuzi-default',
-      name: 'Tuzi Default',
+      id: 'provider-default',
+      name: 'Default Provider',
       providerType: 'openai-compatible' as const,
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://video.example.test/v1',
       apiKey: 'test-key',
       authType: 'bearer' as const,
     };
@@ -495,10 +495,10 @@ describe('video binding utils', () => {
   it('keeps Seedance 1.x on the legacy task protocol', () => {
     const bindings = inferBindingsForProviderModel(
       {
-        id: 'tuzi-default',
-        name: 'Tuzi Default',
+        id: 'provider-default',
+        name: 'Default Provider',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://video.example.test/v1',
         apiKey: 'test-key',
         authType: 'bearer',
       },
@@ -536,7 +536,7 @@ describe('video binding utils', () => {
         id: 'provider-kling',
         name: 'Kling Provider',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://video.example.test/v1',
         apiKey: 'test-key',
         authType: 'bearer',
       },

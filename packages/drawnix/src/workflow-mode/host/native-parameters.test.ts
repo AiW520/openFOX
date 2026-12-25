@@ -7,10 +7,8 @@ import {
   describeNativeModel,
   PARAMETER_CONSUMERS,
   applyNativeAdapterContract,
-  extendAdapterParameters,
 } from './native-parameters';
 import { buildNativeModelCoverage } from './native-model-coverage';
-import { getVideoModelConfig } from '../../constants/video-model-config';
 import {
   resolveNativeParameters,
   validateNativeReferences,
@@ -54,23 +52,6 @@ describe('complete native catalog parameter coverage', () => {
     expect(parameters.map(param => param.id)).not.toContain('priority');
   });
 
-  it('exposes Tuzi generation output options without enabling edit fidelity', () => {
-    const parameters = extendAdapterParameters([], 'tuzi-gpt-image-adapter');
-    for (const id of [
-      'output_format',
-      'output_compression',
-      'moderation',
-      'user',
-    ]) {
-      expect(
-        parameters.find((parameter) => parameter.id === id)?.disabledReason
-      ).toBeUndefined();
-      expect(parameters.find((parameter) => parameter.id === id)).toBeDefined();
-    }
-    expect(
-      parameters.find((parameter) => parameter.id === 'input_fidelity')
-    ).toBeUndefined();
-  });
   it('aligns H3 reference inputs with OpenTu limits without discarding images', () => {
     const inputs = describeNativeModel('MiniMax-H3', 'video').referenceInputs!;
     expect(inputs.images?.maxCountWithoutVideos).toBe(2);

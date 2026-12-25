@@ -14,7 +14,6 @@ import type {
 } from '../types/video.types';
 import { getModelConfig, ModelVendor } from './model-config';
 import { SEEDANCE_25_MODEL_ID } from '../utils/seedance-model';
-import { normalizeTuziVideoParams, TUZI_VIDEO_MODEL_CONFIGS } from './tuzi-video-models';
 
 const SEEDANCE_ASPECT_RATIO_OPTIONS = [
   { label: '横屏 16:9', aspectRatio: '16:9' },
@@ -111,6 +110,27 @@ const MINIMAX_H3_SIZE_OPTIONS: SizeOption[] = [
  * Each model has specific duration, size, and image upload options
  */
 export const VIDEO_MODEL_CONFIGS: Record<string, VideoModelConfig> = {
+  'muse-video': {
+    id: 'muse-video',
+    label: 'Muse Video',
+    provider: 'muse',
+    description: 'Sub2 Muse 视频，支持 1–15 秒和 16:9/9:16 比例',
+    durationOptions: Array.from({ length: 15 }, (_, index) => {
+      const value = String(index + 1);
+      return { label: `${value}秒`, value };
+    }),
+    defaultDuration: '8',
+    sizeOptions: [
+      { label: '横屏 16:9', value: '1280x720', aspectRatio: '16:9' },
+      { label: '竖屏 9:16', value: '720x1280', aspectRatio: '9:16' },
+    ],
+    defaultSize: '1280x720',
+    imageUpload: {
+      maxCount: 4,
+      mode: 'reference',
+      labels: ['首帧', '参考图2', '参考图3', '参考图4'],
+    },
+  },
   kling_video: {
     id: 'kling_video',
     label: 'Kling',
@@ -625,7 +645,6 @@ export const VIDEO_MODEL_CONFIGS: Record<string, VideoModelConfig> = {
       labels: ['参考图'],
     },
   },
-  ...TUZI_VIDEO_MODEL_CONFIGS,
 };
 
 /**
@@ -833,7 +852,6 @@ export function getValidVideoSize(
   aspectRatio?: string | null
 ): string {
   const config = getConfigOrDefault(model);
-  size = normalizeTuziVideoParams(model, { size }).size;
   if (size && config.sizeOptions.some((option) => option.value === size)) {
     return size;
   }

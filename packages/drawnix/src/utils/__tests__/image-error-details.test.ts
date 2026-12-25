@@ -7,7 +7,6 @@ import {
   toImageTaskError,
 } from '../image-error-details';
 import type { Task } from '../../types/shared/core.types';
-import { tuziGPTImageAdapter } from '../../services/model-adapters/tuzi-gpt-image-adapter';
 import { gptImageAdapter } from '../../services/model-adapters/gpt-image-adapter';
 import {
   generateImageAsync,
@@ -15,7 +14,7 @@ import {
 } from '../../services/media-api/image-api';
 
 describe('image failure diagnostics', () => {
-  it.each([tuziGPTImageAdapter, gptImageAdapter])(
+  it.each([gptImageAdapter])(
     'preserves a header-only provider ID and error code through $id and task serialization',
     async (adapter) => {
       const fetcher = vi.fn(
@@ -58,8 +57,8 @@ describe('image failure diagnostics', () => {
     }
   );
 
-  it('handles HTTP 200 business failures in the Tuzi adapter', async () => {
-    const error = await tuziGPTImageAdapter
+  it('handles HTTP 200 business failures in the GPT Image adapter', async () => {
+    const error = await gptImageAdapter
       .generateImage(
         {
           baseUrl: 'https://example.com/v1',

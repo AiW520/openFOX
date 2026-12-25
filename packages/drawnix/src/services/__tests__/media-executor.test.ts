@@ -190,10 +190,10 @@ describe('Media Executor Module', () => {
     it('passes GPT Image edit schema through fallback adapter routes', async () => {
       const actualInvocationRoute = {
         operation: 'image' as const,
-        providerProfileId: 'tuzi-profile',
+        providerProfileId: 'profile-a',
         modelId: 'gpt-image-2',
         binding: {
-          id: 'tuzi-image-edit',
+          id: 'provider-image-edit',
           protocol: 'openai.images.edits',
           submitPath: '/images/edits',
           baseUrlStrategy: 'ensure-v1' as const,
@@ -270,7 +270,7 @@ describe('Media Executor Module', () => {
             apiKey: 'test-key',
             authType: 'bearer',
             binding: {
-              id: 'tuzi-image-edit',
+              id: 'provider-image-edit',
               protocol: 'openai.images.edits',
               requestSchema: 'openai.image.gpt-edit-form',
               submitPath: '/images/edits',
@@ -321,7 +321,6 @@ describe('Media Executor Module', () => {
         {
           preferredRequestSchema: [
             'openai.image.gpt-edit-form',
-            'tuzi.image.gpt-edit-json',
           ],
         }
       );
@@ -332,7 +331,7 @@ describe('Media Executor Module', () => {
         }),
         expect.objectContaining({
           generationMode: 'image_edit',
-          referenceImages: ['data:image/png;base64,abc'],
+          referenceImages: ['data:image/png;base64,source'],
           maskImage: 'data:image/png;base64,mask',
           outputFormat: 'png',
         })
@@ -340,7 +339,7 @@ describe('Media Executor Module', () => {
       expect(createTaskInvocationRouteSnapshot).toHaveBeenCalledWith(
         'image',
         'gpt-image-2',
-        { bindingId: 'tuzi-image-edit' }
+        { bindingId: 'provider-image-edit' }
       );
       expect(onSubmissionAttempt).toHaveBeenCalledWith(actualInvocationRoute);
       expect(completeTask).toHaveBeenCalledWith(
@@ -390,7 +389,8 @@ describe('Media Executor Module', () => {
       },
       {
         label: 'unmasked remote references',
-        referenceImage: 'https://apioss28.sydney-ai.com/img/generated-reference.png',
+          materialized: true,
+        referenceImage: 'https://cdn.example.com/img/generated-reference.png',
         maskImage: undefined,
       },
       {
@@ -416,7 +416,7 @@ describe('Media Executor Module', () => {
       })),
     ])('preserves $label without reference compression', async (testCase) => {
       const { referenceImage, maskImage } = testCase;
-      const adapterId = 'adapterId' in testCase ? testCase.adapterId : 'tuzi-gpt-image-adapter';
+      const adapterId = 'adapterId' in testCase ? testCase.adapterId : 'gpt-image-adapter';
       const model = 'model' in testCase ? testCase.model : 'gpt-image-2';
       const getImageForAI = vi.fn().mockResolvedValue({ type: 'base64', value: 'data:image/png;base64,cG5n' });
       const startLLMApiLog = vi.fn(() => 'log-id');
@@ -450,11 +450,11 @@ describe('Media Executor Module', () => {
         return {
           ...actual,
           getAdapterContextFromSettings: vi.fn(() => ({
-            baseUrl: 'https://api.tu-zi.com/v1',
+            baseUrl: 'https://api.aiw520.com/v1',
             apiKey: 'test-key',
             authType: 'bearer',
             binding: {
-              requestSchema: adapterId === 'seedream-image-adapter' ? 'openai.image.seedream-json' : 'tuzi.image.gpt-edit-json',
+              requestSchema: adapterId === 'seedream-image-adapter' ? 'openai.image.seedream-json' : 'openai.image.gpt-edit-form',
               submitPath: '/images/generations',
             },
           })),
@@ -466,7 +466,7 @@ describe('Media Executor Module', () => {
       );
       const adapter: ImageModelAdapter = {
         id: adapterId,
-        label: 'Tuzi GPT Image',
+        label: 'GPT Image',
         kind: 'image',
         generateImage: vi.fn(async () => ({
           url: 'data:image/png;base64,cG5n',
@@ -488,9 +488,7 @@ describe('Media Executor Module', () => {
       if ('materialized' in testCase) expect(getImageForAI).toHaveBeenCalledWith(referenceImage, expect.any(Object));
       else expect(getImageForAI).not.toHaveBeenCalled();
       expect(startLLMApiLog).toHaveBeenCalledWith(expect.objectContaining({
-        endpoint: adapterId === 'tuzi-gpt-image-adapter'
-          ? (maskImage ? '/images/edits' : '/images/generations')
-          : `adapter:${adapterId}`,
+        endpoint: `adapter:${adapterId}`,
       }));
     }, 15000);
 
@@ -661,7 +659,7 @@ describe('Media Executor Module', () => {
     it('propagates an ambiguous adapter submission without failing it', async () => {
       const failTask = vi.fn(async () => true);
       const adapter = {
-        id: 'tuzi-gpt-image-adapter',
+        id: 'gpt-image-adapter',
         kind: 'image',
         generateImage: vi.fn(async () => {
           throw Object.assign(new Error('submission response lost'), {
@@ -697,7 +695,7 @@ describe('Media Executor Module', () => {
         return {
           ...actual,
           getAdapterContextFromSettings: vi.fn(() => ({
-            baseUrl: 'https://bus.tu-zi.com/v1',
+            baseUrl: 'https://api.aiw520.com/v1',
             apiKey: 'test-key',
             authType: 'bearer',
           })),
@@ -805,7 +803,7 @@ describe('Media Executor Module', () => {
         prompt: '生成一个兔子',
         model: modelId,
         modelRef: {
-          profileId: 'tuzi',
+          profileId: 'provider-a',
           modelId: modelId,
         },
         resultVisibility: 'internal',
@@ -816,7 +814,7 @@ describe('Media Executor Module', () => {
         'image',
         modelId,
         {
-          profileId: 'tuzi',
+          profileId: 'provider-a',
           modelId: modelId,
         },
         {
@@ -832,7 +830,7 @@ describe('Media Executor Module', () => {
         expect.objectContaining({
           model: modelId,
           modelRef: {
-            profileId: 'tuzi',
+            profileId: 'provider-a',
             modelId: modelId,
           },
           resultVisibility: 'internal',

@@ -1,12 +1,12 @@
 import { readWorkflowTask, runLocalWorkflowTask, recoverWorkflowTask, WorkflowTaskFailed } from "../workflow-local-task";
 import axios from "axios";
 import { geminiSettings } from "../../../../../utils/settings-manager";
-import { geminiApiBaseUrl, isSavedOpenFoxBaseUrl, joinProviderUrl } from "../../../../../utils/provider-base-url";
+import { geminiApiBaseUrl, isSavedOpenFoxBaseUrl, isSub2ApiBaseUrl, joinProviderUrl } from "../../../../../utils/provider-base-url";
 import { openFoxModelEndpoint } from "../../../../../constants/openfox-media-endpoints";
 import { getModelConfig } from "../../../../../constants/model-config";
-import { openFoxVideoEndpointBinding } from "../../../../../services/provider-routing/binding-inference";
+import { openFoxVideoEndpointBinding, sub2MuseVideoBinding } from "../../../../../services/provider-routing/binding-inference";
 import { submitVideoGeneration, queryVideoStatus } from "../../../../../services/media-api/video-api";
-import { isMiniMaxH3Model, normalizeMiniMaxH3VideoResponse, resolveVideoSubmission, extractInlineVideoUrl } from "../../../../../services/video-binding-utils";
+import { downloadVideoContentToLocalUrl, isMiniMaxH3Model, normalizeMiniMaxH3VideoResponse, resolveVideoSubmission, extractInlineVideoUrl } from "../../../../../services/video-binding-utils";
 import { prepareMiniMaxH3Submission } from "../../../../../services/minimax-h3-video-workflow";
 import localforage from "localforage";
 import { submitKlingRequest } from "../../../../../services/model-adapters/kling-adapter";
@@ -37,7 +37,7 @@ type VideoMediaOptions = RequestOptions & { videos?: ReferenceVideo[]; audios?: 
 const apiText = (key: string, options?: Record<string, unknown>) => i18n.t(`apiErrors.${key}`, options);
 
 export type VideoGenerationResult = { blob?: Blob; url?: string; mimeType?: string };
-export type VideoGenerationTask = { id: string; provider: "openai" | "gemini" | "plugin" | "native"; protocol?: "minimax-h3-v2" | "kling-text2video" | "kling-image2video" | "openfox-video-generations"; model: string };
+export type VideoGenerationTask = { id: string; provider: "openai" | "gemini" | "plugin" | "native"; protocol?: "minimax-h3-v2" | "kling-text2video" | "kling-image2video" | "openfox-video-generations" | "sub2-muse-video"; model: string };
 type GeminiInlineData = { bytesBase64Encoded: string; mimeType: string };
 type GeminiVideoOperation = {
     name?: string;
@@ -130,7 +130,9 @@ async function createVideoGenerationTaskInternal(config: AiConfig, prompt: strin
     const route = isSavedOpenFoxBaseUrl(requestConfig.baseUrl)
         ? openFoxModelEndpoint({ id: requestConfig.model, type: 'video', supportedEndpointTypes: getModelConfig(requestConfig.model)?.supportedEndpointTypes }, geminiSettings.get().mediaEndpoints)
         : undefined;
-    const binding = openFoxVideoEndpointBinding("workflow-local", requestConfig.model, route?.path, route?.source);
+    const binding = requestConfig.model.toLowerCase() === "muse-video" && isSub2ApiBaseUrl(requestConfig.baseUrl)
+        ? sub2MuseVideoBinding("workflow-local", requestConfig.model)
+        : openFoxVideoEndpointBinding("workflow-local", requestConfig.model, route?.path, route?.source);
     if (binding) {
         const entry = nativeModel(config, "video", selectedModel);
         const params = entry && !entry.unavailableReason ? getNativeParameterValues(config, selectedModel, "video") : {};
@@ -147,7 +149,16 @@ async function createVideoGenerationTaskInternal(config: AiConfig, prompt: strin
                 ...(options?.audios?.length ? { input_audios: await mediaUrls(options.audios, true) } : {}),
             },
         }, { ...requestConfig, binding }, options?.signal);
-        return { id, provider: "openai", model: selectedModel, protocol: binding.submitPath === "/v1/video/generations" ? "openfox-video-generations" : undefined };
+        return {
+            id,
+            provider: "openai",
+            model: selectedModel,
+            protocol: binding.requestSchema === "sub2.muse-video.json"
+                ? "sub2-muse-video"
+                : binding.submitPath === "/v1/video/generations"
+                ? "openfox-video-generations"
+                : undefined,
+        };
     }
     if (requestConfig.apiFormat === "gemini") return createGeminiVideoTask(requestConfig, selectedModel, prompt, references, options);
     const contract = nativeModel(config, "video", selectedModel);
@@ -224,11 +235,10 @@ export async function pollVideoGenerationTask(config: AiConfig, task: VideoGener
         const result = pluginVideoResults.get(task.id) || await pluginVideoResultStore.getItem<VideoGenerationResult>(task.id);
         return result ? { status: "completed", result } : { status: "failed", error: apiText("pluginVideoExpired") };
     }
-    // Legacy Tuzi credential IDs have no equivalent in the OpenFox account store.
-    if ("tuziCredential" in task && task.tuziCredential) {
-        throw new Error("无法验证原任务的旧渠道凭据，已停止查询");
-    }
     const requestConfig = resolveModelRequestConfig(config, task.model, "video");
+    if (task.protocol === "sub2-muse-video" && !isSub2ApiBaseUrl(requestConfig.baseUrl)) {
+        throw new Error("请恢复原 Sub2 渠道后再查询视频任务");
+    }
     assertVideoConfig(requestConfig, requestConfig.model);
     if (task.protocol === "kling-text2video" || task.protocol === "kling-image2video") {
         const action = task.protocol.slice("kling-".length);
@@ -361,13 +371,37 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
 async function pollOpenAIVideoTask(config: AiConfig, task: VideoGenerationTask, options?: RequestOptions): Promise<VideoGenerationTaskState> {
     try {
         const generic = task.protocol === "openfox-video-generations";
-        const video = generic
-            ? await queryVideoStatus(task.id, { ...config, binding: openFoxVideoEndpointBinding("workflow-local", config.model, "/v1/video/generations") }, options?.signal)
+        const muse = task.protocol === "sub2-muse-video";
+        const video = generic || muse
+            ? await queryVideoStatus(task.id, {
+                ...config,
+                binding: muse
+                    ? sub2MuseVideoBinding("workflow-local", config.model)
+                    : openFoxVideoEndpointBinding("workflow-local", config.model, "/v1/video/generations"),
+            }, options?.signal)
             : unwrapVideoResponse((await axios.get<ApiVideoResponse>(aiApiUrl(config, `/videos/${encodeURIComponent(task.id)}`), { headers: aiHeaders(config), signal: options?.signal })).data);
-        if (generic && (video.status === "failed" || video.status === "error")) return { status: "failed", error: readApiErrorMessage(video.error) || apiText("videoGenerationFailed") };
+        if ((generic || muse) && (video.status === "failed" || video.status === "error")) return { status: "failed", error: readApiErrorMessage(video.error) || apiText("videoGenerationFailed") };
         const url = extractInlineVideoUrl(video) || videoResultUrl(video as VideoResponse);
         if (url) return { status: "completed", result: await videoResultFromUrl(url, options) };
         if (["completed", "complete", "succeeded", "succeed", "success", "done"].includes(String(video.status || "").toLowerCase())) {
+            if (muse) {
+                const url = await downloadVideoContentToLocalUrl({
+                    videoId: task.id,
+                    modelId: config.model,
+                    binding: sub2MuseVideoBinding("workflow-local", config.model),
+                    provider: {
+                        profileId: "workflow-local",
+                        profileName: "Workflow",
+                        providerType: "openai-compatible",
+                        baseUrl: config.baseUrl,
+                        apiKey: config.apiKey,
+                        authType: "bearer",
+                    },
+                    signal: options?.signal,
+                    fetcher: (url, init) => fetch(withLocalProxy(String(url)), init),
+                });
+                return { status: "completed", result: { url } };
+            }
             const content = await axios.get<Blob>(aiApiUrl(config, `/videos/${task.id}/content`), { headers: aiHeaders(config), responseType: "blob", signal: options?.signal });
             await assertVideoBlob(content.data);
             return { status: "completed", result: { blob: content.data } };

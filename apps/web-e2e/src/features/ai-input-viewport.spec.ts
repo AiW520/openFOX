@@ -20,7 +20,7 @@ async function selectNodes(page: Page, count: number, images = false) {
             ? {
                 id: `viewport-image-${board.children.length}`,
                 type: 'image',
-                url: '/logo-tuzi.png',
+                url: '/brand/openfox-mark.png',
                 angle: 0,
                 points: [
                   [300 + index * 20, 100],

@@ -9,8 +9,6 @@ import {
   runtimeModelDiscovery,
 } from '../utils/runtime-model-discovery';
 import { discoverProviderModels } from './provider-model-catalog';
-import { TUZI_BRIDGE_EVENT } from './tuzi-postmessage-bridge';
-import { TUZI_PROVIDER_REUSE_EVENT } from './tuzi-provider-reuse-state';
 
 declare const __APP_VERSION__: string;
 
@@ -54,7 +52,7 @@ export class VersionModelRefresh {
         await pending;
         continue;
       }
-      // Do not compete with manual discovery or initial managed-account setup.
+      // Do not compete with manual discovery.
       if (state.status === 'loading') continue;
       const isCurrent = () => {
         const current = providerProfilesSettings
@@ -69,7 +67,6 @@ export class VersionModelRefresh {
         try {
           await discoverProviderModels(profile, [], {
             refreshForVersion: version,
-            forceMarketplaceRefresh: true,
             shouldApply: isCurrent,
           });
         } catch (error) {
@@ -106,13 +103,8 @@ export function startVersionModelRefresh(
     });
   };
   providerProfilesSettings.addListener(refresh);
-  // An embedded Tuzi account may become verified after the initial canvas mount.
-  window.addEventListener(TUZI_BRIDGE_EVENT, refresh);
-  window.addEventListener(TUZI_PROVIDER_REUSE_EVENT, refresh);
   refresh();
   return () => {
     providerProfilesSettings.removeListener(refresh);
-    window.removeEventListener(TUZI_BRIDGE_EVENT, refresh);
-    window.removeEventListener(TUZI_PROVIDER_REUSE_EVENT, refresh);
   };
 }

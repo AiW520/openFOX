@@ -1,5 +1,4 @@
 import { NANO_BANANA_3_MODEL_ID } from '../../constants/nano-banana';
-import { getTuziVideoModelConfig } from '../../constants/tuzi-video-models';
 import { defaultGeminiClient } from '../../utils/gemini-api';
 import { asyncImageAPIService } from '../async-image-api-service';
 import {
@@ -8,7 +7,7 @@ import {
 } from '../audio-api-service';
 import { videoAPIService } from '../video-api-service';
 import { generateVideo } from '../media-api/video-api';
-import { isOpenFoxVideoBinding } from '../video-binding-utils';
+import { isOpenFoxVideoBinding, isSub2MuseVideoBinding } from '../video-binding-utils';
 import { notifyTaskSubmitted } from '../submission-persistence';
 import { getFileExtension, normalizeImageDataUrl } from '@aitu/utils';
 import {
@@ -41,14 +40,13 @@ import { registerSeedreamAdapter } from './seedream-adapter';
 import { registerSeedreamFlashAdapter } from './seedream-flash-adapter';
 import { registerSeedanceAdapter } from './seedance-adapter';
 import {
+  gptImageAdapter,
   registerGPTImageAdapter,
   parseGPTImageResponse,
   resolveGeneratedImageDimensions,
 } from './gpt-image-adapter';
 import { normalizeGPTImage26Request, validateGPTImage26Output } from './gpt-image-26-request';
 import { buildImageRequestPrompt } from './image-request-prompt';
-import { registerTuziGPTImageAdapter, tuziGPTImageAdapter } from './tuzi-gpt-image-adapter';
-import { registerTuziFlux3ImageAdapter } from './tuzi-flux-3-image-adapter';
 import { registerCustomHttpAdapters } from './custom-http-adapter';
 import { registerSeedance2Adapter } from './seedance2-adapter';
 import {
@@ -158,7 +156,6 @@ export const geminiImageAdapter: ImageModelAdapter = {
   id: 'gemini-image-adapter',
   label: 'Gemini Image',
   kind: 'image',
-  docsUrl: 'https://tuzi-api.apifox.cn',
   matchProtocols: [
     'openai.images.generations',
     'openai.async.media',
@@ -186,7 +183,7 @@ export const geminiImageAdapter: ImageModelAdapter = {
       request.params?.output_format || request.background || request.inputFidelity ||
       request.params?.quality || request.params?.moderation || request.params?.user
     )) {
-      return tuziGPTImageAdapter.generateImage(context, request);
+      return gptImageAdapter.generateImage(context, request);
     }
 
     if (shouldUseAsyncImageEndpoint(context, model)) {
@@ -282,16 +279,15 @@ export const geminiVideoAdapter: VideoModelAdapter = {
   id: 'gemini-video-adapter',
   label: 'Gemini Video',
   kind: 'video',
-  docsUrl: 'https://tuzi-api.apifox.cn',
   matchProtocols: ['openai.async.video'],
-  matchRequestSchemas: ['openai.video.form-input-reference', 'tuzi.video.generation-json', 'openfox.video.create', 'openfox.video.generations'],
+  matchRequestSchemas: ['openai.video.form-input-reference', 'openfox.video.create', 'openfox.video.generations', 'sub2.muse-video.json'],
   matchPredicate(modelConfig) {
     if (modelConfig.type !== 'video') {
       return false;
     }
     const lowerId = modelConfig.id.toLowerCase();
     return (
-      (!lowerId.includes('kling') || lowerId === 'kling-4.0') &&
+      !lowerId.includes('kling') &&
       !lowerId.includes('seedance') &&
       !lowerId.includes('happyhorse')
     );
@@ -299,7 +295,7 @@ export const geminiVideoAdapter: VideoModelAdapter = {
   supportedModels: videoModelIds,
   defaultModel: DEFAULT_VIDEO_MODEL_ID,
   async generateVideo(_context, request: VideoGenerationRequest) {
-    if (isOpenFoxVideoBinding(_context.binding)) {
+    if (isOpenFoxVideoBinding(_context.binding) || isSub2MuseVideoBinding(_context.binding)) {
       const { onProgress, onSubmitted, ...params } = request.params || {};
       return generateVideo(
         { ...request, params },
@@ -324,8 +320,8 @@ export const geminiVideoAdapter: VideoModelAdapter = {
       ? String(request.duration)
       : model?.toString().startsWith('sora')
       ? undefined
-      : getTuziVideoModelConfig(model)?.defaultDuration || '8';
-    const size = request.size || getTuziVideoModelConfig(model)?.defaultSize || '1280x720';
+      : '8';
+    const size = request.size || '1280x720';
     const inputReferences = toUploadedVideoImages(request.referenceImages);
 
     const result = await videoAPIService.generateVideoWithPolling(
@@ -367,9 +363,8 @@ export const sunoAudioAdapter: AudioModelAdapter = {
   id: 'suno-audio-adapter',
   label: 'Suno Audio',
   kind: 'audio',
-  docsUrl: 'https://tuzi-api.apifox.cn',
-  matchProtocols: ['tuzi.suno.music', 'tuzi.suno.v2', 'tuzi.suno.native'],
-  matchRequestSchemas: ['tuzi.suno.music.submit', 'tuzi.suno.v2.submit', 'tuzi.suno.native.submit'],
+  matchProtocols: ['suno.music', 'suno.v2', 'suno.native'],
+  matchRequestSchemas: ['suno.music.submit', 'suno.v2.submit', 'suno.native.submit'],
   matchModels: ['suno_music'],
   matchTags: ['suno', 'audio', 'music'],
   supportedModels: audioModelIds,
@@ -417,8 +412,6 @@ export const sunoAudioAdapter: AudioModelAdapter = {
 export function registerDefaultModelAdapters(): void {
   registerCustomHttpAdapters();
   registerGPTImageAdapter();
-  registerTuziGPTImageAdapter();
-  registerTuziFlux3ImageAdapter();
   registerModelAdapter(geminiImageAdapter);
   registerHappyHorseAdapter();
   registerSeedance2Adapter();

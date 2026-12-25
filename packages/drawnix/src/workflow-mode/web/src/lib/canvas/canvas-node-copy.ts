@@ -11,7 +11,7 @@ export function cloneCanvasNodes(sources: CanvasNodeData[], connections: CanvasC
             delete metadata.videoTaskId;
             delete metadata.videoTaskProvider;
             delete metadata.videoTaskProtocol;
-            delete metadata.videoTaskTuziCredential;
+            delete metadata.videoTaskCredential;
             metadata.groupId = metadata.groupId ? nodeIds.get(metadata.groupId) : undefined;
             const slotIds = new Map<string, string>();
             metadata.images = metadata.images?.map(image => {

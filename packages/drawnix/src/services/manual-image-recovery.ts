@@ -3,15 +3,15 @@ import { taskStorageWriter, type SWTask } from './media-executor/task-storage-wr
 import { resolveInvocationPlanFromRoute } from './provider-routing';
 import { resolveTaskInvocationRouteModel, assertTaskInvocationRouteAvailable } from './task-invocation-route';
 import { getDocumentBatchScope } from '../workflow-mode/web/src/services/document-batch-scope';
-import { lookupOriginalImage, type ImageLookupRoute } from './image-result-lookup';
+import { createImageRecovery, lookupOriginalImage, type ImageLookupRoute } from './image-result-lookup';
 import { cacheRemoteUrls } from './media-executor/fallback-utils';
 
 const pending = new Map<string, Promise<string[]>>();
 
 /** Manual, query-only recovery: preserve the original attempt even after its waiting window expires. */
-export function recoverOriginalImage(id: string, resolveRoute?: (task: SWTask) => Promise<ImageLookupRoute>): Promise<string[]> {
+export function recoverOriginalImage(id: string, resolveRoute?: (task: SWTask) => Promise<ImageLookupRoute>, lookupOnly = false): Promise<string[]> {
   const scope = getDocumentBatchScope();
-  const key = `${scope}:${id}`;
+  const key = `${scope}:${id}:${lookupOnly}`;
   const existing = pending.get(key);
   if (existing) return existing;
   const run = async () => {
@@ -35,18 +35,16 @@ export function recoverOriginalImage(id: string, resolveRoute?: (task: SWTask) =
     const route = await resolve();
     const upstreamId = task.imageRecovery?.requestId;
     const recoveredUrls = await lookupOriginalImage(route, requestId, upstreamId);
-    const urls = await cacheRemoteUrls(recoveredUrls, id, 'image', 'png', {
+    const urls = lookupOnly ? recoveredUrls : await cacheRemoteUrls(recoveredUrls, id, 'image', 'png', {
       forceRemoteCache: true,
       returnLocalCacheUrl: true,
       cacheKey: requestId,
-      recoverImageUrl: async (_attempt, index) => {
-        const latest = await lookupOriginalImage(route, requestId, upstreamId);
-        return latest[index || 0] || latest[0];
-      },
+      recoverImageUrl: createImageRecovery(route, requestId, recoveredUrls.length, upstreamId),
     });
     if (!urls.length) return [];
     const current = await resolve();
     if (current.baseUrl !== route.baseUrl || current.apiKey !== route.apiKey) throw new Error('渠道已变化，未回填图片');
+    if (lookupOnly) return urls;
     const written = await taskStorageWriter.completeRecoveredImage(task, urls, () => getDocumentBatchScope() === scope);
     if (!written) throw new Error('任务已删除或变化，未回填图片');
     const stored = await taskStorageWriter.getTask(id);

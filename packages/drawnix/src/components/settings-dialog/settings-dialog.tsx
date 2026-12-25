@@ -27,7 +27,6 @@ export const SettingsDialog = ({
   container,
 }: {
   container: HTMLElement | null;
-  initialView?: string;
 }) => {
   const { appState, setAppState } = useDrawnix();
   const [tab, setTab] = useState('api');

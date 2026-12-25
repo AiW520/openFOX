@@ -28,7 +28,6 @@ import {
   updateActiveInvocationRouteModel,
   type ProviderProfile,
 } from '../../utils/settings-manager';
-import { isManagedProviderProfile } from './provider-toggle-utils';
 import {
   consumeProviderSettingsNavigation,
   SETTINGS_PROVIDER_NAV_EVENT,
@@ -66,25 +65,12 @@ function createProfile(index: number): ProviderProfile {
   };
 }
 
-function isManagedProfile(profile: ProviderProfile): boolean {
-  return (
-    profile.id !== LEGACY_DEFAULT_PROVIDER_PROFILE_ID &&
-    isManagedProviderProfile(profile.id)
-  );
-}
-
-function getVisibleProfiles(): ProviderProfile[] {
-  return providerProfilesSettings
-    .get()
-    .filter((profile) => !isManagedProfile(profile));
-}
-
 export function OpenFoxApiSettings() {
   const [profiles, setProfiles] = useState<ProviderProfile[]>(() =>
     providerProfilesSettings.get()
   );
   const [selectedId, setSelectedId] = useState(() => {
-    const available = getVisibleProfiles();
+    const available = providerProfilesSettings.get();
     const activeId =
       resolveInvocationRoute('image').profileId ||
       resolveInvocationRoute('text').profileId;
@@ -119,7 +105,7 @@ export function OpenFoxApiSettings() {
 
   useEffect(() => {
     const sync = (next: ProviderProfile[] = providerProfilesSettings.get()) => {
-      const available = next.filter((profile) => !isManagedProfile(profile));
+      const available = next;
       setProfiles(next);
       setSelectedId((current) => {
         if (available.some((profile) => profile.id === current)) return current;
@@ -143,12 +129,9 @@ export function OpenFoxApiSettings() {
     };
   }, []);
 
-  const visibleProfiles = profiles.filter(
-    (profile) => !isManagedProfile(profile)
-  );
   const selected =
-    visibleProfiles.find((profile) => profile.id === selectedId) ||
-    visibleProfiles[0] ||
+    profiles.find((profile) => profile.id === selectedId) ||
+    profiles[0] ||
     null;
   const activeProfileIds = new Set(
     (['image', 'text', 'video', 'audio'] as const)
@@ -362,7 +345,7 @@ export function OpenFoxApiSettings() {
   };
 
   const addProfile = async () => {
-    const profile = createProfile(visibleProfiles.length + 1);
+    const profile = createProfile(profiles.length + 1);
     const nextProfiles = [...providerProfilesSettings.get(), profile];
     await providerProfilesSettings.update(nextProfiles);
     setSelectedId(profile.id);
@@ -476,7 +459,7 @@ export function OpenFoxApiSettings() {
       </header>
       <div className="openfox-api-settings__layout">
         <aside className="openfox-profile-list" aria-label="API 配置列表">
-          {visibleProfiles.map((profile) => (
+          {profiles.map((profile) => (
             <button
               key={profile.id}
               type="button"

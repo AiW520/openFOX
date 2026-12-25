@@ -1,6 +1,3 @@
-import { encodeTuziVideoBlob } from './tuzi-video-media';
-import { getTuziVideoModelConfig } from '../constants/tuzi-video-models';
-import { buildTuziVideoRequest } from './tuzi-video-request';
 import { submitVideoTask } from './media-api/video-api';
 import { createGenerationApiError, extractGenerationErrorDiagnostics } from '../utils/generation-error-details';
 import { notifyTaskSubmitted } from './submission-persistence';
@@ -8,7 +5,6 @@ import { notifyTaskSubmitted } from './submission-persistence';
  * Video API Service
  *
  * Handles video generation API calls with async polling support.
- * Uses tu-zi API for video generation.
  */
 
 import {
@@ -36,6 +32,7 @@ import {
   isMiniMaxH3Model,
   normalizeMiniMaxH3VideoResponse,
   isOpenFoxVideoBinding,
+  isSub2MuseVideoBinding,
   parseVideoTaskResponse,
   resolveVideoPollPathForModel,
   resolveVideoSubmission,
@@ -178,13 +175,15 @@ class VideoAPIService {
     // 开始记录 LLM API 调用（降级模式直接调用）
     const referenceCount =
       params.inputReferences?.length || (params.inputReference ? 1 : 0);
-    const explicitEndpoint = binding && isOpenFoxVideoBinding(binding);
+    const explicitEndpoint =
+      binding &&
+      (isOpenFoxVideoBinding(binding) || isSub2MuseVideoBinding(binding));
     const isMiniMaxH3 = isMiniMaxH3Model(params.model);
     const submitPath = explicitEndpoint
       ? binding.submitPath
       : isMiniMaxH3
       ? resolveMiniMaxH3InitialSubmitPath(params.params)
-      : getTuziVideoModelConfig(params.model) ? '/videos' : binding?.submitPath || '/videos';
+      : binding?.submitPath || '/videos';
     const logId = startLLMApiLog({
       endpoint: submitPath,
       model: params.model,
@@ -223,19 +222,6 @@ class VideoAPIService {
       binding,
       params.params as Record<string, string> | undefined
     );
-    if (getTuziVideoModelConfig(params.model)?.imageUpload.mode === 'frames' && params.params?.reference_mode !== 'mixed' &&
-        references.length && references[0].slot !== 0) {
-      throw new Error('尾帧需要同时提供首帧');
-    }
-    const tuziBody = await buildTuziVideoRequest({
-      model: params.model, prompt: params.prompt, duration: params.seconds,
-      size: params.size, params: params.params,
-      referenceImages: references.map((image) => image.url),
-    }, async (url) => {
-      const blob = await unifiedCacheService.getCachedBlob(url);
-      if (!blob) throw new Error('本地参考素材读取失败，请重新选择文件');
-      return encodeTuziVideoBlob(blob);
-    });
     const formData = new FormData();
     formData.append('model', submission.model);
     formData.append('prompt', params.prompt);
@@ -251,7 +237,7 @@ class VideoAPIService {
     // For veo3.1, multiple images can be passed with same field name (first frame, last frame)
     // console.log('[VideoAPI] Processing inputReferences:', params.inputReferences);
     if (
-      !isMiniMaxH3 && !tuziBody &&
+      !isMiniMaxH3 &&
       params.inputReferences &&
       params.inputReferences.length > 0
     ) {
@@ -305,7 +291,7 @@ class VideoAPIService {
       }
     }
     // Legacy single image support
-    else if (!isMiniMaxH3 && !tuziBody && params.inputReference) {
+    else if (!isMiniMaxH3 && params.inputReference) {
       // 处理图片：虚拟路径和远程 URL 都需要转换为 base64/blob
       // 使用 getImageForAI 统一处理，它会自动处理虚拟路径和远程 URL
       const imageData = await unifiedCacheService.getImageForAI(
@@ -388,10 +374,10 @@ class VideoAPIService {
 
     const response = await providerTransport.send(providerContext, {
       path: miniMaxSubmission?.path || submitPath,
-      baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : getTuziVideoModelConfig(params.model) ? 'ensure-v1' : binding?.baseUrlStrategy,
+      baseUrlStrategy: isMiniMaxH3 ? 'trim-v1' : binding?.baseUrlStrategy,
       method: 'POST',
-      headers: isMiniMaxH3 || tuziBody ? { 'Content-Type': 'application/json' } : undefined,
-      body: tuziBody ? JSON.stringify(tuziBody) : isMiniMaxH3
+      headers: isMiniMaxH3 ? { 'Content-Type': 'application/json' } : undefined,
+      body: isMiniMaxH3
         ? JSON.stringify(miniMaxSubmission!.body)
         : formData,
     });
@@ -477,7 +463,7 @@ class VideoAPIService {
         params
       ),
       baseUrlStrategy: isOpenFoxVideoBinding(binding) ? binding?.baseUrlStrategy :
-        isMiniMaxH3 ? 'trim-v1' : routeModelId && getTuziVideoModelConfig(routeModelId) ? 'ensure-v1' : binding?.baseUrlStrategy,
+        isMiniMaxH3 ? 'trim-v1' : binding?.baseUrlStrategy,
       method: 'GET',
     });
 

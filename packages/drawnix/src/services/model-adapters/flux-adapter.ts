@@ -177,7 +177,6 @@ export const fluxImageAdapter: ImageModelAdapter = {
   id: 'flux-image-adapter',
   label: 'Flux Image',
   kind: 'image',
-  docsUrl: 'https://tuzi-api.apifox.cn',
   matchProtocols: ['flux.task'],
   matchRequestSchemas: ['flux.image.polling-json'],
   matchVendors: [ModelVendor.FLUX],

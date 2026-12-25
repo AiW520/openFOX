@@ -1,4 +1,5 @@
 import localforage from "localforage";
+import { ImageLookupStopped } from '../../../../services/image-result-lookup';
 
 import { nanoid } from "nanoid";
 import i18n from "@/i18n";
@@ -90,6 +91,7 @@ export async function uploadImage(input: string | Blob, options?: ImageReadOptio
                 } catch (recoveryError) {
                     options.signal?.throwIfAborted();
                     lastError = recoveryError;
+                    if (recoveryError instanceof ImageLookupStopped) break;
                 }
             }
             error = lastError;

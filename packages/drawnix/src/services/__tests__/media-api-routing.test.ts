@@ -461,7 +461,7 @@ describe('media-api provider routing', () => {
           )
       );
       const provider = {
-        profileId: 'tuzi-managed-default',
+        profileId: 'provider-default',
         profileName: 'default 分组',
         providerType: 'openai-compatible',
         baseUrl: 'https://video.example.com/v1',
@@ -578,7 +578,7 @@ describe('media-api provider routing', () => {
   it('uses manual binding submit path for shared video submission', async () => {
     const fetchImpl = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
-        expect(String(input)).toBe('https://video.example.com/custom/videos');
+        expect(String(input)).toBe('https://video.example.com/v1/custom/videos');
         expect(init?.method).toBe('POST');
         expect(init?.body).toBeInstanceOf(FormData);
 

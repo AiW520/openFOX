@@ -16,7 +16,6 @@ import {
   Video,
 } from 'lucide-react';
 import type { GenerationType } from '../../utils/ai-input-parser';
-import { useProviderProfiles } from '../../hooks/use-provider-profiles';
 import { useChatDrawerGenerationControls } from '../chat-drawer/useChatDrawerGenerationControls';
 import { ModelDropdown } from '../ai-input-bar/ModelDropdown';
 import { ParametersDropdown } from '../ai-input-bar/ParametersDropdown';
@@ -104,14 +103,6 @@ export function NewExperienceHome({
   homeUrl.searchParams.set('experience', 'new');
   homeUrl.searchParams.delete('view');
   const controls = useChatDrawerGenerationControls();
-  const providerProfiles = useProviderProfiles();
-  const tuziProviderNames = useMemo(
-    () =>
-      providerProfiles
-        .filter((profile) => profile.id.startsWith('tuzi-managed-'))
-        .map((profile) => profile.name),
-    [providerProfiles]
-  );
   const activeType = controls.generationType as CreationType;
   const canConfigureParams = controls.compatibleParams.length > 0;
   const canSelectCount = activeType === 'image' || activeType === 'video';
@@ -222,7 +213,7 @@ export function NewExperienceHome({
             <span className="new-experience__connection-dot" />
             <span>
               {hasAvailableModel
-                ? getProviderLabel(tuziProviderNames)
+              ? getProviderLabel(controls.currentModels.map((model) => model.sourceProfileName || ''))
                 : '需要配置模型'}
             </span>
           </div>

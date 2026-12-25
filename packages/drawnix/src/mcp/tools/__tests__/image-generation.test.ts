@@ -42,14 +42,12 @@ vi.mock('../../../services/model-adapters', () => ({
   getAdapterContextFromSettings: mocks.getAdapterContextFromSettings,
   GPT_IMAGE_EDIT_REQUEST_SCHEMAS: [
     'openai.image.gpt-edit-form',
-    'tuzi.image.gpt-edit-json',
   ],
   isGPTImageEditRequestSchema: (value?: string | string[] | null) => {
     const schemas = Array.isArray(value) ? value : value ? [value] : [];
     return schemas.some(
       (schema) =>
-        schema === 'openai.image.gpt-edit-form' ||
-        schema === 'tuzi.image.gpt-edit-json'
+        schema === 'openai.image.gpt-edit-form'
     );
   },
 }));
@@ -123,7 +121,7 @@ describe('image-generation MCP tool', () => {
         {
           prompt: 'A teapot',
           model: 'gpt-image-2',
-          modelRef: { profileId: 'tuzi', modelId: 'flux-3-image' },
+          modelRef: { profileId: 'provider-a', modelId: 'flux-3-image' },
           size: '7x5',
           resolution: '2k',
         },
@@ -209,7 +207,6 @@ describe('image-generation MCP tool', () => {
       {
         preferredRequestSchema: [
           'openai.image.gpt-edit-form',
-          'tuzi.image.gpt-edit-json',
         ],
       }
     );
@@ -219,7 +216,6 @@ describe('image-generation MCP tool', () => {
       {
         preferredRequestSchema: [
           'openai.image.gpt-edit-form',
-          'tuzi.image.gpt-edit-json',
         ],
       }
     );

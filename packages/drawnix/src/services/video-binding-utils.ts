@@ -1,5 +1,3 @@
-import { getTuziVideoModelConfig } from '../constants/tuzi-video-models';
-import { getViduDurationOptions, getViduVideoContract } from '../constants/vidu-video-models';
 import {
   getCompatibleParams,
   SORA_MODE_PARAM_ID,
@@ -267,7 +265,7 @@ function buildDurationOptions(
   return allowedDurations.map((value) => ({
     value,
     label:
-      (baseConfig.id === 'wan3.0-video' && value === '-1' ? '智能时长' : baseLabels.get(value)) ||
+      baseLabels.get(value) ||
       `${value}秒${allowedDurations.length === 1 ? '（固定）' : ''}`,
   }));
 }
@@ -486,10 +484,6 @@ export function getEffectiveVideoModelConfig(
   params?: Record<string, unknown> | null
 ): VideoModelConfig {
   const baseConfig = getVideoModelConfig(modelId);
-  if (getViduVideoContract(modelId)) {
-    const durationOptions = getViduDurationOptions(modelId, params?.vidu_action);
-    return { ...baseConfig, durationOptions };
-  }
   const metadata = getResolvedVideoBindingMetadata(modelId, binding, params);
 
   if (!metadata?.allowedDurations?.length) {
@@ -634,7 +628,7 @@ export function getEffectiveVideoCompatibleParams(
 
       return {
         ...param,
-        options: [...effectiveConfig.durationOptions, ...(modelId === 'wan3.0-video' && !effectiveConfig.durationOptions.some((option) => option.value === '-1') ? [{ value: '-1', label: '智能时长' }] : [])].map((option) => ({
+        options: effectiveConfig.durationOptions.map((option) => ({
           value: option.value,
           label: option.label,
         })),
@@ -712,7 +706,7 @@ export function resolveVideoSubmission(
 export function extractInlineVideoUrl(
   payload: Record<string, any> | null | undefined
 ): string | undefined {
-  return payload?.video_url || payload?.url || payload?.output?.url || payload?.metadata?.url;
+  return payload?.video_url || payload?.url || payload?.video?.url || payload?.output?.url || payload?.metadata?.url;
 }
 
 function resolveTemplatePath(
@@ -755,8 +749,31 @@ export function isOpenFoxVideoBinding(binding?: ProviderModelBinding | null) {
   return binding?.requestSchema === 'openfox.video.create' || binding?.requestSchema === 'openfox.video.generations';
 }
 
+export function isSub2MuseVideoBinding(binding?: ProviderModelBinding | null) {
+  return binding?.requestSchema === 'sub2.muse-video.json';
+}
+
 /** OpenFox returns a TaskDto envelope on the generations route and an OpenAI video on /videos. */
 export function parseVideoTaskResponse(raw: Record<string, any>, binding?: ProviderModelBinding | null, model?: string | null, id?: string) {
+  if (isSub2MuseVideoBinding(binding)) {
+    const status = String(raw?.status || raw?.state || '').toLowerCase();
+    const taskId = id || raw?.request_id || raw?.id;
+    const normalizedStatus =
+      status === 'done' || status === 'completed' || status === 'succeeded'
+        ? 'completed'
+        : status === 'failed' || status === 'expired' || status === 'error'
+        ? 'failed'
+        : status || 'pending';
+    return {
+      ...raw,
+      id: taskId,
+      request_id: taskId,
+      model: raw?.model || model,
+      status: normalizedStatus,
+      url: extractInlineVideoUrl(raw),
+      error: raw?.error || raw?.message || (status === 'expired' ? '视频任务已过期' : undefined),
+    };
+  }
   if (binding?.requestSchema === 'openfox.video.generations') {
     if (raw.code && raw.code !== 'success' && raw.code !== 200) {
       return { id, status: 'failed', error: raw.message || raw.error || String(raw.code) };
@@ -792,7 +809,7 @@ export function shouldDownloadVideoContent(
   const status = String(payload?.status || payload?.state || '').toLowerCase();
   return (
     !inlineUrl &&
-    (isSoraModel(modelId) || Boolean(modelId && getTuziVideoModelConfig(modelId))) &&
+    isSoraModel(modelId) &&
     (status === 'completed' || status === 'succeeded')
   );
 }
@@ -832,7 +849,7 @@ export async function downloadVideoContentToLocalUrl(params: {
       params.modelId,
       params.binding
     ),
-    baseUrlStrategy: !isOpenFoxVideoBinding(params.binding) && params.modelId && getTuziVideoModelConfig(params.modelId) ? 'ensure-v1' : params.binding?.baseUrlStrategy,
+    baseUrlStrategy: params.binding?.baseUrlStrategy,
     method: 'GET',
     headers: {
       Accept: 'video/*,application/octet-stream',

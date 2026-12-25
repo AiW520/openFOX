@@ -23,20 +23,6 @@ export type KnownVideoModel =
   | 'veo3.1-pro-4k'
   | 'omni-flash'
   | 'omni-flash-components'
-  | 'gemini-omni-1.2-flash'
-  | 'wan3.0-video'
-  | 'kling-4.0'
-  | 'happyhorse-1.1-t2v'
-  | 'happyhorse-1.1-i2v'
-  | 'happyhorse-1.1-r2v'
-  | 'viduq3-ad'
-  | 'viduq3-drama'
-  | 'viduq3'
-  | 'viduq3-turbo'
-  | 'viduq3-pro-fast'
-  | 'viduq3-pro'
-  | 'viduq4-preview'
-  | 'viduq3-mix'
   | 'seedance-1.5-pro'
   | 'seedance-1.0-pro'
   | 'seedance-1.0-pro-fast'
@@ -48,7 +34,8 @@ export type KnownVideoModel =
   | 'happyhorse-1.0-t2v'
   | 'happyhorse-1.0-i2v'
   | 'happyhorse-1.0-r2v'
-  | 'happyhorse-1.0-video-edit';
+  | 'happyhorse-1.0-video-edit'
+  | 'muse-video';
 
 // Video generation models also allow runtime-discovered ids.
 export type VideoModel = KnownVideoModel | string;
@@ -61,6 +48,7 @@ export type VideoProvider =
   | 'seedance'
   | 'happyhorse'
   | 'wan'
+  | 'muse'
   | 'vidu';
 
 // Image upload mode

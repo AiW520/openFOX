@@ -12,6 +12,14 @@ export function isSavedOpenFoxBaseUrl(value = ''): boolean {
   return typeof value === 'string' && /^https:\/\/api\.(?:aiw520\.com|openfox\.vip)(?:\/v1(?:\/models)?)?\/*$/i.test(value.trim());
 }
 
+export function isSub2ApiBaseUrl(value = ''): boolean {
+  return typeof value === 'string' && /^https:\/\/sub-fox\.aiw520\.com(?:\/v1(?:\/models)?)?\/*$/i.test(value.trim());
+}
+
+export function isSupportedOpenAiBaseUrl(value = ''): boolean {
+  return isSavedOpenFoxBaseUrl(value) || isSub2ApiBaseUrl(value);
+}
+
 export function isOpenFoxImageApiBaseUrl(value = ''): boolean {
   try {
     const url = new URL(value.trim());
@@ -35,7 +43,7 @@ export function normalizeModelApiBaseUrl(baseUrl: string): string {
   const trimmed = (baseUrl || '').trim().replace(/\/+$/, '').replace(MODEL_LIST_SUFFIX, '$1');
   if (!trimmed || isSavedOpenFoxBaseUrl(trimmed)) return DEFAULT_MODEL_API_BASE_URL;
 
-  let normalized = trimmed.replace(/^http:\/\/(?=api(?:us)?\.tu-zi\.com(?:[/:]|$))/i, 'https://');
+  let normalized = trimmed;
   if (!API_VERSION_SUFFIX.test(normalized)) {
     normalized = `${normalized}/v1`;
   }

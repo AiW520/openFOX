@@ -90,7 +90,7 @@ describe('default image adapter compatibility', () => {
     mocks.generateImage.mockResolvedValue({ data: [{ url: 'https://cdn.example.com/image.png' }] });
     const model = 'gemini-nano-banana-3';
     const refs = ['https://cdn.example.com/front.png', 'https://cdn.example.com/back.png'];
-    await geminiImageAdapter.generateImage({ baseUrl: 'https://api.tu-zi.com' }, {
+    await geminiImageAdapter.generateImage({ baseUrl: 'https://api.aiw520.com' }, {
       model, prompt: 'edit', size: '9x16', referenceImages: refs, params: { imageSize: '8K' },
     });
     expect(mocks.generateImage).toHaveBeenCalledWith('edit', expect.objectContaining({
@@ -117,7 +117,7 @@ describe('default image adapter compatibility', () => {
       });
 
       await geminiImageAdapter.generateImage({
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'test-key',
         authType: 'bearer',
       }, {
@@ -229,7 +229,7 @@ describe('default image adapter compatibility', () => {
 
     await geminiImageAdapter.generateImage(
       {
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'test-key',
         authType: 'bearer',
         requestId: 'task-image-submit-1',

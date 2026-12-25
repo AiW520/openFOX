@@ -72,8 +72,19 @@ export function mergeWorkflowImageResults(node: CanvasNodeData, slotId: string, 
     const index = images.length ? images.findIndex(image => image.id === slotId) : 0;
     // Single-image operations use the node itself as the slot. Never recreate a removed group slot.
     if (index < 0 || (!images.length && slotId !== node.id)) return node;
-    images.splice(index, 1, ...results);
-    const primaryId = metadata.primaryImageId === slotId ? results[0].id : metadata.primaryImageId || results[0].id;
+    const filling = images[index]?.batchOutput?.slotId === slotId && results[0].batchOutput?.slotId === slotId;
+    if (filling) {
+        for (const result of results) {
+            const target = images.findIndex(image => image.id === result.id && image.batchOutput?.slotId === slotId);
+            if (target >= 0 && images[target].status === 'error') images[target] = result;
+        }
+    } else {
+        images.splice(index, 1, ...results);
+    }
+    const first = results.find(image => image.status === 'success') || results[0];
+    const keepPrimary = metadata.primaryImageId && (metadata.primaryImageId !== slotId ||
+        (filling && images[index].status === 'success'));
+    const primaryId = keepPrimary ? metadata.primaryImageId : first.id;
     const primary = images.find(image => image.id === primaryId) || images[0];
     metadata.images = images;
     metadata.count = images.length;

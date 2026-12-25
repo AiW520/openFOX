@@ -4,12 +4,6 @@ import {
   normalizeModelApiBaseUrl,
 } from './provider-base-url';
 import { openFoxMediaEndpoints } from '../constants/openfox-media-endpoints';
-import {
-  isCurrentTuziEndpoint,
-  isVerifiedTuziProvider,
-  getTuziProviderVerification,
-  getTuziActiveProviderId,
-} from '../services/tuzi-provider-reuse-state';
 /**
  * 通用的全局设置管理器
  * 统一管理应用程序的所有配置设置
@@ -19,18 +13,11 @@ import {
 import { CryptoUtils } from './crypto-utils';
 import { DRAWNIX_SETTINGS_KEY } from '../constants/storage';
 import { configIndexedDBWriter } from './config-indexeddb-writer';
-import {
-  isTuziEmbeddedMode,
-  tuziEmbeddedConfig,
-} from '../services/tuzi-embedded-config';
-import { getTuziSystemUserId } from '../services/tuzi-token-auth';
-import { resolveTuziActiveProviderGroup } from '../services/tuzi-provider-selection';
 import type { GeminiConfig } from './gemini-api/types';
 import type { VideoAPIConfig } from './config-indexeddb-writer';
 import type { ProviderPricingCache } from './model-pricing-types';
 import {
   DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
-  LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
   type AppSettings,
   type GeminiSettings,
   type ImageApiCompatibility,
@@ -44,7 +31,6 @@ import {
   type ProviderType,
   type ResolvedInvocationRoute,
   type RouteConfig,
-  type SettingsMigrations,
   type TtsSettings,
 } from './settings-types';
 import {
@@ -61,7 +47,6 @@ import {
 
 export {
   DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
-  LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
   type AppSettings,
   type GeminiSettings,
   type ImageApiCompatibility,
@@ -75,7 +60,6 @@ export {
   type ProviderType,
   type ResolvedInvocationRoute,
   type RouteConfig,
-  type SettingsMigrations,
   type TtsSettings,
 } from './settings-types';
 
@@ -83,21 +67,6 @@ export {
 
 export const LEGACY_DEFAULT_PROVIDER_PROFILE_ID = 'legacy-default';
 export const DEFAULT_INVOCATION_PRESET_ID = 'default';
-export const TUZI_ORIGINAL_PROVIDER_PROFILE_ID = 'tuzi-origin';
-export const TUZI_MIX_PROVIDER_PROFILE_ID = 'tuzi-mix';
-export const TUZI_CODEX_PROVIDER_PROFILE_ID = 'tuzi-codex';
-export const TUZI_BUSINESS_PROVIDER_PROFILE_ID = 'tuzi-business';
-export const TUZI_PROVIDER_ICON_URL = '/logo.png';
-export const TUZI_PROVIDER_DEFAULT_BASE_URL = DEFAULT_MODEL_API_BASE_URL;
-export const TUZI_BUSINESS_PROVIDER_DEFAULT_BASE_URL =
-  DEFAULT_MODEL_API_BASE_URL;
-export const TUZI_DEFAULT_PROVIDER_NAME = 'default 分组';
-export const TUZI_ORIGINAL_PROVIDER_NAME = '原价分组';
-export const TUZI_MIX_PROVIDER_NAME = 'gemini-mix 分组';
-export const TUZI_CODEX_PROVIDER_NAME = 'codex 分组';
-export const TUZI_BUSINESS_PROVIDER_NAME = 'Business';
-const LEGACY_DEFAULT_IMAGE_MODEL_ID = 'gpt-image-2-vip';
-
 const DEFAULT_PROVIDER_CAPABILITIES: ProviderCapabilities = {
   supportsModelsEndpoint: true,
   supportsText: true,
@@ -131,7 +100,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   providerPricingCache: [],
   invocationPresets: [],
   activePresetId: DEFAULT_INVOCATION_PRESET_ID,
-  migrations: {},
 };
 
 // 设置变更监听器类型
@@ -328,8 +296,7 @@ class SettingsManager {
     if (
       normalizedBaseUrl.includes('/openai') ||
       normalizedBaseUrl.endsWith('/v1') ||
-      normalizedBaseUrl.includes('api.openai.com') ||
-      this.isTuziProviderBaseUrl(normalizedBaseUrl)
+      normalizedBaseUrl.includes('api.openai.com')
     ) {
       return 'openai-compatible';
     }
@@ -381,14 +348,9 @@ class SettingsManager {
     if (
       value === 'auto' ||
       value === 'openai-gpt-image' ||
-      value === 'tuzi-gpt-image' ||
       value === 'openai-compatible-basic'
     ) {
       return value;
-    }
-
-    if (value === 'tuzi-compatible') {
-      return 'tuzi-gpt-image';
     }
 
     return 'auto';
@@ -405,23 +367,6 @@ class SettingsManager {
     return this.normalizeImageApiCompatibility(value);
   }
 
-  private normalizeSettingsMigrations(value: unknown): SettingsMigrations {
-    const migrations =
-      value && typeof value === 'object'
-        ? (value as Partial<SettingsMigrations>)
-        : {};
-
-    return {
-      independentManualProvidersV1:
-        migrations.independentManualProvidersV1 === true,
-      legacyDefaultImageApiCompatibilityV1:
-        migrations.legacyDefaultImageApiCompatibilityV1 === true,
-      legacyDefaultImageModelV1: migrations.legacyDefaultImageModelV1 === true,
-      compatibilityDefaultModelsV2:
-        migrations.compatibilityDefaultModelsV2 === true,
-    };
-  }
-
   private normalizeModelVisibility(value: unknown): ModelVisibilitySettings {
     const draft =
       value && typeof value === 'object'
@@ -430,25 +375,6 @@ class SettingsManager {
     return {
       hideConfiguredModels: draft.hideConfiguredModels !== false,
     };
-  }
-
-  private isTuziProviderBaseUrl(baseUrl: string): boolean {
-    const trimmed = baseUrl.trim().toLowerCase();
-    if (!trimmed) {
-      return false;
-    }
-
-    try {
-      const url = new URL(
-        /^[a-z][a-z\d+\-.]*:\/\//i.test(trimmed)
-          ? trimmed
-          : `https://${trimmed}`
-      );
-      const hostname = url.hostname.toLowerCase();
-      return false;
-    } catch {
-      return false;
-    }
   }
 
   private normalizeHomepageUrl(value: unknown): string | undefined {
@@ -467,70 +393,6 @@ class SettingsManager {
     } catch {
       return undefined;
     }
-  }
-
-  private shouldMigrateLegacyDefaultImageApiCompatibility(
-    profile: Partial<ProviderProfile> | undefined,
-    baseUrl: string
-  ): boolean {
-    if (!this.isTuziProviderBaseUrl(baseUrl)) {
-      return false;
-    }
-
-    const value = profile?.imageApiCompatibility;
-    return (
-      value === undefined ||
-      value === null ||
-      value === DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY
-    );
-  }
-
-  private getLegacyDefaultImageApiCompatibilityFallback(
-    baseUrl: string
-  ): ImageApiCompatibility {
-    return this.isTuziProviderBaseUrl(baseUrl)
-      ? LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY
-      : DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY;
-  }
-
-  private migrateLegacyDefaultImageModel(
-    gemini: GeminiSettings
-  ): GeminiSettings {
-    if (gemini.imageModelName !== LEGACY_DEFAULT_IMAGE_MODEL_ID) {
-      return gemini;
-    }
-
-    return {
-      ...gemini,
-      imageModelName: getDefaultImageModel(),
-    };
-  }
-
-  private migrateCompatibilityDefaultModels(
-    gemini: GeminiSettings
-  ): GeminiSettings {
-    if (!this.isTuziProviderBaseUrl(gemini.baseUrl || '')) return gemini;
-
-    return {
-      ...gemini,
-      imageModelName: ['gpt-image-2', 'gpt-image-2-vip'].includes(
-        gemini.imageModelName || ''
-      )
-        ? getDefaultImageModel()
-        : gemini.imageModelName,
-      videoModelName:
-        gemini.videoModelName === 'seedance-1.5-pro'
-          ? getDefaultVideoModel()
-          : gemini.videoModelName,
-      textModelName:
-        gemini.textModelName === 'gpt-5.5'
-          ? getDefaultTextModel()
-          : gemini.textModelName,
-      chatModel:
-        gemini.chatModel === 'gpt-5.5'
-          ? getDefaultTextModel()
-          : gemini.chatModel,
-    };
   }
 
   private normalizeCapabilities(value: unknown): ProviderCapabilities {
@@ -672,40 +534,6 @@ class SettingsManager {
     return [...result.values()];
   }
 
-  private buildLegacyDefaultProfile(
-    gemini: GeminiSettings,
-    profile?: Partial<ProviderProfile>
-  ): ProviderProfile {
-    const baseUrl = gemini.baseUrl || DEFAULT_SETTINGS.gemini.baseUrl;
-    const providerType = this.normalizeProviderType(
-      baseUrl,
-      profile?.providerType
-    );
-    return {
-      id: LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
-      name:
-        normalizeNullableString(profile?.name) || TUZI_DEFAULT_PROVIDER_NAME,
-      iconUrl:
-        normalizeNullableString(profile?.iconUrl) || TUZI_PROVIDER_ICON_URL,
-      homepageUrl: this.normalizeHomepageUrl(profile?.homepageUrl),
-      providerType,
-      baseUrl,
-      apiKey: gemini.apiKey || '',
-      authType: this.normalizeProviderAuthType(
-        baseUrl,
-        providerType,
-        profile?.authType
-      ),
-      imageApiCompatibility: this.normalizeStoredImageApiCompatibility(
-        profile?.imageApiCompatibility,
-        this.getLegacyDefaultImageApiCompatibilityFallback(baseUrl)
-      ),
-      preferAsyncImageEndpoint: profile?.preferAsyncImageEndpoint === true,
-      enabled: profile?.enabled !== false,
-      capabilities: { ...DEFAULT_PROVIDER_CAPABILITIES },
-    };
-  }
-
   private buildLegacyDefaultPreset(gemini: GeminiSettings): InvocationPreset {
     const profileId = LEGACY_DEFAULT_PROVIDER_PROFILE_ID;
     return {
@@ -779,10 +607,7 @@ class SettingsManager {
             profile.authType
           ),
           imageApiCompatibility: this.normalizeStoredImageApiCompatibility(
-            profile.imageApiCompatibility,
-            rawId === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
-              ? this.getLegacyDefaultImageApiCompatibilityFallback(baseUrl)
-              : DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY
+            profile.imageApiCompatibility
           ),
           preferAsyncImageEndpoint: profile.preferAsyncImageEndpoint === true,
           extraHeaders: this.normalizeStringRecord(profile.extraHeaders),
@@ -984,7 +809,6 @@ class SettingsManager {
       providerCatalogs: this.normalizeProviderCatalogs(
         mergedSettings.providerCatalogs
       ),
-      migrations: this.normalizeSettingsMigrations(mergedSettings.migrations),
       invocationPresets: this.normalizeInvocationPresets(
         mergedSettings.invocationPresets
       ),
@@ -994,33 +818,6 @@ class SettingsManager {
           ? mergedSettings.activePresetId.trim()
           : DEFAULT_INVOCATION_PRESET_ID,
     };
-
-    if (!normalizedSettings.migrations.legacyDefaultImageApiCompatibilityV1) {
-      const legacyProfile = normalizedSettings.providerProfiles.find(
-        (profile) => profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
-      );
-      if (
-        this.shouldMigrateLegacyDefaultImageApiCompatibility(
-          legacyProfile,
-          legacyProfile?.baseUrl || normalizedSettings.gemini.baseUrl
-        )
-      ) {
-        normalizedSettings.providerProfiles = normalizedSettings.providerProfiles.map(
-          (profile) =>
-            profile.id === LEGACY_DEFAULT_PROVIDER_PROFILE_ID
-              ? {
-                  ...profile,
-                  imageApiCompatibility:
-                    LEGACY_DEFAULT_PROVIDER_IMAGE_API_COMPATIBILITY,
-                }
-              : profile
-        );
-      }
-      normalizedSettings.migrations = {
-        ...normalizedSettings.migrations,
-        legacyDefaultImageApiCompatibilityV1: true,
-      };
-    }
 
     return this.ensureLegacyCompatibility(normalizedSettings);
   }
@@ -1242,16 +1039,6 @@ class SettingsManager {
 
     try {
       const urlParams = new URLSearchParams(window.location.search);
-
-      if (isTuziEmbeddedMode()) {
-        if (urlParams.has('settings') || urlParams.has('apiKey')) {
-          const url = new URL(window.location.href);
-          url.searchParams.delete('settings');
-          url.searchParams.delete('apiKey');
-          window.history.replaceState({}, document.title, url.toString());
-        }
-        return;
-      }
 
       // 处理settings参数
       const settingsParam = urlParams.get('settings');
@@ -1640,37 +1427,6 @@ class SettingsManager {
     );
   }
 
-  private getEmbeddedManagedProvider(): ProviderProfile | null {
-    if (!isTuziEmbeddedMode() || !getTuziSystemUserId()) return null;
-    const managed = this.settings.providerProfiles.filter(
-      (profile) =>
-        (profile.id.startsWith('tuzi-managed-') ||
-          isVerifiedTuziProvider(profile)) &&
-        profile.enabled !== false &&
-        Boolean(profile.apiKey?.trim())
-    );
-    const activeGroup = resolveTuziActiveProviderGroup(
-      getTuziSystemUserId(),
-      managed.map(
-        (profile) =>
-          getTuziProviderVerification(profile)?.groups[0] ||
-          profile.pricingGroup ||
-          ''
-      )
-    );
-    return (
-      managed.find((profile) => profile.id === getTuziActiveProviderId()) ||
-      managed.find(
-        (profile) =>
-          (getTuziProviderVerification(profile)?.groups[0] ||
-            profile.pricingGroup) === activeGroup
-      ) ||
-      managed.find((profile) => profile.pricingGroup === 'default') ||
-      managed[0] ||
-      null
-    );
-  }
-
   private getProviderCatalogById(
     profileId?: string | null
   ): ProviderCatalog | null {
@@ -1885,43 +1641,7 @@ class SettingsManager {
       manualBindingProfileId ||
       (shouldInheritPresetProfile ? presetModelRef?.profileId : null) ||
       null;
-    let profile = this.getProviderProfileById(routedProfileId);
-    const hasExplicitProfile = Boolean(requestedModelRef?.profileId);
-    const profileIsManaged = profile?.id.startsWith('tuzi-managed-') === true;
-    const embedded = isTuziEmbeddedMode();
-    const hasActiveProviderOverride =
-      !hasExplicitProfile && Boolean(getTuziActiveProviderId());
-    const builtInOpenFox =
-      !profile ||
-      [
-        LEGACY_DEFAULT_PROVIDER_PROFILE_ID,
-        TUZI_ORIGINAL_PROVIDER_PROFILE_ID,
-        TUZI_MIX_PROVIDER_PROFILE_ID,
-        TUZI_CODEX_PROVIDER_PROFILE_ID,
-        TUZI_BUSINESS_PROVIDER_PROFILE_ID,
-      ].includes(profile.id);
-    if (
-      embedded &&
-      (!routedProfileId || Boolean(profile)) &&
-      !(
-        profile?.apiKey?.trim() &&
-        !profileIsManaged &&
-        !hasActiveProviderOverride
-      ) &&
-      !(
-        profile &&
-        isVerifiedTuziProvider(profile) &&
-        !hasActiveProviderOverride
-      ) &&
-      ((hasActiveProviderOverride &&
-        profile &&
-        isCurrentTuziEndpoint(profile.baseUrl)) ||
-        (builtInOpenFox && !(hasExplicitProfile && profile?.apiKey)) ||
-        !routedProfileId ||
-        profileIsManaged)
-    ) {
-      profile = this.getEmbeddedManagedProvider();
-    }
+    const profile = this.getProviderProfileById(routedProfileId);
     const profileModels = profile
       ? this.getSelectedModelsForProfile(profile.id, routeType)
       : [];
@@ -1949,7 +1669,7 @@ class SettingsManager {
         : normalizedLegacyBaseUrl,
       apiKey: profile
         ? normalizedProfileApiKey
-        : embedded || routedProfileId
+        : routedProfileId
         ? ''
         : normalizedLegacyApiKey,
       source: profile ? 'preset' : 'legacy',

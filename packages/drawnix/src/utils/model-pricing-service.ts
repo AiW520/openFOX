@@ -10,9 +10,7 @@ import type {
   PricingApiResponse,
   PricingEndpointInfo,
   PricingGroup,
-  PricingGroupPrice,
   ProviderPricingCache,
-  TuziPricingApiResponse,
 } from './model-pricing-types';
 
 type PricingListener = () => void;
@@ -34,9 +32,7 @@ type SharedPricingResponseCacheEntry = {
 };
 
 const DEFAULT_GROUP_NAME = 'default';
-export const DEFAULT_TUZI_CNY_PER_USD = 0.7;
 export const MODEL_PRICING_CACHE_TTL_MS = 5 * 60 * 1000;
-export const TUZI_PRICING_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 function round4(v: number): number {
   return Math.round(v * 10000) / 10000;
@@ -66,13 +62,8 @@ export function derivePricingUrl(baseUrl: string): string {
   }
 }
 
-function isTuziProvider(_baseUrl: string): boolean { return false; }
-function isTuziPricingUrl(_pricingUrl: string): boolean { return false; }
-
-export function getPricingCacheTtlMs(pricingUrl: string): number {
-  return isTuziPricingUrl(pricingUrl)
-    ? TUZI_PRICING_CACHE_TTL_MS
-    : MODEL_PRICING_CACHE_TTL_MS;
+export function getPricingCacheTtlMs(_pricingUrl: string): number {
+  return MODEL_PRICING_CACHE_TTL_MS;
 }
 
 export function buildPricingSourceSignature(
@@ -121,9 +112,7 @@ export function resolveProviderPricingConfig(
   return {
     pricingUrl,
     pricingGroup: profile.pricingGroup || DEFAULT_GROUP_NAME,
-    cnyPerUsd:
-      profile.cnyPerUsd ??
-      (isTuziProvider(profile.baseUrl || '') ? DEFAULT_TUZI_CNY_PER_USD : 1),
+    cnyPerUsd: profile.cnyPerUsd ?? 1,
   };
 }
 
@@ -139,14 +128,6 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isTuziPricingResponse(json: PricingApiResponse): json is TuziPricingApiResponse {
-  return (
-    isPlainRecord(json.data) &&
-    isPlainRecord(json.data.group_info) &&
-    Array.isArray(json.data.model_info)
-  );
-}
-
 function isNewApiPricingResponse(
   json: PricingApiResponse
 ): json is NewApiPricingApiResponse {
@@ -159,36 +140,6 @@ function isNewApiPricingResponse(
     (!candidate.group_model_pricing ||
       isPlainRecord(candidate.group_model_pricing))
   );
-}
-
-function isSupportedPricingResponse(json: PricingApiResponse): boolean {
-  return isTuziPricingResponse(json) || isNewApiPricingResponse(json);
-}
-
-function computeModelPrice(
-  gp: PricingGroupPrice,
-  groupRatio: number,
-  cnyPerUsd: number
-): ModelPrice {
-  // quota_type=1: token 计费（用 model_ratio）
-  if (gp.quota_type === 1) {
-    const inputUsd = round4(gp.model_ratio * 2 * groupRatio);
-    const outputUsd = round4(gp.model_ratio * 2 * gp.model_completion_ratio * groupRatio);
-    return {
-      inputCnyMtok: round4(inputUsd * cnyPerUsd),
-      outputCnyMtok: round4(outputUsd * cnyPerUsd),
-      flatCny: null,
-      billingType: 'token',
-    };
-  }
-  // quota_type=0: 按次计费, quota_type=2: 按秒计费（都用 model_price）
-  const flatUsd = round4(gp.model_price * groupRatio);
-  return {
-    inputCnyMtok: null,
-    outputCnyMtok: null,
-    flatCny: round4(flatUsd * cnyPerUsd),
-    billingType: gp.quota_type === 2 ? 'per-second' : 'flat',
-  };
 }
 
 function extractTieredPerSecondPrices(
@@ -262,7 +213,6 @@ function computeNewApiModelPrice(
     };
   }
 
-  // business.tu-zi.com 的 token 模型可能是 quota_type=1，但仍通过 model_ratio 计价。
   if (modelRatio > 0) {
     const completionRatio =
       toOptionalFiniteNumber(
@@ -645,7 +595,7 @@ class ModelPricingService {
         throw new Error(`Pricing API error: ${response.status}`);
       }
       const json = (await response.json()) as PricingApiResponse;
-      if (!isSupportedPricingResponse(json)) {
+      if (!isNewApiPricingResponse(json)) {
         throw new Error('Invalid pricing API response');
       }
       this.sharedResponseCacheMap.set(requestKey, {
@@ -663,54 +613,6 @@ class ModelPricingService {
     } finally {
       this.inflightRequestMap.delete(requestKey);
     }
-  }
-
-  private buildTuziProviderCache(
-    profileId: string,
-    json: TuziPricingApiResponse,
-    groupName: string,
-    cnyPerUsd: number,
-    sourceSignature: string,
-    autoRefreshSourceSignature: string | null
-  ): ProviderPricingCache {
-    const groups: PricingGroup[] = Object.entries(json.data.group_info).map(
-      ([name, info]) => ({
-        name,
-        displayName: info.DisplayName || name,
-        ratio: info.GroupRatio ?? 1,
-      })
-    );
-
-    const effectiveGroup = groupName || DEFAULT_GROUP_NAME;
-    const groupInfo = json.data.group_info[effectiveGroup];
-    const groupRatio = groupInfo?.GroupRatio ?? 1;
-
-    const prices: Record<string, ModelPrice> = {};
-    const modelEndpoints: Record<string, Record<string, PricingEndpointInfo>> = {};
-    for (const model of json.data.model_info) {
-      const groupPrices = model.price_info?.[effectiveGroup];
-      const gp: PricingGroupPrice | undefined = groupPrices?.['default'];
-      if (!gp) continue;
-      const firstDocs = Object.values(model.endpoints || {}).find((ep) => ep.docs)?.docs;
-      prices[model.model_name] = {
-        ...computeModelPrice(gp, groupRatio, cnyPerUsd),
-        description: model.description || undefined,
-        docsUrl: firstDocs || undefined,
-      };
-      if (model.endpoints && Object.keys(model.endpoints).length > 0) {
-        modelEndpoints[model.model_name] = model.endpoints;
-      }
-    }
-
-    return {
-      profileId,
-      fetchedAt: Date.now(),
-      sourceSignature,
-      autoRefreshSourceSignature,
-      groups,
-      prices,
-      modelEndpoints,
-    };
   }
 
   private buildNewApiProviderCache(
@@ -777,39 +679,6 @@ class ModelPricingService {
     };
   }
 
-  private buildProviderCache(
-    profileId: string,
-    json: PricingApiResponse,
-    groupName: string,
-    cnyPerUsd: number,
-    sourceSignature: string,
-    autoRefreshSourceSignature: string | null
-  ): ProviderPricingCache {
-    if (isTuziPricingResponse(json)) {
-      return this.buildTuziProviderCache(
-        profileId,
-        json,
-        groupName,
-        cnyPerUsd,
-        sourceSignature,
-        autoRefreshSourceSignature
-      );
-    }
-
-    if (isNewApiPricingResponse(json)) {
-      return this.buildNewApiProviderCache(
-        profileId,
-        json,
-        groupName,
-        cnyPerUsd,
-        sourceSignature,
-        autoRefreshSourceSignature
-      );
-    }
-
-    throw new Error('Invalid pricing API response');
-  }
-
   async fetchAndCache(
     profileId: string,
     pricingUrl: string,
@@ -845,7 +714,7 @@ class ModelPricingService {
       isPricingCacheEligibleForWarmup(cached, sourceSignature)
         ? sourceSignature
         : null;
-    const cache = this.buildProviderCache(
+    const cache = this.buildNewApiProviderCache(
       profileId,
       json,
       groupName,

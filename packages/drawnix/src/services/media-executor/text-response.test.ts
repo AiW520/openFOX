@@ -9,16 +9,16 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('Tuzi text compatibility', () => {
+describe('Direct text requests', () => {
   it('keeps explicit paths and requires callers to select the Responses endpoint', () => {
-    for (const base of ['https://api.aiw520.com', 'https://api.tu-zi.com', 'https://other.test']) {
+    for (const base of ['https://api.aiw520.com', 'https://custom.example.com', 'https://other.test']) {
       expect(textCompletionPath(base)).toBe('/chat/completions');
       expect(textCompletionPath(base, '/v1/chat/completions', true)).toBe('/v1/chat/completions');
       expect(textCompletionPath(base, '/v1/responses', true)).toBe('/v1/responses');
       expect(textCompletionPath(base, '/custom')).toBe('/custom');
     }
   });
-  it('preserves URLs and options without restoring the retired Tuzi proxy', async () => {
+  it('preserves URLs and options on custom endpoints', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', fetcher);
     const init = { method: 'POST', body: '{}', signal: new AbortController().signal };
@@ -26,8 +26,8 @@ describe('Tuzi text compatibility', () => {
       vi.stubGlobal('window', { location: { hostname, origin: 'https://' + hostname } });
       for (const url of [
         'https://api.aiw520.com/v1/chat/completions',
-        'https://api.tu-zi.com/v1/chat/completions',
-        'https://api.tu-zi.com/v1/responses',
+        'https://custom.example.com/v1/chat/completions',
+        'https://custom.example.com/v1/responses',
         'https://other.test/v1/chat/completions',
       ]) {
         await fetchTextCompletion(url, init);

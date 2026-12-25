@@ -553,67 +553,6 @@ describe('gpt-image-adapter', () => {
     });
   });
 
-  it('retries a Tuzi image-2 custom binding with gpt-image-2 after model_not_found', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            error: {
-              code: 'model_not_found',
-              message: '分组 default 下模型 dall-e 无可用渠道',
-            },
-          }),
-          { status: 503, headers: { 'Content-Type': 'application/json' } }
-        )
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            data: [{ url: 'https://example.com/out.png', width: 1024, height: 1024 }],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )
-      );
-
-    await gptImageAdapter.generateImage(
-      {
-        baseUrl: 'https://api.tu-zi.com/v1',
-        apiKey: 'secret-key',
-        authType: 'bearer',
-        fetcher,
-        binding: {
-          id: 'legacy-binding',
-          profileId: 'tuzi',
-          modelId: 'image-2',
-          operation: 'image',
-          protocol: 'openai.images.generations',
-          requestSchema: 'openai.image.gpt-generation-json',
-          responseSchema: 'openai.image.data',
-          submitPath: '/images/generations',
-          priority: 900,
-          confidence: 'high',
-          source: 'manual',
-        },
-      },
-      {
-        model: 'image-2',
-        prompt: '兔子',
-        size: '1x1',
-      }
-    );
-
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({
-      model: 'image-2',
-      prompt: '兔子',
-    });
-    expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toMatchObject({
-      model: 'gpt-image-2',
-      prompt: '兔子',
-    });
-  });
-
   it('sends official GPT Image edit requests to the edits endpoint', async () => {
     const fetcher = vi.fn(async () => {
       return new Response(

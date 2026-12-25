@@ -12,12 +12,6 @@ import {
   gptImageAdapter,
   parseGPTImageResponse,
 } from '../model-adapters/gpt-image-adapter';
-import {
-  buildTuziGPTImageRequestBody,
-  buildTuziGPTImageEditFormData,
-  getTuziGPTImageRequestPath,
-  tuziGPTImageAdapter,
-} from '../model-adapters/tuzi-gpt-image-adapter';
 import { inferBindingsForProviderModel } from '../provider-routing';
 import type { ImageGenerationRequest } from '../model-adapters/types';
 import { normalizeGPTImage26Request } from '../model-adapters/gpt-image-26-request';
@@ -79,13 +73,13 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
 
   it('sends reference-guided GIF requests to multipart edits', async () => {
     const modelId = model;
-    for (const adapter of [gptImageAdapter, tuziGPTImageAdapter]) {
+    for (const adapter of [gptImageAdapter]) {
       const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(
         JSON.stringify({ data: [{ b64_json: gif, width: 437, height: 389 }] }),
         { status: 200 }
       ));
       const result = await adapter.generateImage({
-        baseUrl: 'https://api.tu-zi.com/v1', fetcher,
+        baseUrl: 'https://api.aiw520.com/v1', fetcher,
       }, {
         model: modelId,
         prompt: '生成 GIF 图，让主体挥手，背景不变',
@@ -115,38 +109,21 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
     }
   });
 
-  it('keeps ordinary Tuzi reference edits on the existing JSON route', () => {
-    const request = { model, prompt: '调整颜色', referenceImages: [png] };
-    expect(getTuziGPTImageRequestPath(request)).toBe('/images/generations');
-    expect(buildTuziGPTImageRequestBody(request).image).toEqual([png]);
-    expect(normalizeGPTImage26Request(request).params?.output_format).toBeUndefined();
-    expect(getTuziGPTImageRequestPath({ model, prompt: '生成 GIF 图' })).toBe('/images/generations');
-    expect(getTuziGPTImageRequestPath({ model, prompt: '循环播放', referenceImages: [png] })).toBe('/images/edits');
-    expect(getTuziGPTImageRequestPath({ model: 'gpt-image-2.5', prompt: '生成 GIF 图', referenceImages: [png] })).toBe('/images/generations');
-  });
-
   it('does not interpret English words containing gif as animation intent', () => {
     const request = { model, prompt: 'A gift box with a gifted painter', referenceImages: [png] };
-    expect(getTuziGPTImageRequestPath(request)).toBe('/images/generations');
     expect(normalizeGPTImage26Request(request).params).not.toHaveProperty('gpt_image_26_output');
-    expect(getTuziGPTImageRequestPath({ ...request, prompt: 'Create an animated GIF.' })).toBe('/images/edits');
   });
 
   it('preserves explicit SVG reference restrictions when the prompt mentions GIF', () => {
     const request = { model, prompt: 'Convert this GIF into SVG', referenceImages: [png],
       params: { output_format: 'svg' },
     };
-    expect(getTuziGPTImageRequestPath(request)).toBe('/images/generations');
     expect(() => normalizeGPTImage26Request(request)).toThrow();
-    // The dedicated output selector takes precedence over a stale format field.
-    expect(getTuziGPTImageRequestPath({ ...request, params: {
-      output_format: 'svg', gpt_image_26_output: model === 'gpt-image-2.6-1k' ? 'gif' : 'gif_official',
-    } })).toBe('/images/edits');
   });
 
   it('rejects explicit GIF output for a reference edit before any request is sent', async () => {
     const request = { model, prompt: 'Wave once', referenceImages: [png], params: { output_format: 'gif' } };
-    for (const build of [buildGPTImageEditFormData, buildTuziGPTImageEditFormData]) {
+    for (const build of [buildGPTImageEditFormData]) {
       await expect(build(request)).rejects.toThrow('尚未验证');
     }
   });
@@ -181,33 +158,6 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
   it('ignores stale output and size controls in masked edits without submitting the request', async () => {
     const request = { ...staleEditRequestForModel, referenceImages: [png], maskImage: png };
     await expect(buildGPTImageEditFormData(request)).rejects.toThrow('尚未验证遮罩编辑');
-    const form = await buildTuziGPTImageEditFormData(request);
-    expect(form.get('model')).toBe(model);
-    expect(form.get('image[]')).toBeInstanceOf(Blob);
-    expect(form.get('mask')).toBeInstanceOf(Blob);
-    expect(form.get('size')).toBe('auto');
-    expect(form.has('quality')).toBe(false);
-    expect(form.has('output_format')).toBe(false);
-  });
-
-  it('normalizes against the binding model and keeps references for Tuzi edits', () => {
-    expect(
-      buildTuziGPTImageRequestBody(
-        {
-          ...staleEditRequestForModel,
-          model: 'gpt-image-2.5',
-          referenceImages: ['https://example.com/source.png'],
-        },
-        model
-      )
-    ).toEqual({
-      model,
-      prompt: staleRequest.prompt,
-      size: 'auto',
-      n: 4,
-      response_format: 'url',
-      image: ['https://example.com/source.png'],
-    });
   });
 
   it('keeps references in multipart edits without inherited quality/output fields', async () => {
@@ -296,7 +246,7 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
     ).toMatchObject({ url: 'https://example.com/result.gif', format: 'gif' });
   });
 
-  it.each([gptImageAdapter, tuziGPTImageAdapter])(
+  it.each([gptImageAdapter])(
     '$id completes an animated result without changing model or output format',
     async (adapter) => {
       const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
@@ -309,7 +259,7 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
       );
       const result = await adapter.generateImage(
         {
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           apiKey: 'test-key',
           authType: 'bearer',
           fetcher,
@@ -320,7 +270,6 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
       expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({
         model,
         prompt: sentPrompt,
-        ...(adapter === tuziGPTImageAdapter ? { size: 'auto' } : {}),
         n: 4,
         response_format: 'url',
       });
@@ -328,7 +277,7 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
     }
   );
 
-  it.each([gptImageAdapter, tuziGPTImageAdapter])(
+  it.each([gptImageAdapter])(
     '$id surfaces upstream SVG rejection without retrying or claiming success',
     async (adapter) => {
       const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
@@ -347,7 +296,7 @@ describe.each(['gpt-image-2.6', 'gpt-image-2.6-1k', 'gpt-image-2.6-flare', 'gpt-
       );
       await expect(
         adapter.generateImage(
-          { baseUrl: 'https://api.tu-zi.com/v1', fetcher },
+          { baseUrl: 'https://api.aiw520.com/v1', fetcher },
           staleRequestForModel
         )
       ).rejects.toMatchObject({

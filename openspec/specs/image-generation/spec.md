@@ -25,18 +25,6 @@ The system SHALL send official GPT Image edit requests to `/images/edits` when a
 - **WHEN** the image task is executed
 - **THEN** the GPT Image adapter SHALL send the request to `/images/generations`
 
-### Requirement: Route Tuzi GPT Image Through Dedicated Adapter
-
-The system SHALL route Tuzi GPT Image generation and edit requests through the dedicated Tuzi GPT Image adapter when the selected profile resolves to Tuzi GPT Image compatibility.
-
-#### Scenario: Tuzi GPT request uses Tuzi adapter
-
-- **GIVEN** a provider profile resolves image API compatibility to `tuzi-gpt-image`
-- **AND** the selected model is a GPT Image model
-- **WHEN** the image task is executed
-- **THEN** the request SHALL be handled by the dedicated Tuzi GPT Image adapter
-- **AND** SHALL NOT rely on GPT-specific translation logic inside the generic default adapter
-
 ### Requirement: Preserve Generic Basic Compatibility
 
 The system SHALL preserve the default adapter behavior only for generic OpenAI-compatible image gateways that resolve to the basic compatibility mode.

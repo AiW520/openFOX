@@ -1,4 +1,3 @@
-import { withTuziClientChannel } from '../tuzi-client-attribution';
 import { describe, expect, it, vi } from 'vitest';
 import {
   getTextBindingMaxImageCount,
@@ -16,10 +15,6 @@ import {
 } from '../provider-routing';
 import { canAttachProviderRequestIdHeader } from '../provider-routing';
 import { sendAdapterRequest } from '../model-adapters/context';
-import {
-  TUZI_API_FALLBACK_ENDPOINTS,
-  TUZI_API_REQUEST_ID_CORS_ENDPOINTS,
-} from '../provider-routing/tuzi-api-endpoints';
 import type {
   InvocationPlannerRepositories,
   ProviderModelBinding,
@@ -27,7 +22,6 @@ import type {
 } from '../provider-routing';
 import {
   ModelVendor,
-  SEEDREAM_55_MODEL_ID,
   type ModelConfig,
 } from '../../constants/model-config';
 
@@ -53,39 +47,19 @@ function createRepositories(params: {
   };
 }
 
-const tuziTransportContext = {
-  profileId: 'provider-tuzi',
-  profileName: 'Tuzi',
+const openFoxTransportContext = {
+  profileId: 'provider-openfox',
+  profileName: 'OpenFox',
   providerType: 'openai-compatible',
-  baseUrl: 'https://api.tu-zi.com/v1',
+  baseUrl: 'https://api.aiw520.com/v1',
   apiKey: 'secret',
   authType: 'bearer',
 } as const;
 
-const tuziRequestIdTransportContext = {
-  ...tuziTransportContext,
-  baseUrl: 'https://bus.tu-zi.com/v1',
-} as const;
-
-const tuziDirectEndpoints = [
-  'https://api.tu-zi.com',
-  'https://apius.tu-zi.com',
-  'https://apicdn.tu-zi.com',
-  'https://api.sydney-ai.com',
-  'https://api.ourzhishi.top',
-  'https://apisz.ourzhishi.top',
-] as const;
-
-function sendTuzi(
+function sendOpenFox(
   request: Parameters<typeof providerTransport.send>[1]
 ): Promise<Response> {
-  return providerTransport.send(tuziTransportContext, request);
-}
-
-function sendRecoverableTuzi(
-  request: Parameters<typeof providerTransport.send>[1]
-): Promise<Response> {
-  return providerTransport.send(tuziRequestIdTransportContext, request);
+  return providerTransport.send(openFoxTransportContext, request);
 }
 
 const didNotSettle = Symbol('did not settle');
@@ -117,10 +91,10 @@ function spyOnResponseBodyCancel(response: Response) {
 describe('provider routing', () => {
   it('keeps native v2 and legacy Suno bindings separate despite stale chat metadata', () => {
     const profile: ProviderProfileSnapshot = {
-      id: 'tuzi',
-      name: 'Tuzi',
+      id: 'openfox',
+      name: 'OpenFox',
       providerType: 'openai-compatible',
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
       apiKey: 'test',
       authType: 'bearer',
     };
@@ -143,7 +117,7 @@ describe('provider routing', () => {
     expect(bindings).toHaveLength(1);
     expect(bindings[0]).toMatchObject({
       operation: 'audio',
-      protocol: 'tuzi.suno.v2',
+      protocol: 'suno.v2',
       submitPath: '/suno/v2/music',
       pollPathTemplate: '/suno/v2/fetch/{taskId}',
     });
@@ -154,7 +128,7 @@ describe('provider routing', () => {
         type: 'audio',
       })[0]
     ).toMatchObject({
-      protocol: 'tuzi.suno.music',
+      protocol: 'suno.music',
       submitPath: '/suno/submit/music',
     });
     for (const id of [
@@ -185,25 +159,6 @@ describe('provider routing', () => {
         model
       )
     ).toEqual([]);
-  });
-
-  it('uses the configured Tuzi URL on opentu.ai without generating a proxy path', async () => {
-    vi.stubGlobal('location', { hostname: 'opentu.ai' });
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}));
-
-    try {
-      await sendTuzi({ path: '/models', method: 'GET', fetcher });
-
-      expect(String(fetcher.mock.calls[0]?.[0])).toBe(
-        withTuziClientChannel('https://api.tu-zi.com/v1/models')
-      );
-      expect(String(fetcher.mock.calls[0]?.[0])).not.toContain(
-        '/__opentu_tuzi_proxy__/'
-      );
-      expect(fetcher).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 
   it('plans the highest-priority binding for the selected provider model', () => {
@@ -519,38 +474,13 @@ describe('provider routing', () => {
     expect(prepared.headers['Content-Type']).toBe('application/json');
   });
 
-  it.each(['GET', 'POST'])('uses the same-origin apioss proxy for local %s requests', (method) => {
-    vi.stubEnv('DEV', true);
-    vi.stubGlobal('window', { location: new URL('http://localhost:7206') });
-    try {
-      const prepared = providerTransport.prepareRequest(
-        {
-          profileId: 'provider-apioss',
-          profileName: 'Tuzi apioss',
-          providerType: 'openai-compatible',
-          baseUrl: 'https://apioss.tu-zi.com/v1',
-          apiKey: 'secret',
-          authType: 'bearer',
-        },
-        { path: '/videos', method }
-      );
-      expect(prepared.url).toBe(
-        'http://localhost:7206/__opentu_tuzi_apioss__/v1/videos'
-      );
-      expect(prepared.headers.Authorization).toBe('Bearer secret');
-    } finally {
-      vi.unstubAllEnvs();
-      vi.unstubAllGlobals();
-    }
-  });
-
   it('collapses a duplicated API version at the URL join boundary', () => {
     const prepared = providerTransport.prepareRequest(
       {
-        profileId: 'provider-tuzi',
-        profileName: 'Tuzi',
+        profileId: 'provider-openfox',
+        profileName: 'OpenFox',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'secret',
         authType: 'bearer',
       },
@@ -561,7 +491,7 @@ describe('provider routing', () => {
     );
 
     expect(prepared.url).toBe(
-      withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+      'https://api.aiw520.com/v1/images/generations'
     );
   });
 
@@ -651,10 +581,10 @@ describe('provider routing', () => {
   it('adds /v1 when a versioned API receives a provider origin', () => {
     const prepared = providerTransport.prepareRequest(
       {
-        profileId: 'provider-tuzi',
-        profileName: 'Tuzi',
+        profileId: 'provider-openfox',
+        profileName: 'OpenFox',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com',
+        baseUrl: 'https://api.aiw520.com',
         apiKey: 'secret',
         authType: 'bearer',
       },
@@ -665,7 +595,7 @@ describe('provider routing', () => {
     );
 
     expect(prepared.url).toBe(
-      withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+      'https://api.aiw520.com/v1/images/generations'
     );
   });
 
@@ -693,38 +623,6 @@ describe('provider routing', () => {
     ).toBe(false);
   });
 
-  it.each(tuziDirectEndpoints)(
-    'keeps an image submission direct on configured endpoint %s',
-    (baseUrl) => {
-      vi.stubGlobal('location', { hostname: 'opentu.ai' });
-      const context: ProviderProfileSnapshot = {
-        id: 'provider-tuzi',
-        name: 'Tuzi',
-        providerType: 'openai-compatible',
-        baseUrl: `${baseUrl}/v1`,
-        apiKey: 'secret',
-        authType: 'bearer',
-      };
-      const request = {
-        path: '/images/generations',
-        method: 'POST',
-        requestId: 'public-task-id',
-      };
-
-      try {
-        expect(canAttachProviderRequestIdHeader(context, request)).toBe(true);
-
-        const prepared = providerTransport.prepareRequest(context, request);
-        expect(prepared.url).toBe(
-          withTuziClientChannel(`${baseUrl}/v1/images/generations`)
-        );
-        expect(prepared.headers['X-Request-Id']).toBe('public-task-id');
-      } finally {
-        vi.unstubAllGlobals();
-      }
-    }
-  );
-
   it.each(['pr.opentu.ai', 'preview.vercel.app', 'preview.netlify.app'])(
     'keeps image submission direct on deployment %s',
     (hostname) => {
@@ -732,7 +630,7 @@ describe('provider routing', () => {
 
       try {
         const prepared = providerTransport.prepareRequest(
-          tuziTransportContext,
+          openFoxTransportContext,
           {
             path: '/images/generations',
             method: 'POST',
@@ -741,7 +639,7 @@ describe('provider routing', () => {
         );
 
         expect(prepared.url).toBe(
-          withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+          'https://api.aiw520.com/v1/images/generations'
         );
         expect(prepared.headers['X-Request-Id']).toBe(
           'supported-deployment-task-id'
@@ -763,7 +661,7 @@ describe('provider routing', () => {
     try {
       await sendAdapterRequest(
         {
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           operation: 'image',
           apiKey: 'secret',
           authType: 'bearer',
@@ -771,11 +669,11 @@ describe('provider routing', () => {
           fetcher,
           binding: {
             id: 'gpt-image-25-binding',
-            profileId: 'provider-tuzi',
+            profileId: 'provider-openfox',
             modelId: 'gpt-image-2.5',
             operation: 'image',
             protocol: 'openai.images.generations',
-            requestSchema: 'tuzi.image.gpt-generation-json',
+            requestSchema: 'openai.image.basic-json',
             responseSchema: 'openai.image.data',
             submitPath: '/images/generations',
             priority: 900,
@@ -797,7 +695,7 @@ describe('provider routing', () => {
 
       expect(fetcher).toHaveBeenCalledTimes(1);
       expect(fetcher.mock.calls[0]?.[0]).toBe(
-        withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+        'https://api.aiw520.com/v1/images/generations'
       );
       expect(fetcher.mock.calls[0]?.[1]?.headers).toMatchObject({
         Authorization: 'Bearer secret',
@@ -814,12 +712,12 @@ describe('provider routing', () => {
     vi.stubGlobal('location', { hostname: 'opentu.ai' });
 
     try {
-      const prepared = providerTransport.prepareRequest(tuziTransportContext, {
+      const prepared = providerTransport.prepareRequest(openFoxTransportContext, {
         path: '/images/generations',
         method: 'POST',
       });
       expect(prepared.url).toBe(
-        withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+        'https://api.aiw520.com/v1/images/generations'
       );
     } finally {
       vi.unstubAllGlobals();
@@ -835,7 +733,7 @@ describe('provider routing', () => {
 
       try {
         await expect(
-          sendTuzi({
+          sendOpenFox({
             path,
             method: 'POST',
             requestId: 'main-endpoint-task-id',
@@ -848,7 +746,7 @@ describe('provider routing', () => {
 
         expect(fetcher).toHaveBeenCalledTimes(1);
         expect(String(fetcher.mock.calls[0]?.[0])).toBe(
-          withTuziClientChannel(`https://api.tu-zi.com/v1${path}`)
+          `https://api.aiw520.com/v1${path}`
         );
         expect(fetcher.mock.calls[0]?.[1]?.headers).toMatchObject({
           'X-Request-Id': 'main-endpoint-task-id',
@@ -867,7 +765,7 @@ describe('provider routing', () => {
 
     try {
       await expect(
-        sendTuzi({
+        sendOpenFox({
           path: '/v1/images/generations',
           method: 'POST',
           requestId: 'versioned-path-task-id',
@@ -879,7 +777,7 @@ describe('provider routing', () => {
 
       expect(fetcher).toHaveBeenCalledTimes(1);
       expect(String(fetcher.mock.calls[0]?.[0])).toBe(
-        withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+        'https://api.aiw520.com/v1/images/generations'
       );
       expect(fetcher.mock.calls[0]?.[1]?.headers).toMatchObject({
         'X-Request-Id': 'versioned-path-task-id',
@@ -890,13 +788,13 @@ describe('provider routing', () => {
   });
 
   it.each(['/chat/completions', '/audio/speech', '/videos'])(
-    'keeps non-recoverable Tuzi request %s on the configured endpoint',
+    'keeps non-recoverable OpenFox request %s on the configured endpoint',
     (path) => {
       vi.stubGlobal('location', { hostname: 'opentu.ai' });
 
       try {
         const prepared = providerTransport.prepareRequest(
-          tuziTransportContext,
+          openFoxTransportContext,
           {
             path,
             method: 'POST',
@@ -905,7 +803,7 @@ describe('provider routing', () => {
         );
 
         expect(prepared.url).toBe(
-          withTuziClientChannel(`https://api.tu-zi.com/v1${path}`)
+          `https://api.aiw520.com/v1${path}`
         );
         expect(prepared.headers['X-Request-Id']).toBeUndefined();
       } finally {
@@ -918,7 +816,7 @@ describe('provider routing', () => {
     vi.stubGlobal('location', { hostname: 'opentu.ai' });
 
     try {
-      const prepared = providerTransport.prepareRequest(tuziTransportContext, {
+      const prepared = providerTransport.prepareRequest(openFoxTransportContext, {
         path: '/images/generations/result',
         method: 'GET',
         query: { request_id: 'main-endpoint-task-id' },
@@ -926,56 +824,13 @@ describe('provider routing', () => {
       });
 
       expect(prepared.url).toBe(
-        withTuziClientChannel(
-          'https://api.tu-zi.com/v1/images/generations/result?request_id=main-endpoint-task-id'
-        )
+        'https://api.aiw520.com/v1/images/generations/result?request_id=main-endpoint-task-id'
       );
       expect(prepared.headers['X-Request-Id']).toBe('main-endpoint-task-id');
     } finally {
       vi.unstubAllGlobals();
     }
   });
-
-  it('does not mix Request-ID CORS nodes into normal Tuzi fallback routing', () => {
-    const normalOrigins = new Set(
-      TUZI_API_FALLBACK_ENDPOINTS.map(({ url }) => new URL(url).origin)
-    );
-
-    for (const { url } of TUZI_API_REQUEST_ID_CORS_ENDPOINTS) {
-      expect(normalOrigins.has(new URL(url).origin)).toBe(false);
-    }
-  });
-
-  it.each(TUZI_API_REQUEST_ID_CORS_ENDPOINTS)(
-    'keeps Request-ID submission direct on compatible node $url',
-    ({ url }) => {
-      vi.stubGlobal('location', { hostname: 'opentu.ai' });
-      const context: ProviderProfileSnapshot = {
-        id: 'provider-tuzi',
-        name: 'Tuzi',
-        providerType: 'openai-compatible',
-        baseUrl: `${url}/v1`,
-        apiKey: 'secret',
-        authType: 'bearer',
-      };
-      const request = {
-        path: '/images/generations',
-        method: 'POST',
-        requestId: 'compatible-task-id',
-      };
-
-      try {
-        expect(canAttachProviderRequestIdHeader(context, request)).toBe(true);
-        const prepared = providerTransport.prepareRequest(context, request);
-        expect(prepared.url).toBe(
-          withTuziClientChannel(`${url}/v1/images/generations`)
-        );
-        expect(prepared.headers['X-Request-Id']).toBe('compatible-task-id');
-      } finally {
-        vi.unstubAllGlobals();
-      }
-    }
-  );
 
   it.each(['self-hosted.example.com', 'web.opentu.ai', 'share.opentu.ai'])(
     'uses the trusted API contract independently of frontend host %s',
@@ -989,14 +844,14 @@ describe('provider routing', () => {
 
       try {
         expect(
-          canAttachProviderRequestIdHeader(tuziTransportContext, request)
+          canAttachProviderRequestIdHeader(openFoxTransportContext, request)
         ).toBe(true);
         const prepared = providerTransport.prepareRequest(
-          tuziTransportContext,
+          openFoxTransportContext,
           request
         );
         expect(prepared.url).toBe(
-          withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+          'https://api.aiw520.com/v1/images/generations'
         );
         expect(prepared.headers['X-Request-Id']).toBe(
           'unsupported-host-task-id'
@@ -1015,7 +870,7 @@ describe('provider routing', () => {
         .mockRejectedValue(new Error('Failed to fetch'));
 
       await expect(
-        sendRecoverableTuzi({
+        sendOpenFox({
           path,
           method: 'POST',
           requestId: 'single-submit-task-id',
@@ -1028,7 +883,7 @@ describe('provider routing', () => {
 
       expect(fetcher).toHaveBeenCalledTimes(1);
       expect(String(fetcher.mock.calls[0]?.[0])).toBe(
-        withTuziClientChannel(`https://bus.tu-zi.com/v1${path}`)
+        `https://api.aiw520.com/v1${path}`
       );
     }
   );
@@ -1038,7 +893,7 @@ describe('provider routing', () => {
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(networkError);
 
     await expect(
-      sendRecoverableTuzi({
+      sendOpenFox({
         path: '/images/generations',
         method: 'POST',
         requestId: 'disabled-network-recovery',
@@ -1050,11 +905,11 @@ describe('provider routing', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it('does not proxy a main Tuzi image submission when recovery is disabled', () => {
+  it('does not proxy a main OpenFox image submission when recovery is disabled', () => {
     vi.stubGlobal('location', { hostname: 'opentu.ai' });
 
     try {
-      const prepared = providerTransport.prepareRequest(tuziTransportContext, {
+      const prepared = providerTransport.prepareRequest(openFoxTransportContext, {
         path: '/images/generations',
         method: 'POST',
         requestId: 'disabled-main-endpoint-recovery',
@@ -1062,9 +917,9 @@ describe('provider routing', () => {
       });
 
       expect(prepared.url).toBe(
-        withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+        'https://api.aiw520.com/v1/images/generations'
       );
-      expect(prepared.headers['X-Request-Id']).toBeUndefined();
+      expect(prepared.headers['X-Request-Id']).toBe('disabled-main-endpoint-recovery');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1084,7 +939,7 @@ describe('provider routing', () => {
         .mockRejectedValue(new Error(message));
 
       await expect(
-        sendRecoverableTuzi({
+        sendOpenFox({
           path: '/images/generations',
           method: 'POST',
           requestId: 'expanded-network-error-task-id',
@@ -1105,7 +960,7 @@ describe('provider routing', () => {
       const fetcher = vi.fn<typeof fetch>().mockRejectedValue(networkError);
 
       await expect(
-        sendTuzi({
+        sendOpenFox({
           path: '/videos',
           method: 'POST',
           fetcher,
@@ -1121,8 +976,8 @@ describe('provider routing', () => {
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(networkError);
 
     await expect(
-      sendTuzi({
-        path: 'https://apius.tu-zi.com/v1/images/generations',
+      sendOpenFox({
+        path: 'https://api.openfox.vip/v1/images/generations',
         method: 'POST',
         requestId: 'request-id-not-sent',
         fetcher,
@@ -1135,7 +990,7 @@ describe('provider routing', () => {
     );
   });
 
-  it.each(['/images/generations', '/api/v3/images/generations'])(
+  it.each(['/images/generations', '/images/edits'])(
     'marks an interrupted successful image response body from %s as an unknown outcome', async (path) => {
     let emittedPartialBody = false;
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
@@ -1154,9 +1009,8 @@ describe('provider routing', () => {
       )
     );
 
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path,
-      ...(path.startsWith('/api/v3/') ? { baseUrlStrategy: 'trim-v1' as const } : {}),
       method: 'POST',
       requestId: 'body-stream-task-id',
       fetcher,
@@ -1195,7 +1049,7 @@ describe('provider routing', () => {
       )
     );
 
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'large-chunked-body-task-id',
@@ -1219,7 +1073,7 @@ describe('provider routing', () => {
       },
     });
     const cancelBody = spyOnResponseBodyCancel(oversizedResponse);
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'oversized-content-length-task-id',
@@ -1281,7 +1135,7 @@ describe('provider routing', () => {
       )
     );
 
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'disabled-stream-recovery',
@@ -1294,7 +1148,7 @@ describe('provider routing', () => {
   });
 
   it('treats normally closed incomplete JSON as a definite protocol error', async () => {
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'truncated-body-task-id',
@@ -1315,7 +1169,7 @@ describe('provider routing', () => {
   });
 
   it('preserves bracket-prefixed plain text from a custom image response', async () => {
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'plain-text-response-task-id',
@@ -1333,7 +1187,7 @@ describe('provider routing', () => {
   });
 
   it('does not infer a stream interruption from normally closed JSON-like text', async () => {
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'declared-json-response-task-id',
@@ -1351,7 +1205,7 @@ describe('provider routing', () => {
   });
 
   it('preserves a complete malformed JSON response as a protocol error', async () => {
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'malformed-json-task-id',
@@ -1372,7 +1226,7 @@ describe('provider routing', () => {
   });
 
   it('treats normally closed JSON with an unterminated string as a protocol error', async () => {
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'unterminated-string-task-id',
@@ -1393,7 +1247,7 @@ describe('provider routing', () => {
   });
 
   it('does not classify an already consumed response body as an unknown outcome', async () => {
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'consumed-body-task-id',
@@ -1433,7 +1287,7 @@ describe('provider routing', () => {
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     });
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'cancelled-body-task-id',
@@ -1468,7 +1322,7 @@ describe('provider routing', () => {
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     });
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'timed-out-body-task-id',
@@ -1486,7 +1340,7 @@ describe('provider routing', () => {
 
   it('times out while reading a hanging image error response body', async () => {
     const cancelBody = vi.fn();
-    const response = await sendTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'hanging-error-body-task-id',
@@ -1512,7 +1366,7 @@ describe('provider routing', () => {
 
   it('times out a hanging non-recoverable success body without image recovery', async () => {
     const cancelBody = vi.fn();
-    const response = await sendTuzi({
+    const response = await sendOpenFox({
       path: '/chat/completions',
       method: 'POST',
       timeoutMs: 5,
@@ -1537,7 +1391,7 @@ describe('provider routing', () => {
 
   it('cleans up response timeout state when the caller uses a native body reader', async () => {
     let transportSignal: AbortSignal | undefined;
-    const response = await sendTuzi({
+    const response = await sendOpenFox({
       path: '/chat/completions',
       method: 'POST',
       timeoutMs: 5,
@@ -1568,7 +1422,7 @@ describe('provider routing', () => {
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       )
     );
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'ignored-timeout-task-id',
@@ -1608,7 +1462,7 @@ describe('provider routing', () => {
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       )
     );
-    const response = await sendRecoverableTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       requestId: 'ignored-cancellation-task-id',
@@ -1640,7 +1494,7 @@ describe('provider routing', () => {
 
     let thrown: unknown;
     try {
-      await sendRecoverableTuzi({
+      await sendOpenFox({
         path: '/images/generations',
         method: 'POST',
         requestId: 'cancelled-task-id',
@@ -1663,14 +1517,14 @@ describe('provider routing', () => {
       '/v1beta/models/gemini-3-pro-image-preview:generateContent',
     ],
   ])(
-    'does not mark a trusted Tuzi %s network error as an unknown image outcome',
+    'does not mark a trusted OpenFox %s network error as an unknown image outcome',
     async (_label, path) => {
       const networkError = new Error('Failed to fetch');
       const fetcher = vi.fn<typeof fetch>().mockRejectedValue(networkError);
 
       let thrown: unknown;
       try {
-        await sendTuzi({
+        await sendOpenFox({
           path,
           method: 'POST',
           requestId: 'non-image-submission-id',
@@ -1687,14 +1541,14 @@ describe('provider routing', () => {
   );
 
   it.each(['GET', 'HEAD'])(
-    'removes Request ID headers from trusted Tuzi %s requests',
+    'removes Request ID headers from trusted OpenFox %s requests',
     (method) => {
       const prepared = providerTransport.prepareRequest(
         {
-          profileId: 'provider-tuzi',
-          profileName: 'Tuzi',
+          profileId: 'provider-openfox',
+          profileName: 'OpenFox',
           providerType: 'openai-compatible',
-          baseUrl: 'https://bus.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           apiKey: 'secret',
           authType: 'bearer',
           extraHeaders: { 'x-request-id': 'stale-profile-id' },
@@ -1725,7 +1579,7 @@ describe('provider routing', () => {
       const fetcher = vi.fn<typeof fetch>().mockRejectedValue(networkError);
 
       await expect(
-        sendTuzi({
+        sendOpenFox({
           path: '/images/generations/result',
           method,
           requestId: 'get-request-id-that-must-not-change-routing',
@@ -1735,9 +1589,7 @@ describe('provider routing', () => {
 
       expect(fetcher).toHaveBeenCalledTimes(1);
       expect(String(fetcher.mock.calls[0]?.[0])).toBe(
-        withTuziClientChannel(
-          'https://api.tu-zi.com/v1/images/generations/result'
-        )
+        'https://api.aiw520.com/v1/images/generations/result'
       );
       const headers = new Headers(fetcher.mock.calls[0]?.[1]?.headers);
       expect(headers.get('X-Request-Id')).toBe(
@@ -1749,15 +1601,15 @@ describe('provider routing', () => {
   it('does not leak Request ID to an absolute third-party path', () => {
     const prepared = providerTransport.prepareRequest(
       {
-        profileId: 'provider-tuzi',
-        profileName: 'Tuzi',
+        profileId: 'provider-openfox',
+        profileName: 'OpenFox',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'secret',
         authType: 'bearer',
         extraHeaders: {
           'x-request-id': 'stale-profile-request-id',
-          'X-Tuzi-Profile': 'must-not-leak',
+          'X-Private-Profile': 'must-not-leak',
         },
       },
       {
@@ -1776,16 +1628,16 @@ describe('provider routing', () => {
       )
     ).toBe(false);
     expect(prepared.headers.Authorization).toBeUndefined();
-    expect(prepared.headers['X-Tuzi-Profile']).toBeUndefined();
+    expect(prepared.headers['X-Private-Profile']).toBeUndefined();
   });
 
-  it('does not leak Tuzi query credentials to an absolute third-party path', () => {
+  it('does not leak OpenFox query credentials to an absolute third-party path', () => {
     const prepared = providerTransport.prepareRequest(
       {
-        profileId: 'provider-tuzi-query',
-        profileName: 'Tuzi Query',
+        profileId: 'provider-openfox-query',
+        profileName: 'OpenFox Query',
         providerType: 'custom',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'secret-query-key',
         authType: 'query',
       },
@@ -1801,29 +1653,29 @@ describe('provider routing', () => {
     expect(prepared.url).not.toContain('secret-query-key');
   });
 
-  it('does not leak Tuzi credentials to a different trusted absolute origin', () => {
+  it('does not leak OpenFox credentials to a different trusted absolute origin', () => {
     const prepared = providerTransport.prepareRequest(
       {
-        profileId: 'provider-tuzi',
-        profileName: 'Tuzi',
+        profileId: 'provider-openfox',
+        profileName: 'OpenFox',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'secret',
         authType: 'bearer',
-        extraHeaders: { 'X-Tuzi-Profile': 'private-profile-header' },
+        extraHeaders: { 'X-Private-Profile': 'private-profile-header' },
       },
       {
-        path: 'https://apius.tu-zi.com/v1/images/generations',
+        path: 'https://api.openfox.vip/v1/images/generations',
         method: 'POST',
         requestId: 'cross-origin-request-id',
       }
     );
 
     expect(prepared.url).toBe(
-      withTuziClientChannel('https://apius.tu-zi.com/v1/images/generations')
+      'https://api.openfox.vip/v1/images/generations'
     );
     expect(prepared.headers.Authorization).toBeUndefined();
-    expect(prepared.headers['X-Tuzi-Profile']).toBeUndefined();
+    expect(prepared.headers['X-Private-Profile']).toBeUndefined();
     expect(prepared.headers['X-Request-Id']).toBeUndefined();
   });
 
@@ -1839,24 +1691,24 @@ describe('provider routing', () => {
     expect(canAttachProviderRequestIdHeader(context, request)).toBe(true);
   });
 
-  it('does not leak Tuzi query credentials to a different trusted absolute origin', () => {
+  it('does not leak OpenFox query credentials to a different trusted absolute origin', () => {
     const prepared = providerTransport.prepareRequest(
       {
-        profileId: 'provider-tuzi-query',
-        profileName: 'Tuzi Query',
+        profileId: 'provider-openfox-query',
+        profileName: 'OpenFox Query',
         providerType: 'custom',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'secret-query-key',
         authType: 'query',
       },
       {
-        path: 'https://apius.tu-zi.com/v1/images/generations',
+        path: 'https://api.openfox.vip/v1/images/generations',
         method: 'POST',
       }
     );
 
     expect(prepared.url).toBe(
-      withTuziClientChannel('https://apius.tu-zi.com/v1/images/generations')
+      'https://api.openfox.vip/v1/images/generations'
     );
     expect(prepared.url).not.toContain('secret-query-key');
   });
@@ -1985,7 +1837,7 @@ describe('provider routing', () => {
         profileId: 'provider-b',
         profileName: 'Provider B',
         providerType: 'gemini-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1/',
+        baseUrl: 'https://api.aiw520.com/v1/',
         apiKey: 'secret',
         authType: 'query',
       },
@@ -1996,9 +1848,7 @@ describe('provider routing', () => {
     );
 
     expect(prepared.url).toBe(
-      withTuziClientChannel(
-        'https://api.tu-zi.com/v1beta/models/test:generateContent?key=secret'
-      )
+      'https://api.aiw520.com/v1beta/models/test:generateContent?key=secret'
     );
   });
 
@@ -2009,7 +1859,7 @@ describe('provider routing', () => {
       })
     );
 
-    const response = await sendTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       method: 'POST',
       body: '{}',
@@ -2020,167 +1870,6 @@ describe('provider routing', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it('supports disabling even pre-acceptance POST failover for layer recovery', async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-      Response.json(
-        {},
-        {
-          status: 429,
-          headers: {
-            'X-Tuzi-Request-Accepted': 'false',
-            'X-Tuzi-Request-Retryable': 'true',
-          },
-        }
-      )
-    );
-    const response = await sendTuzi({
-      path: '/api/v3/images/generations',
-      baseUrlStrategy: 'trim-v1',
-      method: 'POST',
-      requestId: 'layer-recovery',
-      body: '{}',
-      allowImageSubmissionRetry: false,
-      fetcher,
-    });
-    expect(response.status).toBe(429);
-    expect(fetcher).toHaveBeenCalledOnce();
-    expect(
-      new Headers(fetcher.mock.calls[0][1]?.headers).get('X-Request-Id')
-    ).toBe('layer-recovery');
-  });
-
-  it('switches nodes only when the API explicitly reports the image POST was not accepted', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        Response.json({
-          data: {
-            api_address_list: [
-              { url: 'https://api.tu-zi.com' },
-              { url: 'https://apius.tu-zi.com' },
-            ],
-          },
-        })
-      )
-    );
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        Response.json(
-          { accepted: false, retryable: true },
-          {
-            status: 429,
-            headers: {
-              'X-Tuzi-Request-Accepted': 'false',
-              'X-Tuzi-Request-Retryable': 'true',
-            },
-          }
-        )
-      )
-      .mockResolvedValueOnce(
-        Response.json({
-          data: [{ url: 'https://images.example.com/result.png' }],
-        })
-      );
-
-    const response = await sendTuzi({
-      path: '/images/generations',
-      method: 'POST',
-      requestId: 'shared-request-id',
-      body: '{}',
-      fetcher,
-    });
-
-    expect(response.ok).toBe(true);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual(
-      [
-        'https://api.tu-zi.com/v1/images/generations',
-        'https://apius.tu-zi.com/v1/images/generations',
-      ].map((url) => withTuziClientChannel(url))
-    );
-    for (const [, init] of fetcher.mock.calls) {
-      expect(new Headers(init?.headers).get('X-Request-Id')).toBe(
-        'shared-request-id'
-      );
-    }
-  });
-
-  it('replays an explicitly rejected image POST on at most one trusted fallback', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        Response.json({
-          data: {
-            api_address_list: [
-              { url: 'https://api.tu-zi.com' },
-              { url: 'https://apius.tu-zi.com' },
-              { url: 'https://apicdn.tu-zi.com' },
-            ],
-          },
-        })
-      )
-    );
-    const retryableResponse = () =>
-      Response.json(
-        { accepted: false, retryable: true },
-        {
-          status: 429,
-          headers: {
-            'X-Tuzi-Request-Accepted': 'false',
-            'X-Tuzi-Request-Retryable': 'true',
-          },
-        }
-      );
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(retryableResponse())
-      .mockResolvedValueOnce(retryableResponse());
-
-    const response = await sendTuzi({
-      path: '/images/generations',
-      method: 'POST',
-      requestId: 'single-fallback-request-id',
-      body: '{}',
-      fetcher,
-    });
-
-    expect(response.status).toBe(429);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual(
-      [
-        'https://api.tu-zi.com/v1/images/generations',
-        'https://apius.tu-zi.com/v1/images/generations',
-      ].map((url) => withTuziClientChannel(url))
-    );
-  });
-
-  it.each([
-    new Response('{}', { status: 429 }),
-    new Response('{}', {
-      status: 429,
-      headers: { 'X-Tuzi-Request-Retryable': 'true' },
-    }),
-  ])(
-    'does not switch nodes without the complete retry contract',
-    async (firstResponse) => {
-      const fetcher = vi
-        .fn<typeof fetch>()
-        .mockResolvedValueOnce(firstResponse);
-
-      const response = await sendTuzi({
-        path: '/images/generations',
-        method: 'POST',
-        requestId: 'strict-contract-id',
-        body: '{}',
-        fetcher,
-      });
-
-      expect(response.status).toBe(429);
-      expect(fetcher).toHaveBeenCalledTimes(1);
-    }
-  );
-
   it('returns a direct provider HTML response without switching endpoints', async () => {
     vi.stubGlobal('location', { hostname: 'opentu.ai' });
     vi.stubGlobal(
@@ -2189,8 +1878,8 @@ describe('provider routing', () => {
         Response.json({
           data: {
             api_address_list: [
-              { url: 'https://api.tu-zi.com' },
-              { url: 'https://apius.tu-zi.com' },
+              { url: 'https://api.aiw520.com' },
+              { url: 'https://api.openfox.vip' },
             ],
           },
         })
@@ -2209,10 +1898,10 @@ describe('provider routing', () => {
     try {
       const response = await providerTransport.send(
         {
-          profileId: 'provider-tuzi',
-          profileName: 'Tuzi',
+          profileId: 'provider-openfox',
+          profileName: 'OpenFox',
           providerType: 'openai-compatible',
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           apiKey: 'secret',
           authType: 'bearer',
         },
@@ -2228,22 +1917,22 @@ describe('provider routing', () => {
       expect(response.headers.get('Content-Type')).toContain('text/html');
       expect(fetcher).toHaveBeenCalledTimes(1);
       expect(String(fetcher.mock.calls[0]?.[0])).toBe(
-        withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+        'https://api.aiw520.com/v1/images/generations'
       );
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('returns deterministic model_not_found responses without switching Tuzi endpoints', async () => {
+  it('returns deterministic model_not_found responses without switching OpenFox endpoints', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
         Response.json({
           data: {
             api_address_list: [
-              { url: 'https://api.tu-zi.com' },
-              { url: 'https://apius.tu-zi.com' },
+              { url: 'https://api.aiw520.com' },
+              { url: 'https://api.openfox.vip' },
             ],
           },
         })
@@ -2263,7 +1952,7 @@ describe('provider routing', () => {
     );
 
     try {
-      const response = await sendTuzi({
+      const response = await sendOpenFox({
         path: '/images/generations',
         method: 'POST',
         body: '{}',
@@ -2279,12 +1968,12 @@ describe('provider routing', () => {
 
   it('does not replay an image POST after remote protocol termination', async () => {
     const networkError = new Error(
-      'UpstreamRemoteProtocolError: <ConnectionTerminated error_code:ErrorCodes.NO_ERROR, last_stream_id:1, additional_data:None> | cause=RemoteProtocolError: <ConnectionTerminated error_code:ErrorCodes.NO_ERROR, last_stream_id:1, additional_data:None> | channel=CH#18 兔子 | url=https://api.tu-zi.com | body=2198889bytes | send_took=59866ms | active_upstream=2 | elapsed=61101ms'
+      'UpstreamRemoteProtocolError: <ConnectionTerminated error_code:ErrorCodes.NO_ERROR, last_stream_id:1, additional_data:None> | cause=RemoteProtocolError: <ConnectionTerminated error_code:ErrorCodes.NO_ERROR, last_stream_id:1, additional_data:None> | channel=CH#18 | url=https://api.aiw520.com | body=2198889bytes | send_took=59866ms | active_upstream=2 | elapsed=61101ms'
     );
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(networkError);
 
     await expect(
-      sendTuzi({
+      sendOpenFox({
         path: '/images/generations',
         method: 'POST',
         body: '{}',
@@ -2302,7 +1991,7 @@ describe('provider routing', () => {
     );
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(notFoundResponse);
 
-    const response = await sendTuzi({
+    const response = await sendOpenFox({
       path: '/images/generations',
       baseUrlStrategy: 'ensure-v1',
       method: 'POST',
@@ -2315,35 +2004,8 @@ describe('provider routing', () => {
     expect(response.status).toBe(404);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(String(fetcher.mock.calls[0]?.[0])).toBe(
-      withTuziClientChannel('https://api.tu-zi.com/v1/images/generations')
+      'https://api.aiw520.com/v1/images/generations'
     );
-  });
-
-  it('treats trusted Tuzi alternate domains as Tuzi GPT Image providers', () => {
-    const model: ModelConfig = {
-      id: 'gpt-image-2',
-      label: 'GPT Image 2',
-      type: 'image',
-      vendor: ModelVendor.GPT,
-    };
-
-    const bindings = inferBindingsForProviderModel(
-      {
-        id: 'provider-tuzi-alt',
-        name: 'Tuzi Alternate',
-        providerType: 'openai-compatible',
-        baseUrl: 'https://api.ourzhishi.top/v1',
-        apiKey: 'secret',
-        authType: 'bearer',
-        imageApiCompatibility: 'auto',
-      },
-      model
-    );
-
-    expect(bindings.map((binding) => binding.requestSchema)).toEqual([
-      'tuzi.image.gpt-generation-json',
-      'tuzi.image.gpt-edit-json',
-    ]);
   });
 
   it('infers different bindings for the same model across provider types', () => {
@@ -2410,18 +2072,6 @@ describe('provider routing', () => {
       },
       model
     );
-    const tuziBindings = inferBindingsForProviderModel(
-      {
-        id: 'provider-tuzi',
-        name: 'Tuzi',
-        providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
-        apiKey: 'tuzi-key',
-        authType: 'bearer',
-        imageApiCompatibility: 'auto',
-      },
-      model
-    );
     const genericBindings = inferBindingsForProviderModel(
       {
         id: 'provider-generic',
@@ -2451,64 +2101,17 @@ describe('provider routing', () => {
       imageApiCompatibility: 'auto',
       resolvedImageApiCompatibility: 'openai-gpt-image',
     });
-    expect(tuziBindings.map((binding) => binding.requestSchema)).toEqual([
-      'tuzi.image.gpt-generation-json',
-      'tuzi.image.gpt-edit-json',
-    ]);
-    expect(tuziBindings[1]?.protocol).toBe('openai.images.generations');
-    expect(tuziBindings[1]?.submitPath).toBe('/images/generations');
-    expect(tuziBindings[0]?.metadata?.image).toMatchObject({
-      action: 'generation',
-      imageApiCompatibility: 'auto',
-      resolvedImageApiCompatibility: 'tuzi-gpt-image',
-    });
-    expect(tuziBindings[1]?.metadata?.image).toMatchObject({
-      action: 'edit',
-      maxImageCount: 16,
-      supportsMask: false,
-      imageApiCompatibility: 'auto',
-      resolvedImageApiCompatibility: 'tuzi-gpt-image',
-    });
     expect(genericBindings[0]?.requestSchema).toBe(
       'openai.image.gpt-generation-json'
     );
   });
 
-  it('routes Tuzi Seedream 5.5 through the native v3 image endpoint', () => {
-    const bindings = inferBindingsForProviderModel(
-      {
-        id: 'provider-tuzi',
-        name: 'Tuzi',
-        providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
-        apiKey: 'tuzi-key',
-        authType: 'bearer',
-      },
-      {
-        id: SEEDREAM_55_MODEL_ID,
-        label: 'Seedream 5.5',
-        type: 'image',
-        vendor: ModelVendor.DOUBAO,
-        tags: ['seedream'],
-      }
-    );
-
-    expect(bindings).toContainEqual(
-      expect.objectContaining({
-        protocol: 'openai.images.generations',
-        requestSchema: 'openai.image.seedream-json',
-        submitPath: '/api/v3/images/generations',
-        baseUrlStrategy: 'trim-v1',
-      })
-    );
-  });
-
-  it('routes tuzi gemini image models through generateContent', () => {
+  it('routes Gemini image models through generateContent', () => {
     const profile = {
       id: 'provider-b',
       name: 'Provider B',
       providerType: 'gemini-compatible' as const,
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
       apiKey: 'key-b',
       authType: 'query' as const,
     };
@@ -2569,38 +2172,12 @@ describe('provider routing', () => {
     });
   });
 
-  it('routes Nano Banana 2.1 on Tuzi to the exact Google generateContent path', () => {
-    const profile = {
-      id: 'provider-tuzi-nb21',
-      name: 'Tuzi',
-      providerType: 'openai-compatible' as const,
-      baseUrl: 'https://api.tu-zi.com/v1',
-      apiKey: 'key',
-      authType: 'bearer' as const,
-    };
-    const model: ModelConfig = {
-      id: 'gemini-nano-banana-2.1',
-      label: 'Nano Banana 2.1',
-      type: 'image',
-      vendor: ModelVendor.GEMINI,
-    };
-    const bindings = inferBindingsForProviderModel(profile, model);
-    expect(bindings).toHaveLength(1);
-    expect(
-      bindings.find((binding) => binding.protocol === 'google.generateContent')
-    ).toMatchObject({
-      protocol: 'google.generateContent',
-      submitPath: '/v1beta/models/{model}:generateContent',
-      baseUrlStrategy: 'trim-v1',
-    });
-  });
-
-  it('keeps third-party tuzi gemini image models on generateContent', () => {
+  it('keeps third-party Gemini image models on generateContent', () => {
     const profile = {
       id: 'provider-c',
       name: 'Provider C',
       providerType: 'gemini-compatible' as const,
-      baseUrl: 'https://business.tu-zi.com/v1',
+      baseUrl: 'https://custom.example.test/v1',
       apiKey: 'key-c',
       authType: 'bearer' as const,
     };
@@ -2635,44 +2212,12 @@ describe('provider routing', () => {
     );
   });
 
-  it('routes business tuzi GPT Image models with Tuzi compatibility in auto mode', () => {
-    const model: ModelConfig = {
-      id: 'gpt-image-2',
-      label: 'GPT Image 2',
-      type: 'image',
-      vendor: ModelVendor.GPT,
-    };
-
-    const bindings = inferBindingsForProviderModel(
-      {
-        id: 'provider-business',
-        name: 'Business',
-        providerType: 'openai-compatible',
-        baseUrl: 'https://business.tu-zi.com/v1',
-        apiKey: 'business-key',
-        authType: 'bearer',
-        imageApiCompatibility: 'auto',
-      },
-      model
-    );
-
-    expect(bindings.map((binding) => binding.requestSchema)).toEqual([
-      'tuzi.image.gpt-generation-json',
-      'tuzi.image.gpt-edit-json',
-    ]);
-    expect(bindings[1]?.submitPath).toBe('/images/generations');
-    expect(bindings[0]?.metadata?.image).toMatchObject({
-      imageApiCompatibility: 'auto',
-      resolvedImageApiCompatibility: 'tuzi-gpt-image',
-    });
-  });
-
-  it('keeps discovered generateContent bindings below template image bindings for tuzi-gpt-image endpoints', () => {
+  it('prefers a discovered generateContent endpoint for a compatible Gemini image model', () => {
     const profile = {
       id: 'provider-b',
       name: 'Provider B',
       providerType: 'openai-compatible' as const,
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
       apiKey: 'key-b',
       authType: 'bearer' as const,
     };
@@ -2705,19 +2250,19 @@ describe('provider routing', () => {
     expect(bindings.map((binding) => binding.protocol)).toContain(
       'google.generateContent'
     );
-    expect(plan.binding.protocol).toBe('openai.images.generations');
-    expect(plan.binding.submitPath).toBe('/images/generations');
+    expect(plan.binding.protocol).toBe('google.generateContent');
+    expect(plan.binding.submitPath).toContain(':generateContent');
   });
 
   it('does not infer discovered official GPT edit bindings for non-official compatibility profiles', () => {
     const profile = {
-      id: 'provider-tuzi',
-      name: 'Provider Tuzi',
+      id: 'provider-openfox',
+      name: 'Provider OpenFox',
       providerType: 'openai-compatible' as const,
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
       apiKey: 'key-b',
       authType: 'bearer' as const,
-      imageApiCompatibility: 'tuzi-gpt-image' as const,
+      imageApiCompatibility: 'openai-compatible-basic' as const,
     };
     const model: ModelConfig = {
       id: 'gpt-image-2',
@@ -2733,10 +2278,8 @@ describe('provider routing', () => {
     });
 
     expect(bindings.map((binding) => binding.requestSchema)).toEqual([
-      'tuzi.image.gpt-generation-json',
-      'tuzi.image.gpt-edit-json',
+      'openai.image.basic-json',
     ]);
-    expect(bindings[1]?.submitPath).toBe('/images/generations');
   });
 
   it('prefers pricing async-image /v1/videos binding for image models', () => {
@@ -2744,7 +2287,7 @@ describe('provider routing', () => {
       id: 'provider-business',
       name: 'Business Provider',
       providerType: 'openai-compatible' as const,
-      baseUrl: 'https://test-business.tu-zi.com/v1',
+      baseUrl: 'https://async.example.com/v1',
       apiKey: 'key-a',
       authType: 'bearer' as const,
       preferAsyncImageEndpoint: true,
@@ -2795,7 +2338,7 @@ describe('provider routing', () => {
       id: 'provider-business',
       name: 'Business Provider',
       providerType: 'openai-compatible' as const,
-      baseUrl: 'https://test-business.tu-zi.com/v1',
+      baseUrl: 'https://async.example.com/v1',
       apiKey: 'key-a',
       authType: 'bearer' as const,
       preferAsyncImageEndpoint: true,
@@ -2842,7 +2385,7 @@ describe('provider routing', () => {
       id: 'provider-business',
       name: 'Business Provider',
       providerType: 'openai-compatible' as const,
-      baseUrl: 'https://test-business.tu-zi.com/v1',
+      baseUrl: 'https://async.example.com/v1',
       apiKey: 'key-a',
       authType: 'bearer' as const,
       preferAsyncImageEndpoint: true,
@@ -2882,7 +2425,7 @@ describe('provider routing', () => {
       id: 'provider-business',
       name: 'Business Provider',
       providerType: 'openai-compatible' as const,
-      baseUrl: 'https://test-business.tu-zi.com/v1',
+      baseUrl: 'https://async.example.com/v1',
       apiKey: 'key-a',
       authType: 'bearer' as const,
       preferAsyncImageEndpoint: true,
@@ -2922,7 +2465,7 @@ describe('provider routing', () => {
       id: 'provider-business',
       name: 'Business Provider',
       providerType: 'openai-compatible' as const,
-      baseUrl: 'https://test-business.tu-zi.com/v1',
+      baseUrl: 'https://async.example.com/v1',
       apiKey: 'key-a',
       authType: 'bearer' as const,
       preferAsyncImageEndpoint: true,
@@ -3092,7 +2635,7 @@ describe('provider routing', () => {
         id: 'provider-a',
         name: 'Provider A',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'key-a',
         authType: 'bearer',
       },
@@ -3105,7 +2648,7 @@ describe('provider routing', () => {
       }
     );
 
-    expect(binding?.protocol).toBe('tuzi.suno.music');
+    expect(binding?.protocol).toBe('suno.music');
     expect(binding?.submitPath).toBe('/suno/submit/music');
     expect(binding?.pollPathTemplate).toBe('/suno/fetch/{taskId}');
     expect(binding?.baseUrlStrategy).toBe('trim-v1');
@@ -3128,7 +2671,7 @@ describe('provider routing', () => {
         id: 'provider-kling',
         name: 'Kling Provider',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://kling.example.com/v1',
         apiKey: 'key-a',
         authType: 'bearer',
       },
@@ -3174,7 +2717,7 @@ describe('provider routing', () => {
         id: 'provider-kling',
         name: 'Kling Provider',
         providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'key-a',
         authType: 'bearer',
       },
@@ -3215,34 +2758,6 @@ describe('provider routing', () => {
     expect(binding?.protocol).toBe('google.generateContent');
     expect(supportsTextBindingImageInput(binding)).toBe(true);
     expect(getTextBindingMaxImageCount(binding)).toBe(6);
-  });
-
-  it('routes tuzi gemini text models through google generateContent', () => {
-    const bindings = inferBindingsForProviderModel(
-      {
-        id: 'provider-tuzi',
-        name: 'Tuzi Provider',
-        providerType: 'openai-compatible',
-        baseUrl: 'https://api.tu-zi.com/v1',
-        apiKey: 'key',
-        authType: 'bearer',
-      },
-      {
-        id: 'gemini-3.1-pro-preview-thinking',
-        label: 'Gemini 3.1 Pro Preview Thinking',
-        type: 'text',
-        vendor: ModelVendor.GOOGLE,
-      }
-    );
-
-    expect(bindings[0]?.protocol).toBe('google.generateContent');
-    expect(bindings[0]?.requestSchema).toBe(
-      'google.generate-content.chat-basic'
-    );
-    expect(bindings[0]?.baseUrlStrategy).toBe('trim-v1');
-    expect(
-      bindings.some((binding) => binding.protocol === 'openai.chat.completions')
-    ).toBe(true);
   });
 
   it('defaults openai chat bindings to image-capable input mode', () => {

@@ -86,7 +86,7 @@ const PATH_PATTERNS: PathPattern[] = [
     test: (p, endpoint) => SUNO_NATIVE_ACTIONS.some((action) => !action.legacy && action.path === p && (endpoint.method || 'POST').toUpperCase() === action.method),
     hint: (p) => {
       const action = SUNO_NATIVE_ACTIONS.find((item) => item.path === p);
-      return { protocol: 'tuzi.suno.native', requestSchema: 'tuzi.suno.native.submit', responseSchema: 'tuzi.suno.native.task',
+      return { protocol: 'suno.native', requestSchema: 'suno.native.submit', responseSchema: 'suno.native.task',
         submitPath: p, pollPathTemplate: action?.pollPath ? `${action.pollPath}?taskId={taskId}` : undefined, baseUrlStrategy: 'trim-v1' };
     },
   },
@@ -94,9 +94,9 @@ const PATH_PATTERNS: PathPattern[] = [
   {
     test: (p, endpoint) => /^\/suno\/v2\/[^/]+$/i.test(p) && isPostEndpoint(endpoint),
     hint: (p) => ({
-      protocol: 'tuzi.suno.v2',
-      requestSchema: 'tuzi.suno.v2.submit',
-      responseSchema: 'tuzi.suno.v2.task',
+      protocol: 'suno.v2',
+      requestSchema: 'suno.v2.submit',
+      responseSchema: 'suno.v2.task',
       submitPath: p,
       pollPathTemplate: '/suno/v2/fetch/{taskId}',
       baseUrlStrategy: 'trim-v1',
@@ -106,9 +106,9 @@ const PATH_PATTERNS: PathPattern[] = [
   {
     test: (p) => /\/suno\//i.test(p) && !/\/suno\/(?:v2|api)\//i.test(p),
     hint: () => ({
-      protocol: 'tuzi.suno.music',
-      requestSchema: 'tuzi.suno.music.submit',
-      responseSchema: 'tuzi.suno.task',
+      protocol: 'suno.music',
+      requestSchema: 'suno.music.submit',
+      responseSchema: 'suno.task',
       submitPath: '/suno/submit/music',
       pollPathTemplate: '/suno/fetch/{taskId}',
       baseUrlStrategy: 'trim-v1',

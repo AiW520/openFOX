@@ -8,9 +8,8 @@ import {
   shouldUseBoundTargetForSubmission,
 } from './target-bound-taskbar-state';
 import {
-  buildTuziGPTImageEditFormData,
-  getTuziGPTImageRequestPath,
-} from '../../services/model-adapters/tuzi-gpt-image-adapter';
+  buildGPTImageEditFormData,
+} from '../../services/model-adapters/gpt-image-adapter';
 
 const { readMask } = vi.hoisted(() => ({ readMask: vi.fn() }));
 vi.mock('../../utils/selection-utils', () => ({ getImageMaskEditForAI: readMask }));
@@ -35,8 +34,7 @@ describe('prepareImageMaskSubmission', () => {
       maskImage: prepared.maskEdit?.maskImage,
     };
     expect(readMask).toHaveBeenCalledWith(board, 'left-cup');
-    expect(getTuziGPTImageRequestPath(request)).toBe('/images/edits');
-    const form = await buildTuziGPTImageEditFormData(request);
+    const form = await buildGPTImageEditFormData(request);
     expect(form.getAll('image[]')).toHaveLength(1);
     expect(form.get('mask')).toBeInstanceOf(Blob);
     expect(content[0].url).toBe('/source.png');

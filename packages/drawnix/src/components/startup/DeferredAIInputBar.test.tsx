@@ -11,11 +11,6 @@ vi.mock('../../contexts/WorkflowContext', () => ({
   WorkflowProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-vi.mock('../../contexts/ModelHealthContext', () => ({
-  ModelHealthProvider: ({ children }: { children: React.ReactNode }) =>
-    children,
-}));
-
 vi.mock('../ai-input-bar/AIInputBar', () => ({
   AIInputBar: mocks.aiInputBar,
 }));

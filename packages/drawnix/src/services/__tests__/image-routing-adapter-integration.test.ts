@@ -10,7 +10,6 @@ import {
   resolveAdapterForInvocation,
 } from '../model-adapters/registry';
 import { seedreamImageAdapter } from '../model-adapters/seedream-adapter';
-import { tuziGPTImageAdapter } from '../model-adapters/tuzi-gpt-image-adapter';
 import type { ImageModelAdapter } from '../model-adapters/types';
 import {
   IMAGE_SUBMISSION_OUTCOME_UNKNOWN_CODE,
@@ -39,12 +38,12 @@ const openaiProfile: ProviderProfileSnapshot = {
   imageApiCompatibility: 'auto',
 };
 
-const tuziProfile: ProviderProfileSnapshot = {
-  id: 'tuzi',
-  name: 'Tuzi',
+const compatibleProfile: ProviderProfileSnapshot = {
+  id: 'compatible',
+  name: 'Compatible',
   providerType: 'openai-compatible',
-  baseUrl: 'https://api.tu-zi.com/v1',
-  apiKey: 'tuzi-key',
+  baseUrl: 'https://api.aiw520.com/v1',
+  apiKey: 'compatible-key',
   authType: 'bearer',
   imageApiCompatibility: 'auto',
 };
@@ -81,7 +80,6 @@ describe('image routing to default registered adapters', () => {
   beforeEach(() => {
     clearModelAdapters();
     registerModelAdapter(gptImageAdapter);
-    registerModelAdapter(tuziGPTImageAdapter);
     registerModelAdapter(defaultBasicImageAdapter);
     registerModelAdapter(mjImageAdapter);
     registerModelAdapter(fluxImageAdapter);
@@ -106,24 +104,6 @@ describe('image routing to default registered adapters', () => {
     );
   });
 
-  it.each(['gpt-image2-vip', 'gpt-image2', 'image-2.5'])(
-    'routes the GPT Image 2 alias %s to the Tuzi adapter',
-    (modelId) => {
-      const binding = firstImageBinding(tuziProfile, {
-        id: modelId,
-        label: modelId,
-        type: 'image',
-        vendor: ModelVendor.GPT,
-      });
-
-      expect(binding.modelId).toBe(modelId);
-      expect(binding.requestSchema).toBe('tuzi.image.gpt-generation-json');
-      expect(resolveAdapterForBinding(binding, 'image')?.id).toBe(
-        'tuzi-gpt-image-adapter'
-      );
-    }
-  );
-
   it('routes official GPT Image edit schema to the dedicated adapter', () => {
     const binding = imageBindingBySchema(
       openaiProfile,
@@ -143,236 +123,7 @@ describe('image routing to default registered adapters', () => {
     );
   });
 
-  it('routes Tuzi GPT Image compatibility to the dedicated adapter', () => {
-    const binding = firstImageBinding(tuziProfile, {
-      id: 'gpt-image-2',
-      label: 'GPT Image 2',
-      type: 'image',
-      vendor: ModelVendor.GPT,
-    });
-
-    expect(binding.requestSchema).toBe('tuzi.image.gpt-generation-json');
-    expect(resolveAdapterForBinding(binding, 'image')?.id).toBe(
-      'tuzi-gpt-image-adapter'
-    );
-  });
-
-  it('executes legacy versioned Tuzi image bindings without duplicating /v1', async () => {
-    const fetcher = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            data: [
-              {
-                url: 'https://example.com/generated.png',
-                width: 1024,
-                height: 1024,
-              },
-            ],
-          }),
-          {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          }
-        )
-    );
-
-    const result = await tuziGPTImageAdapter.generateImage(
-      {
-        baseUrl: 'https://api.tu-zi.com/v1',
-        apiKey: 'test-key',
-        authType: 'bearer',
-        fetcher,
-        binding: {
-          id: 'legacy-versioned-binding',
-          profileId: 'tuzi',
-          modelId: 'gpt-image-2',
-          operation: 'image',
-          protocol: 'openai.images.generations',
-          requestSchema: 'tuzi.image.gpt-generation-json',
-          responseSchema: 'openai.image.data',
-          submitPath: '/v1/images/generations',
-          priority: 320,
-          confidence: 'high',
-          source: 'manual',
-        },
-      },
-      {
-        model: 'gpt-image-2',
-        prompt: 'Draw a clean product photo',
-      }
-    );
-
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(fetcher.mock.calls[0]?.[0]).toBe(
-      'https://api.tu-zi.com/v1/images/generations?ch=2'
-    );
-    expect(result.url).toBe('https://example.com/generated.png');
-  });
-
-  it('executes Tuzi image requests when endpoint selection stores an origin', async () => {
-    const fetcher = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            data: [
-              {
-                url: 'https://example.com/generated.png',
-                width: 1024,
-                height: 1024,
-              },
-            ],
-          }),
-          {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          }
-        )
-    );
-
-    await tuziGPTImageAdapter.generateImage(
-      {
-        baseUrl: 'https://api.tu-zi.com',
-        apiKey: 'test-key',
-        authType: 'bearer',
-        fetcher,
-        binding: {
-          id: 'origin-binding',
-          profileId: 'tuzi',
-          modelId: 'gpt-image-2',
-          operation: 'image',
-          protocol: 'openai.images.generations',
-          requestSchema: 'tuzi.image.gpt-generation-json',
-          responseSchema: 'openai.image.data',
-          submitPath: '/images/generations',
-          priority: 320,
-          confidence: 'high',
-          source: 'template',
-        },
-      },
-      {
-        model: 'gpt-image-2',
-        prompt: 'Draw a clean product photo',
-      }
-    );
-
-    expect(fetcher.mock.calls[0]?.[0]).toBe(
-      'https://api.tu-zi.com/v1/images/generations?ch=2'
-    );
-  });
-
-  it('repairs legacy image-2 only for Tuzi image routing', () => {
-    const tuziBinding = firstImageBinding(tuziProfile, {
-      id: 'image-2',
-      label: 'Legacy Image 2',
-      type: 'image',
-      vendor: ModelVendor.OTHER,
-      tags: ['runtime', 'manual'],
-    });
-    const openaiBinding = firstImageBinding(openaiProfile, {
-      id: 'image-2',
-      label: 'Third-party Image 2',
-      type: 'image',
-      vendor: ModelVendor.OTHER,
-      tags: ['runtime', 'manual'],
-    });
-
-    expect(tuziBinding.requestSchema).toBe('tuzi.image.gpt-generation-json');
-    expect(resolveAdapterForBinding(tuziBinding, 'image')?.id).toBe(
-      'tuzi-gpt-image-adapter'
-    );
-    expect(openaiBinding.requestSchema).toBe('openai.image.basic-json');
-    expect(resolveAdapterForBinding(openaiBinding, 'image')?.id).toBe(
-      'gemini-image-adapter'
-    );
-  });
-
-  it('routes Tuzi GPT Image edit compatibility to the dedicated adapter', () => {
-    const binding = imageBindingBySchema(
-      tuziProfile,
-      {
-        id: 'gpt-image-2',
-        label: 'GPT Image 2',
-        type: 'image',
-        vendor: ModelVendor.GPT,
-      },
-      'tuzi.image.gpt-edit-json'
-    );
-
-    expect(binding.protocol).toBe('openai.images.generations');
-    expect(binding.submitPath).toBe('/images/generations');
-    expect(resolveAdapterForBinding(binding, 'image')?.id).toBe(
-      'tuzi-gpt-image-adapter'
-    );
-  });
-
-  it('keeps legacy model-only GPT Image requests on the Tuzi GPT adapter', () => {
-    const adapter = resolveAdapterForInvocation('image', 'gpt-image-2', null);
-
-    expect(adapter?.id).toBe('tuzi-gpt-image-adapter');
-  });
-
-  it.each(['/images/generations', '/images/edits'])(
-    'submits a masked Tuzi edit through provider transport despite the %s binding',
-    async (submitPath) => {
-      const binding = imageBindingBySchema(tuziProfile, {
-        id: 'gpt-image-2', label: 'GPT Image 2', type: 'image', vendor: ModelVendor.GPT,
-      }, 'tuzi.image.gpt-edit-json');
-      binding.submitPath = submitPath;
-      const adapter = resolveAdapterForBinding(binding, 'image') as ImageModelAdapter;
-      const controller = new AbortController();
-      const onSubmissionAttempt = vi.fn();
-      const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
-        data: [{ url: 'https://example.com/edited.png', width: 1024, height: 1024 }],
-      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-      const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
-      const result = await adapter.generateImage({
-        baseUrl: 'https://api.tu-zi.com/v1', apiKey: 'test-key', authType: 'bearer',
-        operation: 'image', requestId: 'masked-edit-1', signal: controller.signal,
-        binding, fetcher, onSubmissionAttempt,
-      }, {
-        model: 'gpt-image-2', prompt: 'Replace the masked region',
-        generationMode: 'image_edit', referenceImages: [png], maskImage: png,
-      });
-      expect(onSubmissionAttempt).toHaveBeenCalledOnce();
-      expect(fetcher).toHaveBeenCalledOnce();
-      const [url, init] = fetcher.mock.calls[0];
-      expect(url).toBe('https://api.tu-zi.com/v1/images/edits?ch=2');
-      const headers = new Headers(init?.headers);
-      expect(headers.get('Authorization')).toBe('Bearer test-key');
-      expect(headers.get('X-Request-Id')).toBe('masked-edit-1');
-      expect(headers.has('Content-Type')).toBe(false);
-      expect(init?.signal?.aborted).toBe(false);
-      const form = init?.body as FormData;
-      expect(form).toBeInstanceOf(FormData);
-      expect(form.get('model')).toBe('gpt-image-2');
-      expect(form.getAll('image[]')).toHaveLength(1);
-      expect(form.get('image[]')).toBeInstanceOf(Blob);
-      expect(form.get('mask')).toBeInstanceOf(Blob);
-      expect(result.url).toBe('https://example.com/edited.png');
-    }
-  );
-
-  it('routes the exact Tuzi image-2.5 ID to multipart edits without changing its model ID', async () => {
-    const binding = imageBindingBySchema(tuziProfile, {
-      id: 'image-2.5', label: 'image-2.5', type: 'image', vendor: ModelVendor.GPT,
-    }, 'tuzi.image.gpt-edit-json');
-    const adapter = resolveAdapterForBinding(binding, 'image') as ImageModelAdapter;
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
-      data: [{ url: 'https://example.com/edit.png', width: 1024, height: 1024 }],
-    }), { status: 200 }));
-    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
-    await adapter.generateImage({
-      baseUrl: tuziProfile.baseUrl, apiKey: 'test-key', binding, fetcher,
-    }, { model: 'image-2.5', prompt: 'Edit cup', referenceImages: [png], maskImage: png });
-    expect(adapter.id).toBe('tuzi-gpt-image-adapter');
-    expect(fetcher.mock.calls[0]?.[0]).toBe('https://api.tu-zi.com/v1/images/edits?ch=2');
-    const form = fetcher.mock.calls[0]?.[1]?.body as FormData;
-    expect(form.get('model')).toBe('image-2.5');
-    expect(form.get('mask')).toBeInstanceOf(Blob);
-  });
-
-  it('does not apply the Tuzi image-2.5 alias to another provider', () => {
+  it('does not apply the image-2.5 alias to another provider', () => {
     const binding = firstImageBinding(openaiProfile, {
       id: 'image-2.5', label: 'image-2.5', type: 'image', vendor: ModelVendor.GPT,
     });
@@ -380,7 +131,7 @@ describe('image routing to default registered adapters', () => {
   });
 
   it('keeps generic non-GPT OpenAI-compatible image models on the default adapter', () => {
-    const binding = firstImageBinding(tuziProfile, {
+    const binding = firstImageBinding(compatibleProfile, {
       id: 'qwen-image-2.0',
       label: 'Qwen Image 2.0',
       type: 'image',
@@ -394,12 +145,12 @@ describe('image routing to default registered adapters', () => {
   });
 
   it('routes pricing async-image bindings to the default image adapter', () => {
-    const asyncTuziProfile = {
-      ...tuziProfile,
+    const asyncProfile = {
+      ...compatibleProfile,
       preferAsyncImageEndpoint: true,
     };
     const binding = inferBindingsForProviderModel(
-      asyncTuziProfile,
+      asyncProfile,
       {
         id: 'gemini-3-pro-image-preview-async',
         label: 'Gemini Async Image',
@@ -459,14 +210,13 @@ describe('image routing to default registered adapters', () => {
     ];
 
     cases.forEach(({ model, adapterId }) => {
-      const binding = firstImageBinding(tuziProfile, model);
+      const binding = firstImageBinding(compatibleProfile, model);
       expect(resolveAdapterForBinding(binding, 'image')?.id).toBe(adapterId);
     });
   });
 
   it.each([
     ['GPT Image', gptImageAdapter],
-    ['Tuzi GPT Image', tuziGPTImageAdapter],
   ])(
     'propagates an interrupted %s response as an unknown submission outcome',
     async (_label, adapter) => {
@@ -490,7 +240,7 @@ describe('image routing to default registered adapters', () => {
       await expect(
         adapter.generateImage(
           {
-            baseUrl: 'https://bus.tu-zi.com/v1',
+            baseUrl: 'https://api.aiw520.com/v1',
             apiKey: 'test-key',
             authType: 'bearer',
             operation: 'image',
@@ -532,7 +282,7 @@ describe('image routing to default registered adapters', () => {
     await expect(
       seedreamImageAdapter.generateImage(
         {
-          baseUrl: 'https://bus.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           apiKey: 'test-key',
           authType: 'bearer',
           operation: 'image',

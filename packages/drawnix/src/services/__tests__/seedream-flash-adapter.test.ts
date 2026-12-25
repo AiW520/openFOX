@@ -450,7 +450,7 @@ describe('Seedream Flash transport and results', () => {
   });
 });
 
-describe('Seedream Flash local same-origin response delivery', () => {
+describe('Seedream Flash direct response delivery', () => {
   beforeEach(() => {
     vi.stubEnv('DEV', true);
     vi.stubGlobal('window', { location: new URL('http://localhost:7201') });
@@ -458,15 +458,15 @@ describe('Seedream Flash local same-origin response delivery', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it.each(['http://127.0.0.1:7201', 'http://[::1]:7201'])(
-    'also uses the loopback proxy at %s',
+    'uses the direct API from loopback at %s',
     async (origin) => {
       vi.stubGlobal('window', { location: new URL(origin) });
       const fetcher = vi.fn().mockResolvedValue(success());
       await seedreamFlashImageAdapter.generateImage(
-        { baseUrl: 'https://api.tu-zi.com/v1', fetcher },
+        { baseUrl: 'https://api.aiw520.com/v1', fetcher },
         request
       );
-      expect(new URL(fetcher.mock.calls[0][0]).origin).toBe(origin);
+      expect(new URL(fetcher.mock.calls[0][0]).origin).toBe('https://api.aiw520.com');
       expect(fetcher).toHaveBeenCalledTimes(1);
     }
   );
@@ -476,7 +476,7 @@ describe('Seedream Flash local same-origin response delivery', () => {
       ...profile,
       profileId: profile.id,
       profileName: profile.name,
-      baseUrl: 'https://api.tu-zi.com',
+      baseUrl: 'https://api.aiw520.com',
     };
     for (const [path, method] of [
       ['/v1/images/generations', 'POST'],
@@ -486,7 +486,7 @@ describe('Seedream Flash local same-origin response delivery', () => {
         path,
         method,
       });
-      expect(new URL(prepared.url).origin).toBe('https://api.tu-zi.com');
+      expect(new URL(prepared.url).origin).toBe('https://api.aiw520.com');
       expect(new URL(prepared.url).pathname).toBe(path);
     }
   });
@@ -499,10 +499,10 @@ describe('Seedream Flash local same-origin response delivery', () => {
         profileName: profile.name,
         extraHeaders: { 'X-Provider-Secret': 'custom-secret' },
       },
-      { path: `https://api.tu-zi.com${SEEDREAM_FLASH_PATH}`, method: 'POST' }
+      { path: `https://api.aiw520.com${SEEDREAM_FLASH_PATH}`, method: 'POST' }
     );
     expect(prepared.url).toContain(
-      '/__opentu_tuzi_proxy__/api/api/v3/images/generations'
+      'https://api.aiw520.com/api/v3/images/generations'
     );
     expect(prepared.headers).not.toHaveProperty('Authorization');
     expect(prepared.headers).not.toHaveProperty('X-Provider-Secret');
@@ -515,15 +515,15 @@ describe('Seedream Flash local same-origin response delivery', () => {
         ...profile,
         profileId: profile.id,
         profileName: profile.name,
-        baseUrl: 'https://api.tu-zi.com',
+        baseUrl: 'https://api.aiw520.com',
       },
       { path: SEEDREAM_FLASH_PATH, method: 'POST' }
     );
-    expect(prepared.url).toBe(`https://api.tu-zi.com${SEEDREAM_FLASH_PATH}?ch=0`);
+    expect(prepared.url).toBe(`https://api.aiw520.com${SEEDREAM_FLASH_PATH}`);
   });
 
-  it.each(['https://api.tu-zi.com', 'https://api.tu-zi.com/v1/'])(
-    'reads a generated URL through the fixed local proxy for %s',
+  it.each(['https://api.aiw520.com', 'https://api.aiw520.com/v1/'])(
+    'reads a generated URL directly for %s',
     async (baseUrl) => {
       const fetcher = vi.fn().mockResolvedValue(success());
       const onResponse = vi.fn();
@@ -549,11 +549,10 @@ describe('Seedream Flash local same-origin response delivery', () => {
       expect(fetcher).toHaveBeenCalledTimes(1);
       const [url, init] = fetcher.mock.calls[0];
       expect(url).toBe(
-        'http://localhost:7201/__opentu_tuzi_proxy__/api/api/v3/images/generations?ch=2'
+        'https://api.aiw520.com/api/v3/images/generations'
       );
       expect(init).toMatchObject({
         method: 'POST',
-        credentials: 'omit',
         headers: {
           Authorization: 'Bearer test-only-key',
           'Content-Type': 'application/json',
@@ -573,7 +572,7 @@ describe('Seedream Flash local same-origin response delivery', () => {
     }
   );
 
-  it('reads inline image bytes through the same proxy', async () => {
+  it('reads inline image bytes directly', async () => {
     const fetcher = vi
       .fn()
       .mockResolvedValue(
@@ -581,7 +580,7 @@ describe('Seedream Flash local same-origin response delivery', () => {
       );
     const result = await seedreamFlashImageAdapter.generateImage(
       {
-        baseUrl: 'https://api.tu-zi.com/v1',
+        baseUrl: 'https://api.aiw520.com/v1',
         apiKey: 'test-only-key',
         fetcher,
         operation: 'image',
@@ -589,7 +588,7 @@ describe('Seedream Flash local same-origin response delivery', () => {
       { ...request, params: { response_format: 'b64_json' } }
     );
     expect(fetcher.mock.calls[0][0]).toContain(
-      '/__opentu_tuzi_proxy__/api/api/v3/images/generations'
+      'https://api.aiw520.com/api/v3/images/generations'
     );
     expect(result).toMatchObject({
       url: alphaPng,
@@ -612,7 +611,7 @@ describe('Seedream Flash local same-origin response delivery', () => {
     await expect(
       seedreamFlashImageAdapter.generateImage(
         {
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           apiKey: 'test-only-key',
           fetcher,
           operation: 'image',
@@ -621,17 +620,17 @@ describe('Seedream Flash local same-origin response delivery', () => {
       )
     ).rejects.toMatchObject({ message: 'permission denied', httpStatus: 403 });
     expect(fetcher.mock.calls[0][0]).toContain(
-      '/__opentu_tuzi_proxy__/api/api/v3/images/generations'
+      'https://api.aiw520.com/api/v3/images/generations'
     );
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it('does not fall back to a direct paid POST after a proxy connection failure', async () => {
+  it('does not retry a paid POST after a connection failure', async () => {
     const fetcher = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     await expect(
       seedreamFlashImageAdapter.generateImage(
         {
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           fetcher,
           operation: 'image',
         },
@@ -639,7 +638,7 @@ describe('Seedream Flash local same-origin response delivery', () => {
       )
     ).rejects.toThrow('避免重复提交和扣费');
     expect(fetcher.mock.calls[0][0]).toContain(
-      '/__opentu_tuzi_proxy__/api/api/v3/images/generations'
+      'https://api.aiw520.com/api/v3/images/generations'
     );
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
@@ -651,32 +650,32 @@ describe('Seedream Flash local same-origin response delivery', () => {
       dev: true,
     },
     {
-      baseUrl: 'https://bus.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
       origin: 'http://localhost:7201',
       dev: true,
     },
     {
-      baseUrl: 'https://api.tu-zi.com.evil.test/v1',
+      baseUrl: 'https://api.aiw520.com.evil.test/v1',
       origin: 'http://localhost:7201',
       dev: true,
     },
     {
-      baseUrl: 'https://api.tu-zi.com:444/v1',
+      baseUrl: 'https://api.aiw520.com:444/v1',
       origin: 'http://localhost:7201',
       dev: true,
     },
     {
-      baseUrl: 'http://api.tu-zi.com/v1',
+      baseUrl: 'http://api.aiw520.com/v1',
       origin: 'http://localhost:7201',
       dev: true,
     },
     {
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
       origin: 'https://opentu.ai',
       dev: true,
     },
     {
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
       origin: 'http://localhost:7201',
       dev: false,
     },

@@ -576,7 +576,7 @@ describe('Seedream 5.5 request recovery', () => {
     const original = {
       ...context(undefined, 'doubao-seedream-5-5-261028'),
       apiKey: 'test-original',
-      baseUrl: 'https://api.tu-zi.com/v1',
+      baseUrl: 'https://api.aiw520.com/v1',
     };
     mocks.resolveRoute.mockReturnValue({
       profileId: 'profile-1',
@@ -590,7 +590,6 @@ describe('Seedream 5.5 request recovery', () => {
       if (req.method === 'POST') {
         id = ctx.requestId;
         await ctx.onSubmissionAttempt();
-        expect(req.allowImageSubmissionRetry).toBe(false);
         throw Object.assign(new Error('interrupted'), {
           code: 'IMAGE_SUBMISSION_OUTCOME_UNKNOWN',
         });

@@ -2,7 +2,6 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanvasResourcesButton } from './canvas-resources-button';
-import { FeedbackButton } from '../feedback-button/feedback-button';
 
 vi.mock('@plait-board/react-board', () => ({ useBoard: () => ({}) }));
 vi.mock('@plait/core', () => ({
@@ -78,7 +77,7 @@ describe('CanvasResourcesButton', () => {
     );
     await act(async () => confirm?.click());
     expect(open).toHaveBeenCalledExactlyOnceWith(
-      'https://tuziapi.github.io/tuzi-switch/#td-r0-downloads',
+      'https://openfox.vip',
       '_blank',
       'noopener,noreferrer'
     );
@@ -110,20 +109,5 @@ describe('CanvasResourcesButton', () => {
     expect(panel()).toBeNull();
     await click('[data-testid="toolbar-resources"]');
     expect(panel()).not.toBeNull();
-  });
-
-  it('shows the X profile alongside the feedback QR code, without a download card', async () => {
-    await act(async () => root.render(<FeedbackButton />));
-    expect(document.querySelector('.feedback-qrcode-content')).toBeNull();
-    await click('[data-testid="toolbar-feedback"]');
-    const content = document.querySelector('.feedback-qrcode-content');
-    if (!content) throw new Error('Feedback popover did not open');
-    expect(content.querySelector('img')?.src).toBe('https://tuziai.oss-cn-shenzhen.aliyuncs.com/aitu/AiTu.png');
-    const links = content.querySelectorAll('a');
-    expect(links).toHaveLength(1);
-    expect(links[0].href).toBe('https://x.com/shuidiyuAI');
-    expect(links[0].target).toBe('_blank');
-    expect(links[0].rel).toBe('noopener noreferrer');
-    expect(links[0].textContent).toContain('resources.follow');
   });
 });

@@ -32,7 +32,7 @@ test.describe('@feature 功能测试', () => {
             node: {
               id,
               type: 'image',
-              url: '/logo-tuzi.png',
+              url: '/brand/openfox-mark.png',
               points: [
                 [300, 200],
                 [500, 400],
@@ -52,7 +52,7 @@ test.describe('@feature 功能测试', () => {
       }, id);
     const selectImage = async (id: string, prompt: string) => {
       await page
-        .locator(`.foreign-object-image:has(img[src="/logo-tuzi.png"])`)
+        .locator(`.foreign-object-image:has(img[src="/brand/openfox-mark.png"])`)
         .last()
         .click();
       await expect(page.locator('.ai-input-bar--bound-image')).toBeVisible();

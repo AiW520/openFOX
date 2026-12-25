@@ -17,8 +17,8 @@ that return raw base64 image payloads instead of normal remote URLs.
 
 1. Open Whistle and paste the contents of `mock-image-base64.rules` into the
    Rules editor.
-2. Make sure HTTPS capture is enabled for `api.tu-zi.com`.
-3. In AITU, keep the image Base URL pointed at `https://api.tu-zi.com/v1`
+2. Make sure HTTPS capture is enabled for `api.aiw520.com`.
+3. In AITU, keep the image Base URL pointed at `https://api.aiw520.com/v1`
    unless you intentionally use another domain.
 4. Add one of the marker strings above to the prompt text and submit an image
    generation request.
@@ -26,7 +26,7 @@ that return raw base64 image payloads instead of normal remote URLs.
 ## Notes
 
 - The rules match both `/v1/images/generations` and `/images/generations`.
-- If you use a non-default API host, replace `api.tu-zi.com` in the rules.
+- If you use a non-default API host, replace `api.aiw520.com` in the rules.
 - If you want to stress-test large payload handling, replace the embedded
   base64 string with the real raw payload from your captured response text.
 - The duplicate scenario is useful for verifying that identical base64 payloads

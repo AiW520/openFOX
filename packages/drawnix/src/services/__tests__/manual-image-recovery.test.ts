@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { recoverOriginalImage } from '../manual-image-recovery';
 const state = vi.hoisted(() => ({ scope: 'owner', read: vi.fn(), write: vi.fn(), lookup: vi.fn(), cache: vi.fn(), sync: vi.fn() }));
 vi.mock('../media-executor/task-storage-writer', () => ({ taskStorageWriter: { getTask: state.read, completeRecoveredImage: state.write } }));
-vi.mock('../image-result-lookup', () => ({ lookupOriginalImage: state.lookup }));
+vi.mock('../image-result-lookup', async importOriginal => ({
+  ...await importOriginal<typeof import('../image-result-lookup')>(),
+  lookupOriginalImage: state.lookup,
+}));
 vi.mock('../media-executor/fallback-utils', () => ({ cacheRemoteUrls: state.cache }));
 vi.mock('../provider-routing', () => ({ resolveInvocationPlanFromRoute: vi.fn() }));
 vi.mock('../task-invocation-route', () => ({ resolveTaskInvocationRouteModel: vi.fn(), assertTaskInvocationRouteAvailable: vi.fn() }));
@@ -17,6 +20,15 @@ beforeEach(() => {
   state.cache.mockReset().mockImplementation(async (urls: string[]) => urls);
 });
 describe('manual original image recovery lifecycle', () => {
+  it('leaves downloading and merging partial workflow results to the original canvas slots', async () => {
+    const urls = ['https://cdn.example/first.png', 'https://cdn.example/second.png'];
+    state.lookup.mockResolvedValue(urls);
+    const resolve = vi.fn().mockResolvedValue(route);
+    expect(await recoverOriginalImage('task', resolve, true)).toEqual(urls);
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(state.cache).not.toHaveBeenCalled();
+    expect(state.write).not.toHaveBeenCalled();
+  });
   it('coalesces repeated clicks and writes the original task once', async () => {
     let release!: (urls: string[]) => void;
     state.lookup.mockImplementation(() => new Promise(resolve => { release = resolve; }));

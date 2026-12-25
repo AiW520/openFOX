@@ -30,7 +30,7 @@ import { GeminiClient, type GeminiConfig } from './utils/gemini-api';
 
 const config: GeminiConfig = {
   apiKey: 'sk-your-api-key-here',        // 替换为你的 API Key
-  baseUrl: 'https://api.tu-zi.com/v1',   // 替换为你的 Base URL
+  baseUrl: 'https://api.aiw520.com/v1',   // 替换为你的 Base URL
   modelName: 'gemini-2.5-flash-image',   // 可选，默认值
   maxRetries: 10,                        // 可选，最大重试次数
   timeout: 120000,                       // 可选，超时时间（毫秒）

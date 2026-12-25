@@ -65,21 +65,6 @@ export const PARAMETER_CONSUMERS: Record<Capability, Record<string, string>> = {
     mode: 'kling-adapter body.mode',
     cfg_scale: 'kling-adapter body.cfg_scale',
     negative_prompt: 'Kling body.negative_prompt / Veo metadata.negativePrompt',
-    vidu_action: 'Vidu request metadata.action',
-    vidu_sound_urls: 'Vidu Mix request body.sounds',
-    wm_position: 'Vidu Mix request body.wm_position',
-    wm_url: 'Vidu Mix request body.wm_url',
-    meta_data: 'Vidu Mix request body.meta_data',
-    payload: 'Vidu Mix request body.payload',
-    callback_url: 'Vidu Mix request body.callback_url',
-    video_task: 'Gemini Omni video action selection',
-    previous_interaction_id: 'Gemini Omni body.previous_interaction_id',
-    video_media: 'tuzi-video-request mediaEntries',
-    reference_mode: 'Wan frame or mixed reference selection',
-    audio: 'Wan request body.audio',
-    prompt_extend: 'Wan request body.prompt_extend',
-    file: 'Wan request body.file',
-    link: 'Wan request body.link',
     camera_control_type: 'kling-adapter.buildCameraControl',
     camera_horizontal: 'kling-adapter.buildCameraControl',
     camera_vertical: 'kling-adapter.buildCameraControl',
@@ -128,18 +113,6 @@ const ADAPTER_PARAMETER_IDS: Record<string, string[]> = {
     'output_compression',
     'response_format',
     'input_fidelity',
-    'moderation',
-    'user',
-  ],
-  'tuzi-gpt-image-adapter': [
-    'size',
-    'quality',
-    'resolution',
-    'n',
-    'background',
-    'output_format',
-    'output_compression',
-    'response_format',
     'moderation',
     'user',
   ],
@@ -459,10 +432,7 @@ export function extendAdapterParameters(
     options: values.map((value) => ({ value, label: value })),
     ...(defaultValue ? { defaultValue } : {}),
   });
-  if (
-    adapterId === 'gpt-image-adapter' ||
-    adapterId === 'tuzi-gpt-image-adapter'
-  ) {
+  if (adapterId === 'gpt-image-adapter') {
     add({
       id: 'n',
       label: '数量',
@@ -477,10 +447,7 @@ export function extendAdapterParameters(
   if (isGPTImage26ModelId(modelId)) {
     return result.filter(parameter => ['n', 'response_format'].includes(parameter.id));
   }
-  if (
-    adapterId === 'gpt-image-adapter' ||
-    adapterId === 'tuzi-gpt-image-adapter'
-  ) {
+  if (adapterId === 'gpt-image-adapter') {
     add(enumeration('background', '背景', ['auto', 'opaque', 'transparent']));
     add(enumeration('output_format', '输出格式', ['png', 'jpeg', 'webp']));
     add({

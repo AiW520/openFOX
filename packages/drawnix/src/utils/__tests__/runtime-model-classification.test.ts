@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderCatalog } from '../settings-manager';
 import type { ProviderPricingCache } from '../model-pricing-types';
 
-const profileId = 'tuzi-token-default';
+const profileId = 'provider-default';
 const mixedTags = '文本,图像,代码,推理,智能体,工具,长上下文';
 
 function mockSettings(
@@ -23,7 +23,7 @@ function mockSettings(
           profileId,
           id: profileId,
           enabled: true,
-          baseUrl: 'https://api.tu-zi.com/v1',
+          baseUrl: 'https://api.aiw520.com/v1',
           apiKey: 'test-key',
         },
       ],
@@ -53,9 +53,9 @@ describe('marketplace output classification', () => {
     mockSettings();
     const { runtimeModelDiscovery } = await import('../runtime-model-discovery');
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [{ id: 'viduq3-ad', owned_by: 'custom' }, { id: 'viduq4-preview', owned_by: 'custom' }] })));
-    const models = await runtimeModelDiscovery.discover(profileId, 'https://apioss.tu-zi.com/v1', 'test-key', []);
-    expect(models.find((model) => model.id === 'viduq3-ad')).toMatchObject({ type: 'video', vendor: 'VIDU', shortCode: 'q3ad' });
-    expect(models.find((model) => model.id === 'viduq4-preview')).toMatchObject({ type: 'video', vendor: 'VIDU', shortCode: 'q4p' });
+    const models = await runtimeModelDiscovery.discover(profileId, 'https://apioss.example.test/v1', 'test-key', []);
+    expect(models.find((model) => model.id === 'viduq3-ad')).toMatchObject({ type: 'video', vendor: 'VIDU' });
+    expect(models.find((model) => model.id === 'viduq4-preview')).toMatchObject({ type: 'video', vendor: 'VIDU' });
   });
 
   it('does not treat multimodal text tags as image output or lose explicit generation tags', async () => {
@@ -110,7 +110,7 @@ describe('marketplace output classification', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: cases.map(({ id }) => ({ id })) })));
     const models = await runtimeModelDiscovery.discover(
       profileId,
-      'https://api.tu-zi.com/v1',
+      'https://api.aiw520.com/v1',
       'test-key',
       [],
       {
@@ -233,7 +233,7 @@ describe('marketplace output classification', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: cases.map(({ id }) => ({ id })) })));
     const models = await runtimeModelDiscovery.discover(
       profileId,
-      'https://api.tu-zi.com/v1',
+      'https://api.aiw520.com/v1',
       'test-key',
       [],
       {
@@ -312,7 +312,7 @@ describe('marketplace output classification', () => {
     ];
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: cases.map(({ id }) => ({ id })) })));
     const models = await runtimeModelDiscovery.discover(
-      profileId, 'https://api.tu-zi.com/v1', 'test-key', [],
+      profileId, 'https://api.aiw520.com/v1', 'test-key', [],
       { loadModelMetadata: async () => cases }
     );
     for (const { id, type } of cases) {

@@ -446,10 +446,10 @@ describe('task-storage-writer image attempt guards', () => {
 
     const invocationRoute = {
       operation: 'image' as const,
-      providerProfileId: 'tuzi-profile',
+      providerProfileId: 'profile-a',
       modelId: 'gpt-image-2',
       binding: {
-        id: 'tuzi-image-edit',
+        id: 'provider-image-edit',
         protocol: 'openai.images.edits',
         submitPath: '/images/edits',
         baseUrlStrategy: 'ensure-v1' as const,

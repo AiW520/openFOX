@@ -44,7 +44,7 @@ vi.mock('../../services/model-adapters', () => ({
           id:
             ref.profileId === 'a'
               ? 'gpt-image-adapter'
-              : 'tuzi-gpt-image-adapter',
+              : 'gpt-image-adapter',
           kind,
         }
       : kind === 'video'
@@ -119,7 +119,7 @@ describe('runtime native metadata', () => {
       b.models
         .find((model) => model.name === 'gpt-image-2')!
         .parameters!.some((parameter) => parameter.id === 'background')
-    ).toBe(true); // Tuzi GPT image now exposes background through its adapter contract.
+    ).toBe(true); // GPT Image exposes background through its adapter contract.
     expect(
       result.coverage!.filter((entry) => entry.modelId === 'sora-2')
     ).toHaveLength(2);

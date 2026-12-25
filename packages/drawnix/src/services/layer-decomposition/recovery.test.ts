@@ -6,7 +6,7 @@ vi.mock('../model-adapters/context', () => ({
   sendAdapterRequest: mocks.send,
 }));
 const context: AdapterContext = {
-  baseUrl: 'https://api.tu-zi.com',
+  baseUrl: 'https://api.aiw520.com',
   operation: 'image',
 };
 const result = {

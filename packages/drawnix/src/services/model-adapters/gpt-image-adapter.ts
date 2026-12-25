@@ -11,10 +11,6 @@ import {
   resolveOfficialGPTImageEditSize,
   resolveOfficialGPTImageSize,
 } from './image-size-quality-resolver';
-import {
-  normalizeTuziGPTImageModelId,
-  shouldRetryTuziGPTImageAlias,
-} from './image-request-schemas';
 import { sendAdapterRequest } from './context';
 import { readProviderResponseJson, readProviderResponseText } from '../provider-routing';
 import { registerModelAdapter } from './registry';
@@ -40,7 +36,6 @@ const GPT_IMAGE_INPUT_FIDELITY_VALUES = new Set(['high', 'low']);
 const GPT_IMAGE_RESPONSE_FORMAT_VALUES = new Set(['url', 'b64_json']);
 const IMAGE_DIMENSIONS_TIMEOUT_MS = 15_000;
 
-function isTuziProviderBaseUrl(_baseUrl?: string | null): boolean { return false; }
 
 function getStringParam(
   params: Record<string, unknown> | undefined,
@@ -597,9 +592,6 @@ export const gptImageAdapter: ImageModelAdapter = {
   async generateImage(context, request) {
     const requestModel =
       context.binding?.modelId || request.modelRef?.modelId || request.model;
-    const isTuziRequest = isTuziProviderBaseUrl(
-      context.provider?.baseUrl || context.baseUrl
-    );
     console.debug('[gpt-image-adapter] generateImage called', {
       bindingProtocol: context.binding?.protocol,
       bindingRequestSchema: context.binding?.requestSchema,
@@ -622,7 +614,7 @@ export const gptImageAdapter: ImageModelAdapter = {
         ? await buildGPTImageEditFormData(normalizedRequest, context.fetcher)
         : JSON.stringify(buildGPTImageGenerationBody(normalizedRequest));
     };
-    let requestBody = await buildRequestBody(requestModel);
+    const requestBody = await buildRequestBody(requestModel);
     const outputFormat = isEditRequest
       ? (requestBody as FormData).get('output_format')?.toString()
       : (() => {
@@ -643,17 +635,7 @@ export const gptImageAdapter: ImageModelAdapter = {
           : { 'Content-Type': 'application/json' },
         body,
       });
-    let response = await sendRequest(requestBody);
-
-    if (
-      isTuziRequest &&
-      (await shouldRetryTuziGPTImageAlias(response, requestModel))
-    ) {
-      requestBody = await buildRequestBody(
-        normalizeTuziGPTImageModelId(requestModel)
-      );
-      response = await sendRequest(requestBody);
-    }
+    const response = await sendRequest(requestBody);
 
     if (!response.ok) {
       throw formatGPTImageError(await readImageApiError(response, 'GPT Image request failed', { modelId: request.model || 'gpt-image-2' }, readProviderResponseText));

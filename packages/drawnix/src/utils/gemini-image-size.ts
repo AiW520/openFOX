@@ -27,7 +27,7 @@ const GEMINI_IMAGE_SIZE_PRESETS: Record<
     '9:21': '1152x2688',
   },
   '4k': {
-    // Tuzi classifies the upstream tier from size; use the full 4K square.
+    // Preserve the full 4K square for providers that expose resolution tiers.
     '1:1': '4096x4096',
     '2:3': '2336x3520',
     '3:2': '3520x2336',

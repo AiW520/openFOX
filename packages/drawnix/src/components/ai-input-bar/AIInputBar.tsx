@@ -1,12 +1,5 @@
 import { resolveSavedGenerationModel } from '../../utils/restore-generation-model';
-import { VIDU_MIX_MODEL } from '../../constants/vidu-video-models';
-import { isPublicVideoMediaUrl, mediaMimeFromUrl } from '../../services/tuzi-video-media';
 import { consumeGenerationDraft, getGenerationSlotPositions } from '../../services/generation-node-lifecycle';
-import {
-  normalizeTuziVideoParams,
-  allowsTuziVideoWithoutPrompt,
-  getTuziVideoComposerParams,
-} from '../../constants/tuzi-video-models';
 import { getAutoCompleteState } from '../../plugins/with-arrow-line-auto-complete-extend';
 import { useGenerationNodeDraft } from '../../hooks/useGenerationNodeDraft';
 import { GenerationNodeData, GenerationNodeReference, isGenerationNode, snapshotGenerationReferences, validateGenerationNode } from '../../services/generation-node';
@@ -104,7 +97,6 @@ import {
   type DrawerGenerationSubmitParams,
 } from '../../contexts/ChatDrawerContext';
 import { useAssets } from '../../contexts/AssetContext';
-import { useModelHealthContext } from '../../contexts/ModelHealthContext';
 import {
   AssetType,
   AssetSource,
@@ -113,7 +105,6 @@ import {
 } from '../../types/asset.types';
 import { MediaLibraryModal } from '../media-library/MediaLibraryModal';
 import { ModelDropdown } from './ModelDropdown';
-import { ModelHealthBadge } from '../shared/ModelHealthBadge';
 import { HoverTip } from '../shared/hover';
 import { ParametersDropdown } from './ParametersDropdown';
 import { PromptHistoryPopover } from './PromptHistoryPopover';
@@ -207,7 +198,6 @@ import {
   type ModelRef,
 } from '../../utils/settings-manager';
 import { promptForApiKey } from '../../utils/gemini-api/auth';
-import { prepareTuziManagedRoute } from '../../services/tuzi-managed-route-gate';
 import type { WorkflowMessageData } from '../../types/chat.types';
 import type {
   CanvasAssociationRef,
@@ -824,7 +814,6 @@ const AI_INPUT_LONG_TEXT_MAX_HEIGHT = 680;
 const AI_INPUT_LINE_HEIGHT = 1.5;
 const AI_INPUT_IMAGE_ASSET_TYPES = [AssetType.IMAGE] as const;
 const AI_INPUT_VIDEO_ASSET_TYPES = [AssetType.IMAGE, AssetType.VIDEO] as const;
-const MIX_REFERENCE_ASSET_TYPES = [AssetType.IMAGE, AssetType.AUDIO] as const;
 type AIInputResizeMode = 'collapsed' | 'expanded' | 'long-text';
 type AIInputSubmitTrigger = 'button' | 'keyboard';
 
@@ -1805,8 +1794,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     const textModels = useSelectableModels('text');
     const chatDrawerControl = useChatDrawerControl();
     const workflowControl = useWorkflowControl();
-    const { setActiveSelections: setActiveHealthSelections } =
-      useModelHealthContext();
     const {
       addHistory: addPromptHistory,
       history: promptHistory,
@@ -1845,11 +1832,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     );
     registerGenerationSubmitterRef.current =
       chatDrawerControl.registerGenerationSubmitter;
-    const submitGenerationWithCredentialGateRef = useRef(
-      chatDrawerControl.submitGenerationWithCredentialGate
-    );
-    submitGenerationWithCredentialGateRef.current =
-      chatDrawerControl.submitGenerationWithCredentialGate;
 
     // 当前工作流的重试上下文（用于在更新时保持 retryContext）
     const currentRetryContextRef = useRef<WorkflowRetryContext | null>(null);
@@ -4909,7 +4891,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       );
     }, [chatDrawerContent]);
 
-    // 输入栏支持粘贴图片，Mix 提示词框也接受独立的公网 MP3 链接。
+    // 输入栏支持粘贴图片。
     useEffect(() => {
       const handlePaste = (e: ClipboardEvent) => {
         const items = e.clipboardData?.items;
@@ -4925,33 +4907,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
                 activeElement?.tagName === 'BODY')));
 
         if (!isInputBarActive) return;
-
-        if (
-          activeElement === inputRef.current &&
-          generationType === 'video' &&
-          selectedModel === VIDU_MIX_MODEL
-        ) {
-          const link = e.clipboardData?.getData('text/plain').trim() || '';
-          if (
-            mediaMimeFromUrl(link) === 'audio/mpeg' &&
-            !/\s/.test(link) &&
-            isPublicVideoMediaUrl(link)
-          ) {
-            e.preventDefault();
-            const current = uploadedContentRef.current;
-            if (!current.some((item) => item.type === 'audio' && item.url === link)) {
-              const audio: SelectedContent = {
-                type: 'audio',
-                url: link,
-                name: new URL(link).pathname.split('/').pop() || '参考音频',
-              };
-              const next = [...current, audio];
-              uploadedContentRef.current = next;
-              setUploadedContent(next);
-            }
-            return;
-          }
-        }
 
         const imageFiles: File[] = [];
         for (const item of Array.from(items)) {
@@ -4973,7 +4928,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       return () => {
         document.removeEventListener('paste', handlePaste);
       };
-    }, [importLocalImages, isFocused, generationType, selectedModel]);
+    }, [importLocalImages, isFocused]);
 
     // 清除输入框中的触发符号
     const clearTriggerSymbol = useCallback(() => {
@@ -5164,51 +5119,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
       ]
     );
 
-    useEffect(() => {
-      const selections = [
-        {
-          modelId: selectedModel,
-          profileId: selectedModelRef?.profileId || null,
-        },
-      ];
-
-      if (generationType === 'agent' && selectedSkillId !== SKILL_AUTO_ID) {
-        if (selectedSkillMediaTypes.includes('image')) {
-          selections.push({
-            modelId: selectedAgentImageModel,
-            profileId: selectedAgentImageModelRef?.profileId || null,
-          });
-        }
-        if (selectedSkillMediaTypes.includes('video')) {
-          selections.push({
-            modelId: selectedAgentVideoModel,
-            profileId: selectedAgentVideoModelRef?.profileId || null,
-          });
-        }
-        if (selectedSkillMediaTypes.includes('audio')) {
-          selections.push({
-            modelId: selectedAgentAudioModel,
-            profileId: selectedAgentAudioModelRef?.profileId || null,
-          });
-        }
-      }
-
-      setActiveHealthSelections(selections);
-    }, [
-      generationType,
-      selectedAgentAudioModel,
-      selectedAgentAudioModelRef,
-      selectedAgentImageModel,
-      selectedAgentImageModelRef,
-      selectedAgentVideoModel,
-      selectedAgentVideoModelRef,
-      selectedModel,
-      selectedModelRef,
-      selectedSkillId,
-      selectedSkillMediaTypes,
-      setActiveHealthSelections,
-    ]);
-
     // 当 selectedModel 被外部逻辑更新时（如生成类型切换、设置变更），重新对齐参数
     // 避免无限循环：只有在参数实际变化时才更新 state
     // 当模型或可用参数变化时同步默认参数，保留用户已选值
@@ -5241,7 +5151,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               getSelectionKey(selectedModel, selectedModelRef),
               selectedParamsRef.current
             );
-      const baseParams = normalizeTuziVideoParams(selectedModel, { ...loadedParams });
+      const baseParams = { ...loadedParams };
       if (isSeedance2ModelId(selectedModel) && baseParams.size?.includes('@')) {
         const [resolution, legacyRatio] = baseParams.size.split('@');
         baseParams.size = resolution;
@@ -5478,11 +5388,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
         const effectiveSelectedModelRef = override
           ? override.selectedModelRef ?? null
           : selectedModelRef;
-        const rawSelectedParams = override?.selectedParams ?? selectedParams;
-        const effectiveSelectedParams =
-          effectiveGenerationType === 'video'
-            ? getTuziVideoComposerParams(effectiveSelectedModel, rawSelectedParams)
-            : rawSelectedParams;
+        const effectiveSelectedParams = override?.selectedParams ?? selectedParams;
         const effectiveSelectedCount =
           activeBoundImageTarget?.type === 'text' ||
           activeBoundImageTarget?.type === 'audio'
@@ -5637,7 +5543,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
 
         if (
           !trimmedPrompt &&
-          !(effectiveGenerationType === 'video' && allowsTuziVideoWithoutPrompt(effectiveSelectedModel, effectiveSelectedParams)) &&
           !(effectiveGenerationType === 'audio' && (isSunoV2Model(effectiveSelectedModel) || isSunoNativeModel(effectiveSelectedModel))) &&
           baseEffectiveContent.length === 0 &&
           submittedCanvasAssociations.length === 0
@@ -5902,76 +5807,21 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               : 'image';
           await settingsManager.waitForInitialization();
           if (abortIfSubmittedBoardChanged('settings_initialization')) return;
-          const initialRoute = resolveInvocationRoute(
+          if (!hasInvocationRouteCredentials(
             currentRouteType,
             effectiveSelectedModelRef || effectiveSelectedModel
-          );
-          let hasRouteCredentials = Boolean(
-            initialRoute.baseUrl && initialRoute.apiKey
-          );
-          const routePreparation = await prepareTuziManagedRoute(initialRoute);
-          if (
-            !hasRouteCredentials ||
-            routePreparation.context ||
-            routePreparation.managedRoute ||
-            routePreparation.requiresSetup
-          ) {
-            if (abortIfSubmittedBoardChanged('tuzi_context')) return;
-            hasRouteCredentials =
-              !routePreparation.requiresSetup &&
-              hasInvocationRouteCredentials(
-                currentRouteType,
-                effectiveSelectedModelRef || effectiveSelectedModel
-              ) &&
-              (!routePreparation.managedRoute ||
-                routePreparation.context?.status === 'ready');
-            if (
-              !hasRouteCredentials &&
-              (routePreparation.context || routePreparation.requiresSetup) &&
-              !override
-            ) {
-              const delegated =
-                await submitGenerationWithCredentialGateRef.current({
-                  prompt: effectivePrompt,
-                  selectedContent: effectiveContent,
-                  generationType: effectiveGenerationType,
-                  selectedModel: effectiveSelectedModel,
-                  selectedModelRef: effectiveSelectedModelRef,
-                  selectedParams: effectiveSelectedParams,
-                  selectedCount: effectiveSelectedCount,
-                  targetSessionId: targetChatSessionId,
-                });
-              if (delegated) {
-                clearSubmittedLocalInput();
-                trackSubmitStatus('cancelled', {
-                  reason: 'credential_setup_pending',
-                  submitMode: 'preflight',
-                  submit_mode: 'preflight',
-                });
-                submitLockRef.current = false;
-                setIsSubmitting(false);
-                return;
-              }
-            }
-            if (routePreparation.requiresSetup) {
-              MessagePlugin.error('请先完成 OpenFox 账户关联和分组配置，再重试');
+          )) {
+            const newApiKey = await promptForApiKey();
+            if (abortIfSubmittedBoardChanged('api_key_prompt')) return;
+            if (!newApiKey) {
+              trackSubmitStatus('cancelled', {
+                reason: 'missing_api_key',
+                submitMode: 'preflight',
+                submit_mode: 'preflight',
+              });
               submitLockRef.current = false;
               setIsSubmitting(false);
               return;
-            }
-            if (!hasRouteCredentials && !routePreparation.context) {
-              const newApiKey = await promptForApiKey();
-              if (abortIfSubmittedBoardChanged('api_key_prompt')) return;
-              if (!newApiKey) {
-                trackSubmitStatus('cancelled', {
-                  reason: 'missing_api_key',
-                  submitMode: 'preflight',
-                  submit_mode: 'preflight',
-                });
-                submitLockRef.current = false;
-                setIsSubmitting(false);
-                return;
-              }
             }
           }
           if (abortIfSubmittedBoardChanged('credentials_ready')) return;
@@ -6037,14 +5887,14 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
           const promptForHistory = effectivePrompt;
           if (effectiveGenerationType === 'audio' && isSunoNativeModel(effectiveSelectedModel)) {
             const plan = resolveInvocationPlanFromRoute('audio', effectiveSelectedModelRef || effectiveSelectedModel);
-            if (!plan || plan.binding.protocol !== 'tuzi.suno.native') throw new Error('当前渠道未配置 Suno 原生接口');
+            if (!plan || plan.binding.protocol !== 'suno.native') throw new Error('当前渠道未配置 Suno 原生接口');
             parsedParams.extraParams = buildSunoNativeInputParams(effectiveSelectedModel, effectiveSelectedParams, parsedParams.prompt,
               plan.provider.profileId, collectSunoNativeResources(taskQueueService.getAllTasks()));
             parsedParams.prompt = effectivePrompt || getSunoNativeAction(effectiveSelectedModel, parsedParams.extraParams).label;
           }
           if (effectiveGenerationType === 'audio' && isSunoV2Model(effectiveSelectedModel)) {
             const plan = resolveInvocationPlanFromRoute('audio', effectiveSelectedModelRef || effectiveSelectedModel);
-            if (!plan || plan.binding.protocol !== 'tuzi.suno.v2') throw new Error('当前渠道未配置 Suno v2 动作');
+            if (!plan || plan.binding.protocol !== 'suno.v2') throw new Error('当前渠道未配置 Suno v2 动作');
             parsedParams.extraParams = buildSunoV2InputParams(
               effectiveSelectedModel, effectiveSelectedParams, parsedParams.prompt,
               plan.provider.profileId,
@@ -9345,7 +9195,6 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               mode={SelectionMode.SELECT}
               allowedTypes={
                 generationType !== 'video' ? AI_INPUT_IMAGE_ASSET_TYPES :
-                selectedModel === VIDU_MIX_MODEL ? MIX_REFERENCE_ASSET_TYPES :
                 AI_INPUT_VIDEO_ASSET_TYPES
               }
               onSelect={handleMediaLibrarySelect}

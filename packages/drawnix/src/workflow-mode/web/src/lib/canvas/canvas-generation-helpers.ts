@@ -2,6 +2,7 @@ import { defaultConfig, resolveModelForCapability, type AiConfig } from "@/store
 import i18n from "@/i18n";
 import { nanoid } from "nanoid";
 import { deleteStoredImages, ensureImagePreview, resolveImageUrl, uploadImage } from "@/services/image-storage";
+import { ImageLookupStopped } from "../../../../../services/image-result-lookup";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { imageMetadata, referenceUrl } from "@/lib/canvas/canvas-node-factory";
 import { updateWorkflowRecoveryState, workflowRecoveryMessage } from "@/lib/canvas/workflow-recovery-target";
@@ -18,13 +19,39 @@ export async function storeWorkflowImageResults(urls: string[], slotId: string, 
         return { id: index === 0 ? slotId : nanoid(), enhancementEligibleAt: Date.now(), status: "success" as const, content: image.url, storageKey: image.storageKey, naturalWidth: image.width, naturalHeight: image.height, bytes: image.bytes, mimeType: image.mimeType };
     }));
     const images = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
-    const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
-    if (failure || options?.signal?.aborted || options?.isCurrent?.() === false) {
+    if (options?.signal?.aborted || options?.isCurrent?.() === false) {
         // uploadImage allocates fresh keys; only this abandoned attempt's media is removed.
         await deleteStoredImages(images.flatMap(image => image.storageKey ? [image.storageKey] : []));
-        throw failure?.reason || new DOMException("Aborted", "AbortError");
+        throw new DOMException("Aborted", "AbortError");
     }
-    return images;
+    // Keep exhausted OpenFox batches on the canvas for manual recovery.
+    // Throwing here would let the background scanner restart all three rounds.
+    if (!images.length && (results.length === 1 || !options?.recoverImageUrl) && results[0].status === 'rejected') throw results[0].reason;
+    if (results.length === 1) return images;
+    return results.map((result, index) => {
+        const batchOutput = { slotId, index, count: results.length };
+        if (result.status === 'fulfilled') return { ...result.value, batchOutput };
+        return {
+            id: index === 0 ? slotId : nanoid(), batchOutput, status: 'error' as const,
+            errorDetails: result.reason instanceof ImageLookupStopped ? result.reason.message : '图片下载失败，可使用“找回原图”补回', content: '',
+            naturalWidth: 0, naturalHeight: 0, bytes: 0, mimeType: '',
+        };
+    });
+}
+
+// A partial batch already owns local blobs. Fill its failed slots without
+// recreating deleted outputs or overwriting a newer generation.
+export async function restoreBatchImages(urls: string[], missing: CanvasNodeImage[], isCurrent: () => boolean) {
+    if (!missing.length || !isCurrent()) return [];
+    if (missing.some(image => image.batchOutput?.count !== urls.length)) {
+        throw new Error("返回的图片数量与原任务不一致，已保留现有图片，请稍后再试");
+    }
+    const restored = await storeWorkflowImageResults(
+        missing.map(image => urls[image.batchOutput!.index]), missing[0].id, { isCurrent }
+    );
+    return restored.flatMap((image, index) => image.status === "success"
+        ? [{ ...image, id: missing[index].id, batchOutput: missing[index].batchOutput }]
+        : []);
 }
 
 export { imageExtension } from '../image-utils';
