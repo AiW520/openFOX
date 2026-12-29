@@ -24,6 +24,7 @@ it('saves independent media routes and uses the video route for submission and p
   vi.spyOn(runtimeModelDiscovery, 'getState').mockReturnValue({ ...state, models: [image, video] });
   await geminiSettings.update({ apiKey: 'test-key', mediaEndpoints: [] });
   render(<OpenFoxApiSettings />);
+  expect(screen.getByRole('button', { name: /Sub2 API/ })).toBeTruthy();
   const panel = within(screen.getByRole('group', { name: '模型生成接口' }));
   const select = panel.getByLabelText('生成接口') as HTMLSelectElement;
   await waitFor(() => expect(select.closest('fieldset')?.disabled).toBe(false));
@@ -153,6 +154,7 @@ it.each(['保存配置', '保存并获取模型'])('does not report success or u
 
 it('persists independent suppliers and switches requests to the selected credentials', async () => {
   const previous = settingsManager.getSettings();
+  const initialProfileCount = providerProfilesSettings.get().length;
   vi.spyOn(runtimeModelDiscovery, 'discover').mockResolvedValue([
     getModelConfig('gemini-nano-banana-2.1')!,
   ]);
@@ -168,7 +170,7 @@ it('persists independent suppliers and switches requests to the selected credent
       });
       fireEvent.click(screen.getByRole('button', { name: /新增配置/ }));
       await waitFor(() => {
-        expect((screen.getByLabelText('配置名称') as HTMLInputElement).value).toBe(`供应商 ${index + 2}`);
+        expect((screen.getByLabelText('配置名称') as HTMLInputElement).value).toBe(`供应商 ${initialProfileCount + index + 1}`);
         expect((screen.getByLabelText('API 地址') as HTMLInputElement).value).toBe(OPENFOX_API_URL);
         expect((screen.getByLabelText('API Key') as HTMLInputElement).value).toBe('');
       });

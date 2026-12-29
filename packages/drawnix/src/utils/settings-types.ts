@@ -159,6 +159,7 @@ export interface TtsSettings {
 }
 
 export interface AppSettings {
+  providerDefaultsVersion?: number;
   gemini: GeminiSettings;
   tts: TtsSettings;
   modelVisibility: ModelVisibilitySettings;

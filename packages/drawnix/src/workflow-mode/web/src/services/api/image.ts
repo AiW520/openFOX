@@ -1,5 +1,5 @@
 import { requestLocalModelImage } from "./local-model";
-import { geminiApiBaseUrl } from "../../../../../utils/provider-base-url";
+import { geminiApiBaseUrl, isSub2ApiBaseUrl } from "../../../../../utils/provider-base-url";
 import { normalizeImageDataUrl } from '@aitu/utils';
 import { persistWorkflowText, runLocalWorkflowTask } from "../workflow-local-task";
 import { getDocumentBatchScope } from "../document-batch-scope";
@@ -340,9 +340,11 @@ function geminiApiUrl(config: Pick<AiConfig, "baseUrl" | "model">, action?: "gen
     return withLocalProxy(`${baseUrl}/models/${encodeURIComponent(geminiModelName(config.model))}:${action}`);
 }
 
-function geminiHeaders(config: Pick<AiConfig, "apiKey">) {
+function geminiHeaders(config: Pick<AiConfig, "apiKey" | "baseUrl">) {
     return {
-        "x-goog-api-key": config.apiKey,
+        ...(isSub2ApiBaseUrl(config.baseUrl)
+            ? { Authorization: `Bearer ${config.apiKey}` }
+            : { "x-goog-api-key": config.apiKey }),
         "Content-Type": "application/json",
     };
 }

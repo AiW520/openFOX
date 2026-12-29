@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOpenFoxImageApiBaseUrl, isSub2ApiBaseUrl, joinProviderUrl, normalizeModelApiBaseUrl, normalizeSavedProviderBaseUrl } from '../provider-base-url';
+import { geminiApiBaseUrl, isOpenFoxImageApiBaseUrl, isSub2ApiBaseUrl, isSub2GeminiModel, joinProviderUrl, normalizeModelApiBaseUrl, normalizeSavedProviderBaseUrl } from '../provider-base-url';
 
 it.each([
   ['https://api.aiw520.com/', 'https://api.aiw520.com'],
@@ -29,6 +29,12 @@ it('recognizes only the OpenFox API hosts for image result recovery', () => {
 it('accepts only the documented Sub2 API address forms', () => {
   expect(isSub2ApiBaseUrl('https://sub-fox.aiw520.com/v1')).toBe(true);
   expect(isSub2ApiBaseUrl('https://sub-fox.aiw520.com/v1/models/')).toBe(true);
+  expect(isSub2ApiBaseUrl('https://sub-fox.aiw520.com/v1beta')).toBe(true);
+  expect(isSub2ApiBaseUrl('https://sub-fox.aiw520.com/v1beta/models/')).toBe(true);
+  expect(isSub2GeminiModel('https://sub-fox.aiw520.com/v1', 'gemini-nano-banana-3')).toBe(true);
+  expect(isSub2GeminiModel('https://sub-fox.aiw520.com/v1', 'gpt-image-2')).toBe(false);
+  expect(geminiApiBaseUrl('https://sub-fox.aiw520.com/v1')).toBe('https://sub-fox.aiw520.com/v1beta');
+  expect(normalizeModelApiBaseUrl('https://sub-fox.aiw520.com/v1beta')).toBe('https://sub-fox.aiw520.com/v1');
   for (const value of [
     'http://sub-fox.aiw520.com/v1',
     'https://sub-fox.aiw520.com:443/v1',

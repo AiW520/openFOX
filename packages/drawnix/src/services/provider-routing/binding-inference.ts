@@ -1,4 +1,4 @@
-import { isSavedOpenFoxBaseUrl, isSub2ApiBaseUrl } from '../../utils/provider-base-url';
+import { isSavedOpenFoxBaseUrl, isSub2ApiBaseUrl, isSub2GeminiModel } from '../../utils/provider-base-url';
 import { openFoxModelEndpoint } from '../../constants/openfox-media-endpoints';
 import { usesNanoBananaImageBinding } from '../../constants/nano-banana';
 import { isSunoNativeModel } from '../suno-native';
@@ -324,6 +324,7 @@ function inferTextBindings(
   model: ModelConfig
 ): ProviderModelBinding[] {
   const bindings: ProviderModelBinding[] = [];
+  const sub2Gemini = isSub2GeminiModel(profile.baseUrl, model.id);
 
   const supportsImageInput =
     profile.providerType === 'gemini-compatible' ||
@@ -334,7 +335,7 @@ function inferTextBindings(
 
   if (
     isGeminiFamilyModel(model) &&
-    profile.providerType === 'gemini-compatible'
+    (profile.providerType === 'gemini-compatible' || sub2Gemini)
   ) {
     bindings.push(
       buildBinding(profile, model, {
@@ -361,7 +362,7 @@ function inferTextBindings(
     );
   }
 
-  if (profile.providerType === 'openai-compatible') {
+  if (profile.providerType === 'openai-compatible' && !sub2Gemini) {
     bindings.push(
       buildBinding(profile, model, {
         protocol: 'openai.chat.completions',
@@ -384,7 +385,7 @@ function inferTextBindings(
     );
   }
 
-  if (profile.providerType === 'custom') {
+  if (profile.providerType === 'custom' && !sub2Gemini) {
     bindings.push(
       buildBinding(profile, model, {
         protocol: 'openai.chat.completions',
@@ -420,6 +421,9 @@ function inferImageBindings(
   const isGPTImageCompatibleModel = isGptImageModel(model);
   const nativeNanoBanana = usesNanoBananaImageBinding(model.id);
   const useNativeBanana = nativeNanoBanana && isSavedOpenFoxBaseUrl(profile.baseUrl);
+  const useGoogleImage = useNativeBanana || (isGeminiImageModel && (
+    profile.providerType === 'gemini-compatible' || isSub2GeminiModel(profile.baseUrl, model.id)
+  ));
 
   if (model.id === SEEDREAM_FLASH_MODEL_ID) {
     return [buildBinding(profile, model, {
@@ -477,10 +481,7 @@ function inferImageBindings(
     );
   }
 
-  if (
-    (profile.providerType === 'gemini-compatible' && isGeminiImageModel) ||
-    useNativeBanana
-  ) {
+  if (useGoogleImage) {
     bindings.push(
       buildBinding(profile, model, {
         protocol: 'google.generateContent',
@@ -501,7 +502,7 @@ function inferImageBindings(
   if (
     (profile.providerType === 'openai-compatible' ||
       profile.providerType === 'custom') &&
-    !useNativeBanana
+    !useGoogleImage
   ) {
     const genericPriority =
       profile.providerType === 'openai-compatible' ? 320 : 160;
@@ -827,6 +828,7 @@ function shouldUseDiscoveredEndpointHintForModel(
   profile: ProviderProfileSnapshot,
   model: ModelConfig
 ): boolean {
+  if (isSub2GeminiModel(profile.baseUrl, model.id)) return hint.protocol === 'google.generateContent';
   if (usesNanoBananaImageBinding(model.id) && isSavedOpenFoxBaseUrl(profile.baseUrl)) return hint.protocol === 'google.generateContent';
   if (model.id === SEEDREAM_FLASH_MODEL_ID) return false;
   if (isSunoNativeModel(model.id)) return false;

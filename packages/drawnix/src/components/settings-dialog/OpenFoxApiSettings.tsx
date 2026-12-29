@@ -444,7 +444,7 @@ export function OpenFoxApiSettings() {
     <section className="openfox-api-settings" aria-label="OpenFox API 配置">
       <header className="openfox-api-settings__header">
         <div>
-          <span className="openfox-api-settings__eyebrow">OpenAI 兼容接口</span>
+          <span className="openfox-api-settings__eyebrow">OpenAI / Gemini 接口</span>
           <h3>连接与模型配置</h3>
           <p>保存多家供应商的 API 地址和密钥，并切换当前使用的配置。</p>
         </div>

@@ -1,5 +1,8 @@
 import {
   DEFAULT_MODEL_API_BASE_URL,
+  DEFAULT_SUB2_API_BASE_URL,
+  isSavedOpenFoxBaseUrl,
+  isSub2ApiBaseUrl,
   normalizeSavedProviderBaseUrl,
   normalizeModelApiBaseUrl,
 } from './provider-base-url';
@@ -819,7 +822,49 @@ class SettingsManager {
           : DEFAULT_INVOCATION_PRESET_ID,
     };
 
-    return this.ensureLegacyCompatibility(normalizedSettings);
+    return this.ensureDefaultProviders(
+      this.ensureLegacyCompatibility(normalizedSettings)
+    );
+  }
+
+  private ensureDefaultProviders(settings: AppSettings): AppSettings {
+    if ((settings.providerDefaultsVersion ?? 0) >= 1) return settings;
+    const providerProfiles = [...settings.providerProfiles];
+    for (const preset of [
+      {
+        id: 'openfox-default',
+        name: 'OpenFox API',
+        baseUrl: DEFAULT_MODEL_API_BASE_URL,
+        matches: isSavedOpenFoxBaseUrl,
+      },
+      {
+        id: 'sub2-default',
+        name: 'Sub2 API',
+        baseUrl: DEFAULT_SUB2_API_BASE_URL,
+        matches: isSub2ApiBaseUrl,
+      },
+    ]) {
+      // Reuse saved profiles at either root or versioned URLs without copying keys.
+      if (providerProfiles.some(profile => preset.matches(profile.baseUrl))) continue;
+      let id = preset.id;
+      for (let suffix = 2; providerProfiles.some(profile => profile.id === id); suffix++) {
+        id = `${preset.id}-${suffix}`;
+      }
+      providerProfiles.push({
+        id,
+        name: preset.name,
+        baseUrl: preset.baseUrl,
+        providerType: 'openai-compatible',
+        authType: 'bearer',
+        apiKey: '',
+        enabled: true,
+        capabilities: { ...DEFAULT_PROVIDER_CAPABILITIES },
+        mediaEndpoints: [],
+        defaultModels: {},
+      });
+    }
+    this.shouldPersistSettingsAfterInitialization = true;
+    return { ...settings, providerProfiles, providerDefaultsVersion: 1 };
   }
 
   private ensureLegacyCompatibility(settings: AppSettings): AppSettings {

@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "version": "1.1.54",
+      "date": "2026-12-29",
+      "changes": {
+        "features": [],
+        "fixes": [
+          "默认提供 OpenFox API 与 Sub2 API 两个独立供应商，保留已有配置和密钥，尊重用户删除默认供应商的选择。",
+          "Sub2 的 Gemini 文本和生图模型使用 Gemini 原生接口，工作流生图请求使用 Bearer 认证。",
+          "统一 Sub2 的模型发现地址与 Gemini 请求地址，避免旧接口提示覆盖正确路由。"
+        ],
+        "improvements": []
+      },
+      "type": "patch",
+      "highlights": "默认提供 OpenFox API 与 Sub2 API 两个独立供应商，保留已有配置和密钥，尊重用户删除默认供应商的选择。"
+    },
+    {
       "version": "1.1.53",
       "date": "2026-12-25",
       "changes": {
@@ -713,20 +728,6 @@
       },
       "type": "patch",
       "highlights": "centralize shared database lifecycle"
-    },
-    {
-      "version": "1.1.4",
-      "date": "2026-08-31",
-      "changes": {
-        "features": [],
-        "fixes": [],
-        "improvements": [
-          "修复 Suno 纯音乐、多音轨结果与画布播放 (#246)",
-          "修复：统一供应商设置页面跳转行为 (#245)"
-        ]
-      },
-      "type": "patch",
-      "highlights": "构建修复与稳定性改进"
     }
   ]
 }

@@ -98,6 +98,88 @@ describe('settings-manager', () => {
     for (const [type, id] of Object.entries(expected)) {
       expect(getStaticModelConfig(id)?.type).toBe(type);
     }
+    expect(settingsManager.getSettings().providerProfiles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'sub2-default',
+          name: 'Sub2 API',
+          baseUrl: 'https://sub-fox.aiw520.com/v1',
+          apiKey: '',
+          providerType: 'openai-compatible',
+        }),
+      ])
+    );
+    expect(settingsManager.getSettings().providerProfiles).toHaveLength(2);
+    expect(settingsManager.getSettings().providerProfiles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'legacy-default', name: 'OpenFox API', baseUrl: 'https://api.aiw520.com/v1' }),
+      ])
+    );
+  });
+
+  it('keeps the optional default Sub2 profile deleted after user removal', async () => {
+    mockSettingsManagerDeps();
+    const module = await import('../settings-manager');
+    await module.settingsManager.waitForInitialization();
+    const profiles = module.providerProfilesSettings.get();
+    expect(profiles.some(profile => profile.id === 'sub2-default')).toBe(true);
+    await module.providerProfilesSettings.update(profiles.filter(profile => profile.id !== 'sub2-default'));
+    vi.resetModules();
+    mockSettingsManagerDeps();
+    const reloaded = await import('../settings-manager');
+    await reloaded.settingsManager.waitForInitialization();
+    expect(reloaded.providerProfilesSettings.get().some(profile => profile.id === 'sub2-default')).toBe(false);
+  });
+
+  it.each(['https://sub-fox.aiw520.com', 'https://sub-fox.aiw520.com/v1', 'https://sub-fox.aiw520.com/v1beta'])(
+    'reuses an existing Sub2 profile at %s without changing its key, name or model selection',
+    async baseUrl => {
+      mockSettingsManagerDeps();
+      const saved = {
+        id: 'my-sub2', name: 'My Sub2', baseUrl, apiKey: 'my-sub2-key',
+        providerType: 'openai-compatible', authType: 'bearer', enabled: true,
+        capabilities: {}, defaultModels: { image: 'gemini-nano-banana-3' },
+      };
+      const preset = {
+        id: 'user-preset', name: 'User preset',
+        image: { defaultModelRef: { profileId: saved.id, modelId: 'gemini-nano-banana-3' } },
+      };
+      localStorage.setItem(DRAWNIX_SETTINGS_KEY, JSON.stringify({
+        gemini: { baseUrl: 'https://api.aiw520.com/v1', apiKey: 'openfox-key' },
+        providerProfiles: [saved], invocationPresets: [preset], activePresetId: preset.id,
+      }));
+      const { settingsManager, providerProfilesSettings, resolveInvocationRoute } = await import('../settings-manager');
+      await settingsManager.waitForInitialization();
+      const profiles = providerProfilesSettings.get();
+      expect(profiles).toHaveLength(2);
+      expect(profiles.find(profile => profile.id === saved.id)).toMatchObject({
+        name: saved.name, baseUrl, apiKey: saved.apiKey, defaultModels: saved.defaultModels,
+      });
+      expect(profiles.find(profile => profile.id === 'legacy-default')?.apiKey).toBe('openfox-key');
+      expect(resolveInvocationRoute('image')).toMatchObject({
+        profileId: saved.id, modelId: 'gemini-nano-banana-3', apiKey: saved.apiKey, baseUrl,
+      });
+      vi.resetModules();
+      mockSettingsManagerDeps();
+      const reloaded = await import('../settings-manager');
+      await reloaded.settingsManager.waitForInitialization();
+      expect(reloaded.providerProfilesSettings.get()).toHaveLength(2);
+    }
+  );
+
+  it('adds both built-in provider entries without replacing a custom legacy provider', async () => {
+    mockSettingsManagerDeps();
+    localStorage.setItem(DRAWNIX_SETTINGS_KEY, JSON.stringify({
+      gemini: { baseUrl: 'https://custom.example/v1', apiKey: 'custom-key' },
+    }));
+    const { settingsManager } = await import('../settings-manager');
+    await settingsManager.waitForInitialization();
+    const profiles = settingsManager.getSettings().providerProfiles;
+    expect(profiles).toHaveLength(3);
+    expect(profiles.find(profile => profile.id === 'legacy-default')).toMatchObject({
+      baseUrl: 'https://custom.example/v1', apiKey: 'custom-key',
+    });
+    expect(profiles.filter(profile => profile.id !== 'legacy-default').every(profile => !profile.apiKey)).toBe(true);
   });
 
   it.each([
