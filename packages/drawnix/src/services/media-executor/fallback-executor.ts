@@ -490,6 +490,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         {
           path: '/images/generations',
           method: 'POST',
+          controlledResponseBody: 'image',
           headers: {
             'Content-Type': 'application/json',
           },

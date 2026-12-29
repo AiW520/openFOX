@@ -72,6 +72,7 @@ function isAmbiguousNetworkError(error: unknown): boolean {
 export const IMAGE_SUBMISSION_OUTCOME_UNKNOWN_CODE =
   'IMAGE_SUBMISSION_OUTCOME_UNKNOWN';
 const MAX_PROVIDER_SUCCESS_RESPONSE_BYTES = 64 * 1024 * 1024;
+const MAX_PROVIDER_IMAGE_RESPONSE_BYTES = 256 * 1024 * 1024;
 const MAX_PROVIDER_ERROR_RESPONSE_BYTES = 1 * 1024 * 1024;
 const INITIAL_RESPONSE_BUFFER_BYTES = 64 * 1024;
 const MAX_INITIAL_RESPONSE_BUFFER_BYTES = 1 * 1024 * 1024;
@@ -105,6 +106,7 @@ export function isImageSubmissionOutcomeUnknownError(error: unknown): boolean {
 }
 
 interface ProviderResponseReadContext {
+  imageResponse: boolean;
   signal?: AbortSignal;
   upstreamSignal?: AbortSignal;
   timeoutMs?: number;
@@ -134,10 +136,14 @@ function createRequestAbortError(signal: AbortSignal): unknown {
   return abortError;
 }
 
-function getProviderResponseByteLimit(response: Response): number {
-  return response.ok
-    ? MAX_PROVIDER_SUCCESS_RESPONSE_BYTES
-    : MAX_PROVIDER_ERROR_RESPONSE_BYTES;
+function getProviderResponseByteLimit(
+  response: Response,
+  context?: ProviderResponseReadContext
+): number {
+  if (!response.ok) return MAX_PROVIDER_ERROR_RESPONSE_BYTES;
+  return context?.imageResponse
+    ? MAX_PROVIDER_IMAGE_RESPONSE_BYTES
+    : MAX_PROVIDER_SUCCESS_RESPONSE_BYTES;
 }
 
 function getDeclaredContentLength(response: Response): number | undefined {
@@ -150,12 +156,6 @@ function getDeclaredContentLength(response: Response): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : Number.POSITIVE_INFINITY;
 }
 
-function createResponseTooLargeError(response: Response): Error {
-  return new ProviderResponseTooLargeError(
-    getProviderResponseByteLimit(response)
-  );
-}
-
 async function readProviderResponseBody(response: Response): Promise<string> {
   const bodyAlreadyUsed = response.bodyUsed;
   const context = providerResponseReads.get(response);
@@ -164,14 +164,14 @@ async function readProviderResponseBody(response: Response): Promise<string> {
   }
 
   try {
-    const maxBytes = getProviderResponseByteLimit(response);
+    const maxBytes = getProviderResponseByteLimit(response, context);
     const declaredContentLength = getDeclaredContentLength(response);
     if (
       declaredContentLength !== undefined &&
       declaredContentLength > maxBytes
     ) {
       discardResponseBody(response);
-      throw createResponseTooLargeError(response);
+      throw new ProviderResponseTooLargeError(maxBytes);
     }
 
     let result: string;
@@ -189,7 +189,7 @@ async function readProviderResponseBody(response: Response): Promise<string> {
             const chunk = readResult.value;
             const nextTotalBytes = totalBytes + chunk.byteLength;
             if (nextTotalBytes > maxBytes) {
-              const error = createResponseTooLargeError(response);
+              const error = new ProviderResponseTooLargeError(maxBytes);
               void reader.cancel(error).catch(() => undefined);
               throw error;
             }
@@ -650,6 +650,7 @@ export class ProviderTransport {
         await request.onResponse?.(response);
         if (request.controlledResponseBody) {
           providerResponseReads.set(response, {
+            imageResponse: request.controlledResponseBody === 'image',
             signal: timeoutControl.signal,
             upstreamSignal: request.signal,
             timeoutMs: request.timeoutMs,
@@ -685,6 +686,7 @@ export class ProviderTransport {
         return response;
       }
       providerResponseReads.set(response, {
+        imageResponse: request.controlledResponseBody === 'image' || allowImageSubmissionOutcomeUnknown,
         signal: timeoutControl.signal,
         upstreamSignal: request.signal,
         timeoutMs: request.timeoutMs,

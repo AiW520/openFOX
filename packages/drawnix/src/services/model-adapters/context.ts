@@ -105,7 +105,10 @@ export async function sendAdapterRequest(
       request.allowImageSubmissionOutcomeRecovery ??
       !context.binding?.pollPathTemplate,
     controlledResponseBody:
-      request.controlledResponseBody ?? context.operation === 'image',
+      request.controlledResponseBody ??
+      ((context.operation ?? context.binding?.operation) === 'image'
+        ? 'image'
+        : false),
     signal: request.signal || context.signal,
     timeoutMs,
     fetcher: context.fetcher || request.fetcher,

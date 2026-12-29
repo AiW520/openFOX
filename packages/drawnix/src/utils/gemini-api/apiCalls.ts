@@ -547,6 +547,8 @@ export async function callGoogleGenerateContentRaw(
   const startTime = Date.now();
   const model = config.modelName || 'gemini-2.0-flash';
   const endpoint = buildGoogleEndpoint(config, model, options.stream);
+  const modalities = options.generationConfig?.responseModalities;
+  const imageResponse = Array.isArray(modalities) && modalities.includes('IMAGE');
   const payload = await buildGoogleParts(messages);
   const requestBody: Record<string, unknown> = {
     contents: payload.contents,
@@ -589,7 +591,7 @@ export async function callGoogleGenerateContentRaw(
       body: JSON.stringify(requestBody),
       signal: timeoutControl.signal,
       fetcher: options.fetcher,
-      controlledResponseBody: true,
+      controlledResponseBody: !options.stream && imageResponse ? 'image' : true,
       onResponse: options.onResponse,
     });
 
@@ -615,11 +617,7 @@ export async function callGoogleGenerateContentRaw(
       const result = await readProviderResponseJson<Record<string, any>>(
         response
       );
-      const modalities = options.generationConfig?.responseModalities;
-      const normalized = normalizeGoogleResponse(
-        result,
-        Array.isArray(modalities) && modalities.includes('IMAGE')
-      );
+      const normalized = normalizeGoogleResponse(result, imageResponse);
       const duration = Date.now() - startTime;
       analytics.trackAPICallSuccess({
         endpoint,

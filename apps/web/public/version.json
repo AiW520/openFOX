@@ -1,10 +1,9 @@
 {
-  "version": "1.1.54",
-  "buildTime": "2026-12-29T08:54:55.736Z",
+  "version": "1.1.55",
+  "buildTime": "2026-12-29T13:01:24.423Z",
   "gitCommit": "unknown",
   "changelog": [
-    "默认提供 OpenFox API 与 Sub2 API 两个独立供应商，保留已有配置和密钥，尊重用户删除默认供应商的选择。",
-    "Sub2 的 Gemini 文本和生图模型使用 Gemini 原生接口，工作流生图请求使用 Bearer 认证。",
-    "统一 Sub2 的模型发现地址与 Gemini 请求地址，避免旧接口提示覆盖正确路由。"
+    "将生图和图片编辑的成功响应上限从 64 MiB 提高到 256 MiB，修复部分 8K 图片生成后画布无法读取结果的问题。",
+    "覆盖 OpenFox 和 Sub2 的 Gemini、GPT 图片请求，普通响应和错误响应的上限保持不变。"
   ]
 }

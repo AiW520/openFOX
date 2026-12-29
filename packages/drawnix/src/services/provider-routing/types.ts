@@ -209,8 +209,8 @@ export interface ProviderTransportRequest {
   requestId?: string;
   /** 是否允许同步图片请求在网络结果未知时进入 Request ID 恢复。 */
   allowImageSubmissionOutcomeRecovery?: boolean;
-  /** 响应体将通过 provider transport 的有界 reader 读取。 */
-  controlledResponseBody?: boolean;
+  /** 通过有界 reader 读取响应体，'image' 允许更大的图片成功响应。 */
+  controlledResponseBody?: boolean | 'image';
   /** Observe the final response before its body is consumed. */
   onResponse?: (response: Response) => void | Promise<void>;
 }

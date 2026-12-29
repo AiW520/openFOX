@@ -1064,12 +1064,61 @@ describe('provider routing', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it('reads an image response larger than 64 MiB without Content-Length', async () => {
+    const chunk = new Uint8Array(1024 * 1024).fill(65);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < 65; i++) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const response = await sendAdapterRequest(
+      { ...openFoxTransportContext, operation: 'image' },
+      { path: '/images/edits', method: 'POST', fetcher: async () => new Response(body) }
+    );
+    expect((await readProviderResponseText(response)).length).toBe(65 * 1024 * 1024);
+  });
+
+  it.each([
+    [200, 256],
+    [500, 1],
+  ])('caps HTTP %i image responses at %i MiB', async (status, limit) => {
+    const fetcher = async () =>
+      new Response('{}', {
+        status,
+        headers: { 'Content-Length': String(limit * 1024 * 1024 + 1) },
+      });
+    const response = await sendAdapterRequest(
+      { ...openFoxTransportContext, operation: 'image' },
+      { path: '/images/generations', method: 'POST', fetcher }
+    );
+    await expect(readProviderResponseJson(response)).rejects.toMatchObject({
+      code: 'PROVIDER_RESPONSE_TOO_LARGE',
+      message: `供应商响应超过 ${limit} MiB 限制`,
+    });
+  });
+
+  it('keeps the successful chat response limit at 64 MiB', async () => {
+    const response = await sendOpenFox({
+      path: '/chat/completions',
+      method: 'POST',
+      controlledResponseBody: true,
+      fetcher: async () => new Response('{}', {
+        headers: { 'Content-Length': String(64 * 1024 * 1024 + 1) },
+      }),
+    });
+    await expect(readProviderResponseJson(response)).rejects.toMatchObject({
+      code: 'PROVIDER_RESPONSE_TOO_LARGE',
+      message: '供应商响应超过 64 MiB 限制',
+    });
+  });
+
   it('rejects an oversized successful response from Content-Length before reading it', async () => {
     const oversizedResponse = new Response('{"data":[]}', {
       status: 200,
       headers: {
         'Content-Type': 'application/json',
-        'Content-Length': String(64 * 1024 * 1024 + 1),
+        'Content-Length': String(256 * 1024 * 1024 + 1),
       },
     });
     const cancelBody = spyOnResponseBodyCancel(oversizedResponse);

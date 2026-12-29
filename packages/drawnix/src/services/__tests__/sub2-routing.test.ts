@@ -106,7 +106,10 @@ describe('Sub2 provider routing', () => {
     const { provider, binding } = imagePlan(true);
     expect(binding.requestSchema).toBe('openai.image.gpt-edit-form');
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-      Response.json({ data: [{ b64_json: png, width: 1, height: 1 }] })
+      Response.json(
+        { data: [{ b64_json: png, width: 1, height: 1 }] },
+        { headers: { 'Content-Length': String(65 * 1024 * 1024) } }
+      )
     );
     const input = 'data:image/png;base64,' + png;
     const result = await gptImageAdapter.generateImage(

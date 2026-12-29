@@ -189,7 +189,8 @@ describe('Sub2 workflow routing', () => {
     const gemini = 'https://sub-fox.aiw520.com/v1beta/models/';
     const fetcher = vi.fn<typeof fetch>(async url => {
       if (url === gemini + ids[4] + ':generateContent') {
-        return Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.split(',')[1] } }] } }] });
+        return Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.split(',')[1] } }] } }] },
+          { headers: { 'Content-Length': String(256 * 1024 * 1024) } });
       }
       if (url === gemini + ids[5] + ':generateContent') {
         return Response.json({ candidates: [{ content: { parts: [{ text: 'Gemini reply' }] } }] });

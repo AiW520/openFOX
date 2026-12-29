@@ -189,7 +189,7 @@ export async function generateImageSync(
       timeoutMs: IMAGE_GENERATION_TIMEOUT_MS,
       fetcher: fetchFn,
       requestId,
-      controlledResponseBody: true,
+      controlledResponseBody: 'image',
     }
   );
 
@@ -319,7 +319,7 @@ export async function generateImageAsync(
       signal,
       timeoutMs: IMAGE_GENERATION_TIMEOUT_MS,
       fetcher: fetchFn,
-      controlledResponseBody: true,
+      controlledResponseBody: 'image',
     });
 
     if (!queryResponse.ok) {
@@ -385,7 +385,7 @@ export async function resumeAsyncImagePolling(
       signal,
       timeoutMs: IMAGE_GENERATION_TIMEOUT_MS,
       fetcher: fetchFn,
-      controlledResponseBody: true,
+      controlledResponseBody: 'image',
     });
 
     if (!queryResponse.ok) {

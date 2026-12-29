@@ -475,7 +475,7 @@ export async function generateImageDirect(
         fetcher: options.fetcher,
         timeoutMs: IMAGE_GENERATION_TIMEOUT_MS,
         requestId: options.requestId,
-        controlledResponseBody: true,
+        controlledResponseBody: 'image',
         onResponse: options.onResponse,
       }
     );

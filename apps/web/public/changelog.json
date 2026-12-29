@@ -1,6 +1,20 @@
 {
   "versions": [
     {
+      "version": "1.1.55",
+      "date": "2026-12-29",
+      "changes": {
+        "features": [],
+        "fixes": [
+          "将生图和图片编辑的成功响应上限从 64 MiB 提高到 256 MiB，修复部分 8K 图片生成后画布无法读取结果的问题。",
+          "覆盖 OpenFox 和 Sub2 的 Gemini、GPT 图片请求，普通响应和错误响应的上限保持不变。"
+        ],
+        "improvements": []
+      },
+      "type": "patch",
+      "highlights": "将生图和图片编辑的成功响应上限从 64 MiB 提高到 256 MiB，修复部分 8K 图片生成后画布无法读取结果的问题。"
+    },
+    {
       "version": "1.1.54",
       "date": "2026-12-29",
       "changes": {
@@ -712,22 +726,6 @@
       },
       "type": "patch",
       "highlights": "support dragging images into reference inputs (#251)"
-    },
-    {
-      "version": "1.1.5",
-      "date": "2026-09-03",
-      "changes": {
-        "features": [],
-        "fixes": [
-          "centralize shared database lifecycle"
-        ],
-        "improvements": [
-          "修复：统一供应商设置页面跳转行为",
-          "Revert \"fix(storage): centralize shared database lifecycle\""
-        ]
-      },
-      "type": "patch",
-      "highlights": "centralize shared database lifecycle"
     }
   ]
 }
