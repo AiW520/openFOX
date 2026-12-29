@@ -8,13 +8,15 @@ import { generateNative } from '../../host/native-generation';
 import { localModelContract } from '../../host/local-model-contract';
 import { localVideoContract } from '../../host/local-video-contract';
 import { requestLocalModelImage } from '../src/services/api/local-model';
+import { requestImageQuestion } from '../src/services/api/image';
 import { createVideoGenerationTask, pollVideoGenerationTask } from '../src/services/api/video';
-import { defaultConfig, encodeChannelModel, type AiConfig } from '../src/stores/use-config-store';
+import { defaultConfig, encodeChannelModel, resolveModelRequestConfig, type AiConfig } from '../src/stores/use-config-store';
+import { setNativeParameterValue } from '../src/integration/native-parameters';
 
 const baseUrl = 'https://sub-fox.aiw520.com/v1';
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
 
-function configFor(model: string, capability: 'image' | 'video'): AiConfig {
+function configFor(model: string, capability: 'image' | 'video' | 'text'): AiConfig {
   const selected = encodeChannelModel('sub2', model);
   return {
     ...defaultConfig,
@@ -45,6 +47,53 @@ afterEach(() => {
 });
 
 describe('Sub2 workflow routing', () => {
+  it('streams Sub2 Gemini text through v1beta with Bearer authentication', async () => {
+    const payload = { candidates: [{ content: { parts: [{ text: 'Gemini reply' }] }, finishReason: 'STOP' }] };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(
+      'data: ' + JSON.stringify(payload) + '\n\n',
+      { headers: { 'content-type': 'text/event-stream' } }
+    ));
+    vi.stubGlobal('fetch', fetcher);
+    const config = configFor('gemini-3.1-pro-preview', 'text');
+    const reply = await requestImageQuestion(config, [{ role: 'user', content: 'Hello' }], vi.fn());
+    expect(reply).toBe('Gemini reply');
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url).toBe('https://sub-fox.aiw520.com/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent?alt=sse');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer sub2-key');
+    expect(new Headers(init?.headers).has('x-goog-api-key')).toBe(false);
+  });
+
+  it('selects Gemini request format only for Sub2 Gemini models', () => {
+    const config = configFor('gemini-nano-banana-3', 'image');
+    expect(resolveModelRequestConfig(config, config.model, 'image')).toMatchObject({
+      baseUrl, apiKey: 'sub2-key', apiFormat: 'gemini',
+    });
+    const gpt = configFor('gpt-image-2', 'image');
+    expect(resolveModelRequestConfig(gpt, gpt.model, 'image')).toMatchObject({
+      baseUrl, apiKey: 'sub2-key', apiFormat: 'openai',
+    });
+  });
+
+  it.each([false, true])('routes Sub2 Nano Banana 3 generation/edit=%s through Gemini and preserves 8K', async edit => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.split(',')[1] } }] } }],
+    }));
+    vi.stubGlobal('fetch', fetcher);
+    const config = configFor('gemini-nano-banana-3', 'image');
+    config.nativeParams = setNativeParameterValue(config, config.model, 'image', 'imageSize', '8K');
+    config.nativeParams = setNativeParameterValue(config, config.model, 'image', 'size', '9x16');
+    expect(await requestLocalModelImage(config, 'a fox', edit ? [png] : [])).toEqual([png]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url).toBe('https://sub-fox.aiw520.com/v1beta/models/gemini-nano-banana-3:generateContent');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer sub2-key');
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      generationConfig: { responseModalities: ['IMAGE'], imageConfig: { imageSize: '8K', aspectRatio: '9:16' } },
+    });
+    const body = JSON.parse(String(init?.body));
+    expect(body.contents[0].parts).toHaveLength(edit ? 2 : 1);
+  });
+
   it('exposes GPT Image generation and edit contracts for Sub2', () => {
     const generation = localModelContract('gpt-image-2', 'image', 'openai', baseUrl, 'generation');
     const edit = localModelContract('gpt-image-2', 'image', 'openai', baseUrl, 'edit');
@@ -135,12 +184,16 @@ describe('Sub2 workflow routing', () => {
   it('discovers and invokes the shared Sub2 catalog without copying its key into workflow channels', async () => {
     await settingsManager.waitForInitialization();
     const profiles = providerProfilesSettings.get();
-    const profile = {
-      ...profiles[0], id: 'sub2', name: 'Sub2', baseUrl, apiKey: 'sub2-key',
-      enabled: true, providerType: 'openai-compatible' as const, authType: 'bearer' as const,
-    };
-    const ids = ['gpt-5.5', 'gpt-image-2', 'muse-image-2.0', 'muse-video'];
+    const profile = { ...profiles.find(item => item.baseUrl === baseUrl)!, apiKey: 'sub2-key' };
+    const ids = ['gpt-5.5', 'gpt-image-2', 'muse-image-2.0', 'muse-video', 'gemini-nano-banana-3', 'gemini-3.1-pro-preview'];
+    const gemini = 'https://sub-fox.aiw520.com/v1beta/models/';
     const fetcher = vi.fn<typeof fetch>(async url => {
+      if (url === gemini + ids[4] + ':generateContent') {
+        return Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.split(',')[1] } }] } }] });
+      }
+      if (url === gemini + ids[5] + ':generateContent') {
+        return Response.json({ candidates: [{ content: { parts: [{ text: 'Gemini reply' }] } }] });
+      }
       switch (String(url).slice(baseUrl.length)) {
         case '/models': return Response.json({ data: ids.map(id => ({ id, object: 'model' })) });
         case '/chat/completions': return Response.json({ choices: [{ message: { content: 'Hello' } }] });
@@ -152,10 +205,11 @@ describe('Sub2 workflow routing', () => {
       }
     });
     vi.stubGlobal('fetch', fetcher);
-    await providerProfilesSettings.update([...profiles, profile]);
+    await providerProfilesSettings.update(profiles.map(item => item.id === profile.id ? profile : item));
     const models = await runtimeModelDiscovery.discover(profile.id, baseUrl, profile.apiKey, [], { selectAll: true });
     expect(Object.fromEntries(models.map(m => [m.id, m.type]))).toEqual({
       'gpt-5.5': 'text', 'gpt-image-2': 'image', 'muse-image-2.0': 'image', 'muse-video': 'video',
+      'gemini-nano-banana-3': 'image', 'gemini-3.1-pro-preview': 'text',
     });
     const catalog = await readNativeModels();
     const channel = catalog.channels.find(item => item.opentuProfileId === profile.id)!;
@@ -174,6 +228,13 @@ describe('Sub2 workflow routing', () => {
       '/models', '/chat/completions', '/images/generations', '/images/generations',
       '/images/edits', '/videos/generations', '/videos/test-video',
     ].map(path => baseUrl + path));
+    expect((await generateNative({
+      channelId: channel.id, model: ids[4], capability: 'image', prompt: 'a fox',
+      images: [], params: { imageSize: '8K', size: '9x16' },
+    }, new AbortController().signal)).urls).toEqual([png]);
+    expect(JSON.parse(String(fetcher.mock.lastCall?.[1]?.body)).generationConfig.imageConfig)
+      .toEqual({ imageSize: '8K', aspectRatio: '9:16' });
+    expect((await invoke('text', ids[5])).text).toBe('Gemini reply');
     for (const [, init] of fetcher.mock.calls) {
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sub2-key');
     }

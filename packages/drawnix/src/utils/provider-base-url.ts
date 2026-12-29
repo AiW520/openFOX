@@ -1,5 +1,6 @@
 export const OPENFOX_API_ORIGIN = 'https://api.aiw520.com';
 export const DEFAULT_MODEL_API_BASE_URL = OPENFOX_API_ORIGIN + '/v1';
+export const DEFAULT_SUB2_API_BASE_URL = 'https://sub-fox.aiw520.com/v1';
 export const OPENFOX_KEYS_URL = OPENFOX_API_ORIGIN + '/keys';
 export const OPENFOX_WALLET_URL = OPENFOX_API_ORIGIN + '/wallet';
 
@@ -13,7 +14,11 @@ export function isSavedOpenFoxBaseUrl(value = ''): boolean {
 }
 
 export function isSub2ApiBaseUrl(value = ''): boolean {
-  return typeof value === 'string' && /^https:\/\/sub-fox\.aiw520\.com(?:\/v1(?:\/models)?)?\/*$/i.test(value.trim());
+  return typeof value === 'string' && /^https:\/\/sub-fox\.aiw520\.com(?:\/v1(?:beta)?(?:\/models)?)?\/*$/i.test(value.trim());
+}
+
+export function isSub2GeminiModel(baseUrl: string, modelId: string): boolean {
+  return isSub2ApiBaseUrl(baseUrl) && /^(?:models\/)?(?:gemini-|nano-banana)/i.test(modelId);
 }
 
 export function isSupportedOpenAiBaseUrl(value = ''): boolean {
@@ -42,6 +47,7 @@ export function normalizeSavedProviderBaseUrl(baseUrl: string): string {
 export function normalizeModelApiBaseUrl(baseUrl: string): string {
   const trimmed = (baseUrl || '').trim().replace(/\/+$/, '').replace(MODEL_LIST_SUFFIX, '$1');
   if (!trimmed || isSavedOpenFoxBaseUrl(trimmed)) return DEFAULT_MODEL_API_BASE_URL;
+  if (isSub2ApiBaseUrl(trimmed)) return DEFAULT_SUB2_API_BASE_URL;
 
   let normalized = trimmed;
   if (!API_VERSION_SUFFIX.test(normalized)) {
@@ -68,6 +74,7 @@ export function joinProviderUrl(baseUrl: string, path: string): string {
 
 export function geminiApiBaseUrl(baseUrl: string): string {
   if (isSavedOpenFoxBaseUrl(baseUrl)) return OPENFOX_API_ORIGIN + '/v1beta';
+  if (isSub2ApiBaseUrl(baseUrl)) return 'https://sub-fox.aiw520.com/v1beta';
   const base = baseUrl.trim().replace(/\/+$/, '');
   return /(?:^|[^/])\/v1(?:beta)?$/i.test(base) ? base : base + '/v1beta';
 }

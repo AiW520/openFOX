@@ -6,6 +6,7 @@ import { GPT_IMAGE_EDIT_REQUEST_SCHEMAS } from '../model-adapters/image-request-
 import { planInvocation } from '../provider-routing/invocation-planner';
 import { inferBindingsForProviderModel } from '../provider-routing/binding-inference';
 import { getStaticModelConfig, ModelVendor } from '../../constants/model-config';
+import { NANO_BANANA_3_MODEL_ID } from '../../constants/nano-banana';
 import { unifiedCacheService } from '../unified-cache-service';
 import type { ProviderProfileSnapshot } from '../provider-routing/types';
 
@@ -35,6 +36,17 @@ function imagePlan(edit: boolean) {
 }
 
 describe('Sub2 provider routing', () => {
+  it('routes Sub2 Nano Banana through the Gemini generateContent API', () => {
+    const model = getStaticModelConfig(NANO_BANANA_3_MODEL_ID)!;
+    const bindings = inferBindingsForProviderModel(sub2Profile, model);
+    expect(bindings[0]).toMatchObject({
+      protocol: 'google.generateContent',
+      requestSchema: 'google.generate-content.image-inline',
+      submitPath: '/v1beta/models/{model}:generateContent',
+      metadata: { image: { maxImageCount: 14 } },
+    });
+  });
+
   it('keeps text and image models on OpenAI-compatible paths', () => {
     const text = inferBindingsForProviderModel(sub2Profile, {
       id: 'gpt-5.5',
@@ -66,6 +78,18 @@ describe('Sub2 provider routing', () => {
         }),
       ])
     );
+  });
+
+  it('uses Gemini only for Sub2 Gemini models and keeps GPT on OpenAI-compatible routes', () => {
+    const geminiImage = inferBindingsForProviderModel(sub2Profile, getStaticModelConfig('gemini-3.1-flash-image')!);
+    const geminiText = inferBindingsForProviderModel(sub2Profile, {
+      id: 'gemini-3.1-pro-preview', label: 'Gemini', type: 'text', vendor: ModelVendor.GEMINI,
+    });
+    expect(geminiImage[0]?.protocol).toBe('google.generateContent');
+    expect(geminiText[0]).toMatchObject({ protocol: 'google.generateContent', submitPath: '/v1beta/models/{model}:generateContent' });
+    expect(inferBindingsForProviderModel(sub2Profile, {
+      id: 'gpt-5.5', label: 'GPT', type: 'text', vendor: ModelVendor.GPT,
+    })[0]?.protocol).toBe('openai.chat.completions');
   });
 
   it('respects explicit basic compatibility and leaves unrelated hosts alone', () => {

@@ -1,5 +1,5 @@
 import { usesNanoBananaImageBinding } from '../../../../constants/nano-banana';
-import { DEFAULT_MODEL_API_BASE_URL, isSupportedOpenAiBaseUrl, joinProviderUrl, normalizeModelApiBaseUrl } from '../../../../utils/provider-base-url';
+import { DEFAULT_MODEL_API_BASE_URL, isSub2GeminiModel, isSupportedOpenAiBaseUrl, joinProviderUrl, normalizeModelApiBaseUrl } from '../../../../utils/provider-base-url';
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -496,7 +496,8 @@ export function resolveModelRequestConfig(config: AiConfig, value: string, capab
         model: modelOptionName(value || config.model),
         baseUrl: channel.baseUrl,
         apiKey: channel.apiKey,
-        apiFormat: channel.apiFormat,
+        apiFormat: isSub2GeminiModel(channel.baseUrl, modelOptionName(value || config.model))
+            ? 'gemini' as const : channel.apiFormat,
     };
 }
 
