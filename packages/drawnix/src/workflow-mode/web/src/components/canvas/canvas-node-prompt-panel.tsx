@@ -23,6 +23,7 @@ export type CanvasNodeGenerationMode = CanvasGenerationMode;
 type CanvasNodePromptPanelProps = {
     node: CanvasNodeData;
     isRunning: boolean;
+    imageBatchCount?: number;
     isPreparing?: boolean;
     onPromptChange: (nodeId: string, prompt: string) => void;
     onConfigChange: (nodeId: string, patch: Partial<CanvasNodeData["metadata"]>) => void;
@@ -38,7 +39,7 @@ type CanvasNodePromptPanelProps = {
     modeOverride?: CanvasNodeGenerationMode; // Plugin nodes set their generation type through useBuiltinPanel.mode.
 };
 
-export function CanvasNodePromptPanel({ node, nodes, isRunning, isPreparing, onPromptChange, onConfigChange, onGenerate, onStop, onRecoverImage, mentionReferences = [], connectedNodes = [], onDisconnectReference, onStartReferenceSelection, onImageSettingsOpenChange, modeOverride }: CanvasNodePromptPanelProps) {
+export function CanvasNodePromptPanel({ node, nodes, isRunning, imageBatchCount = 0, isPreparing, onPromptChange, onConfigChange, onGenerate, onStop, onRecoverImage, mentionReferences = [], connectedNodes = [], onDisconnectReference, onStartReferenceSelection, onImageSettingsOpenChange, modeOverride }: CanvasNodePromptPanelProps) {
     const [recoveringImage, setRecoveringImage] = useState(false);
     const compactScreen = useCompactScreen();
     const { t } = useTranslation();
@@ -46,6 +47,8 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, isPreparing, onP
     const openConfigDialog = useConfigStore((state) => state.openConfigDialog);
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const mode = modeOverride ?? node.metadata?.generationMode ?? defaultMode(node.type);
+    const canContinue = imageBatchCount > 0 && mode === "image" && !(node.type === CanvasNodeType.Image && globalConfig.nodeRegenerateBehavior === "overwrite");
+    const stopOnly = isRunning && !canContinue;
     const config = buildNodeConfig(globalConfig, node, mode);
     const hasTextContent = node.type === CanvasNodeType.Text && Boolean(node.metadata?.content?.trim());
     const hasImageContent = node.type === CanvasNodeType.Image && Boolean(node.metadata?.content);
@@ -67,7 +70,7 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, isPreparing, onP
 
     const submit = () => {
         const text = prompt.trim();
-        if (!text || isRunning) return;
+        if (!text || stopOnly) return;
         onGenerate(node.id, mode, text);
     };
 
@@ -136,16 +139,23 @@ export function CanvasNodePromptPanel({ node, nodes, isRunning, isPreparing, onP
                         找回原图
                     </Button>
                 )}
+                {canContinue && (
+                    <Button type="text" danger className="!h-10 shrink-0 !rounded-full !px-2"
+                        title={isPreparing ? "准备参考图中，停止最近一批" : "停止最近一批"}
+                        aria-label="停止最近一批" onClick={() => onStop(node.id)}>
+                        <Square className="size-3.5 fill-current" />{imageBatchCount} 批
+                    </Button>
+                )}
                 <Button
                     type="primary"
                     className="!h-10 !min-w-16 shrink-0 !rounded-full !px-3"
-                    danger={isRunning}
-                    disabled={!isRunning && !prompt.trim()}
-                    onClick={() => (isRunning ? onStop(node.id) : submit())}
-                    aria-label={t(isRunning ? "canvas.promptPanel.stopGeneration" : "canvas.promptPanel.generate")}
+                    danger={stopOnly}
+                    disabled={!stopOnly && !prompt.trim()}
+                    onClick={() => (stopOnly ? onStop(node.id) : submit())}
+                    aria-label={canContinue ? "继续生成" : t(stopOnly ? "canvas.promptPanel.stopGeneration" : "canvas.promptPanel.generate")}
                 >
                     <span className="flex items-center gap-1.5">
-                        {isRunning ? (
+                        {stopOnly ? (
                             <>
                                 <LoaderCircle className="size-4 animate-spin" />
                                 <Square className="size-3.5 fill-current" />

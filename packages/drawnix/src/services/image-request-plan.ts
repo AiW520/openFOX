@@ -23,6 +23,11 @@ export function persistNativeMultiImageEnabled(enabled: boolean): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(IMAGE_REQUEST_MODE_CHANGED));
 }
 
+export function nativeImageRequestLimit(model: string | undefined) {
+  if (model === NANO_BANANA_3_MODEL_ID) return NANO_BANANA_3_MAX_REQUESTED_IMAGES;
+  return /^(?:gpt-image-?(?:1(?:\.5)?|2(?:\.5)?)(?:-|$)|chatgpt-image-latest$)/i.test(model || '') ? 10 : 1;
+}
+
 // One entry per provider call. Keep the prompt and number of tasks separate
 // from the provider's image count so the queue never multiplies them.
 export function planImageRequests(
@@ -32,8 +37,7 @@ export function planImageRequests(
   native = readNativeMultiImageEnabled()
 ) {
   const nb3 = model === NANO_BANANA_3_MODEL_ID;
-  const gpt = /^(?:gpt-image-?(?:1(?:\.5)?|2(?:\.5)?)(?:-|$)|chatgpt-image-latest$)/i.test(model || '');
-  const limit = !native ? 1 : nb3 ? NANO_BANANA_3_MAX_REQUESTED_IMAGES : gpt ? 10 : 1;
+  const limit = native ? nativeImageRequestLimit(model) : 1;
   const total = Number.isSafeInteger(count) && count > 0 ? count : 1;
   return Array.from({ length: Math.ceil(total / limit) }, (_, index) => {
     const n = Math.min(limit, total - index * limit);

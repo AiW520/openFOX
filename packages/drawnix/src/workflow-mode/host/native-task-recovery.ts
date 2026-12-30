@@ -1,4 +1,5 @@
 import { takeWorkflowTaskTarget } from "../web/src/services/workflow-task-target";
+import { runPreparedImage } from "../web/src/services/workflow-image-queue";
 import { WorkflowTaskFailed, WorkflowRecoveryUnavailable, durableWorkflowValue, isDefinitiveSubmissionFailure, isWorkflowProviderFailure, safeWorkflowErrorMessage } from "../web/src/services/workflow-local-task";
 import { taskStorageWriter, registerWorkflowTaskGuard, type SWTask } from '../../services/media-executor/task-storage-writer';
 import { createTaskInvocationRouteSnapshot, assertTaskInvocationRouteAvailable, resolveTaskInvocationRouteModel } from '../../services/task-invocation-route';
@@ -61,9 +62,17 @@ async function executePreparedTask(id: string, signal: AbortSignal): Promise<Gen
   if (!task) throw new Error('任务不存在或账号已切换');
   const request = task.params.nativeRequest as GenerationRequest;
   const scopeId = getDocumentBatchScope()!;
+  const submit = () => submitPreparedTask(id, signal, scopeId, task, request);
+  return request.capability === 'image'
+    ? runPreparedImage(id, scopeId, { ...request, ...request.params }, signal, submit)
+    : submit();
+}
+
+async function submitPreparedTask(id: string, signal: AbortSignal, scopeId: string, task: SWTask, request: GenerationRequest): Promise<GenerationResult> {
   signal.throwIfAborted();
   const owner = task.params.workflow as { routeIdentity: string };
   const submissionRoute = await routeIdentity(request);
+  signal.throwIfAborted();
   if (submissionRoute.fingerprint !== owner.routeIdentity || scopeId !== getDocumentBatchScope()) throw new WorkflowRecoveryUnavailable("等待原配置：渠道或账号已切换");
   if (!await taskStorageWriter.claimWorkflowTask(id, scopeId)) throw new Error('任务已经提交，不会重复生成');
   const controller = new AbortController();

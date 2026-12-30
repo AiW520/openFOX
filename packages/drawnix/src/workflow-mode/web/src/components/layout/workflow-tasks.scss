@@ -3,11 +3,12 @@
     header { display:flex; align-items:center; justify-content:space-between; padding:16px; border-bottom:1px solid #e8e9ec; }
     button { border:0; background:transparent; color:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
     &__list { overflow:auto; flex:1; padding:0 16px; }
+    &__queue { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:12px 16px; border-bottom:1px solid color-mix(in srgb, currentColor 12%, transparent); }
     article { padding:16px 0; border-bottom:1px solid #e8e9ec; }
     article>div { display:flex; justify-content:space-between; gap:8px; }
     time { color:#797d86; font-size:11px; }
     p { margin:10px 0; overflow-wrap:anywhere; }
-    footer { display:flex; gap:16px; align-items:center; }
+    footer { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
     a { display:inline-flex; align-items:center; gap:6px; color:#376b58; }
     &__error { color:#ad4141; }
     @media (max-width: 767px), (pointer: coarse) and (max-width: 1023px) and (max-height: 500px) { top:88px; width:100%; border-left:0; box-shadow:0 -8px 24px #0001; padding-bottom:env(safe-area-inset-bottom, 0px); }

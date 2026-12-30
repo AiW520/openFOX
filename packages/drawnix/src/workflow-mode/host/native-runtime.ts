@@ -1,4 +1,5 @@
 import { generateNative } from './native-generation';
+import { imageConcurrency, imageExecutionQueue, QueuedImageCancelled } from '../../services/image-execution-queue';
 import { isGenerationRequest, type GenerationRequest, type GenerationResult } from '../shared/generation-bridge';
 import { safeTextError } from '../../services/media-executor/text-response';
 import { classifyApiAccountError, dispatchApiAuthError } from '../../utils/api-auth-error-event';
@@ -28,8 +29,13 @@ export async function executeNative(request: GenerationRequest, signal?: AbortSi
       await prepareNativeTask(taskId, request);
       return await Promise.race([runNativeTask(taskId, controller.signal), cancelled]);
     }
-    return await Promise.race([generateNative(request, controller.signal), cancelled]);
+    const submit = () => generateNative(request, controller.signal);
+    const work = request.capability === 'image'
+      ? imageExecutionQueue.run(crypto.randomUUID(), imageConcurrency({ ...request, ...request.params }), submit, controller.signal)
+      : submit();
+    return await Promise.race([work, cancelled]);
   } catch (error) {
+    if (error instanceof QueuedImageCancelled) throw error;
     if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
     const fallback = 'OpenFox 生成失败，请检查模型、额度和请求参数。';
     let message = fallback;

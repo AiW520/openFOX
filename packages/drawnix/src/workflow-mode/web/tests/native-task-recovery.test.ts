@@ -5,6 +5,9 @@ import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { prepareNativeTask, runNativeTask, recoverNativeTask } from '../../host/native-task-recovery';
 import { taskStorageWriter } from '../../../services/media-executor/task-storage-writer';
 import { imageGenerationRecoveryService } from '../../../services/image-generation-recovery-service';
+import { imageExecutionQueue, QueuedImageCancelled } from '../../../services/image-execution-queue';
+import { runLocalWorkflowTask } from '../src/services/workflow-local-task';
+import { defaultConfig } from '../src/stores/use-config-store';
 const state = vi.hoisted(() => ({ scope: 'owner', key: 'fake-key', generate: vi.fn(), resumeImage: vi.fn(), resumeVideo: vi.fn(), resumeAudio: vi.fn(), restore: vi.fn() }));
 vi.mock('../src/services/document-batch-scope', () => ({ getDocumentBatchScope: () => state.scope, subscribeDocumentBatchScope: () => () => undefined }));
 vi.mock('../../host/native-models', () => ({ readNativeModels: async () => ({ channels: [{ id: 'channel', opentuProfileId: 'profile' }] }) }));
@@ -15,6 +18,42 @@ vi.mock('../../../services/image-generation-recovery-service', () => ({ imageGen
 vi.mock('../../../services/task-queue-service', () => ({ taskQueueService: { restoreTasks: state.restore } }));
 vi.mock('../../../services/generation-api-service', () => ({ generationAPIService: { resumeAsyncImageGeneration: state.resumeImage, resumeVideoGeneration: state.resumeVideo, resumeAudioGeneration: state.resumeAudio } }));
 const request = { channelId: 'channel', model: 'text', capability: 'text' as const, prompt: 'hello', images: [], params: {} };
+it('shares a queue between native and local images, cancelling before claiming a paid request', async () => {
+  imageExecutionQueue.setPaused(true);
+  const config = { ...defaultConfig, baseUrl: 'https://example.test', apiKey: 'fictional-key', channels: [] };
+  const submit = vi.fn(async () => 'saved');
+  try {
+    await prepareNativeTask('queued', { ...request, capability: 'image', params: { resolution: '8K' } });
+    const native = runNativeTask('queued', new AbortController().signal);
+    const local = runLocalWorkflowTask('local', 'image', config, 'model', {}, submit, () => ({ urls: ['saved'] }));
+    const done = Promise.allSettled([native, local]);
+    await vi.waitFor(() => expect(imageExecutionQueue.snapshot().waiting).toHaveLength(2));
+    expect((await taskStorageWriter.getTask('queued'))?.status).toBe('pending');
+    expect((await taskStorageWriter.getTask('local'))?.status).toBe('pending');
+    expect(submit).not.toHaveBeenCalled();
+    imageExecutionQueue.cancel('queued');
+    imageExecutionQueue.setPaused(false);
+    const [cancelled] = await done;
+    expect((cancelled as PromiseRejectedResult).reason).toBeInstanceOf(QueuedImageCancelled);
+    expect(state.generate).not.toHaveBeenCalled();
+    expect(await taskStorageWriter.getTask('queued')).toMatchObject({ status: 'cancelled' });
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(await taskStorageWriter.getTask('local')).toMatchObject({ status: 'completed' });
+  } finally { imageExecutionQueue.setPaused(false); }
+});
+it('revalidates the original route after waiting and never posts to a replacement account', async () => {
+  imageExecutionQueue.setPaused(true);
+  try {
+    await prepareNativeTask('changed', { ...request, capability: 'image' });
+    const run = runNativeTask('changed', new AbortController().signal);
+    await vi.waitFor(() => expect(imageExecutionQueue.snapshot().waiting).toContain('changed'));
+    state.key = 'changed';
+    imageExecutionQueue.setPaused(false);
+    await expect(run).rejects.toThrow('等待原配置');
+    expect(state.generate).not.toHaveBeenCalled();
+    expect((await taskStorageWriter.getTask('changed'))?.status).toBe('pending');
+  } finally { imageExecutionQueue.setPaused(false); }
+});
 beforeEach(() => { taskStorageWriter.close(); taskStorageWriter.resumeWrites(); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('crypto', webcrypto); state.scope = 'owner'; state.key = 'fake-key'; state.generate.mockReset(); state.resumeImage.mockReset(); state.restore.mockReset(); vi.mocked(imageGenerationRecoveryService.start).mockReset().mockReturnValue({ status: 'rejected', reason: 'invalid-task' }); vi.mocked(imageGenerationRecoveryService.stop).mockReset(); });
 afterEach(() => { taskStorageWriter.close(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe('native durable lifecycle', () => {

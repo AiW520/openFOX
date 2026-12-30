@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { restoreBatchImages, storeWorkflowImageResults } from '../src/lib/canvas/canvas-generation-helpers';
 import { mergeWorkflowImageResults } from '../src/lib/canvas/workflow-recovery-target';
-import { CanvasNodeType } from '../src/types/canvas';
+import { CanvasNodeType, type CanvasNodeData, type CanvasNodeImage } from '../src/types/canvas';
 import { prepareCanvasTaskAttempts } from '../src/lib/canvas/canvas-task-attempts';
 import { deleteStoredImages, uploadImage } from '../src/services/image-storage';
 
@@ -9,6 +9,48 @@ vi.mock('../src/services/image-storage', () => ({ uploadImage: vi.fn(), deleteSt
 afterEach(() => vi.resetAllMocks());
 
 describe('workflow multi-image result storage', () => {
+    it('publishes the first usable image immediately and keeps the selection and IDs as slower siblings arrive', async () => {
+        let node: CanvasNodeData = { id: 'slot', type: CanvasNodeType.Image, title: '', position: { x: 0, y: 0 }, width: 10, height: 10 };
+        const finish: Array<() => void> = [];
+        vi.mocked(uploadImage).mockImplementation(url => new Promise(resolve => {
+            finish[Number(url)] = () => resolve({ url: 'blob:' + url, storageKey: 'image:' + url, width: 10, height: 10, bytes: 1, mimeType: 'image/png' });
+        }));
+        const project = (images: CanvasNodeImage[]) => { node = mergeWorkflowImageResults(node, 'slot', images); };
+        const pending = storeWorkflowImageResults(['0', '1', '2'], 'slot', { onProgress: project });
+        finish[2]();
+        await vi.waitFor(() => expect(node.metadata?.content).toBe('blob:2'));
+        const first = node.metadata!.images!;
+        expect(first.map(image => image.status)).toEqual(['loading', 'loading', 'success']);
+        finish[1]();
+        finish[0]();
+        project(await pending);
+        expect(node.metadata?.images?.map(image => image.id)).toEqual(first.map(image => image.id));
+        expect(node.metadata?.images?.map(image => image.content)).toEqual(['blob:0', 'blob:1', 'blob:2']);
+        expect(node.metadata).toMatchObject({ primaryImageId: first[2].id, status: 'success', content: 'blob:2' });
+    });
+    it('after refresh downloads only unfinished slots and retains original lookup indexes even after deletion', async () => {
+        const pending = { id: 'third', batchOutput: { slotId: 'slot', index: 2, count: 3 }, status: 'loading' as const, content: '', naturalWidth: 0, naturalHeight: 0, bytes: 0, mimeType: '' };
+        const chosen = { ...pending, id: 'second', status: 'success' as const, content: 'blob:1', batchOutput: { ...pending.batchOutput, index: 1 } };
+        const source = { id: 'node', type: CanvasNodeType.Image, title: '', position: { x: 0, y: 0 }, width: 10, height: 10, metadata: { images: [chosen, pending], primaryImageId: 'second' } };
+        const recoverImageUrl = vi.fn(async () => 'url-2');
+        vi.mocked(uploadImage).mockResolvedValue({ url: 'blob:2', width: 1, height: 1, bytes: 1, mimeType: 'image/png' });
+        const images = await storeWorkflowImageResults(['0', '1', '2'], 'slot', { resume: [pending], recoverImageUrl });
+        expect(vi.mocked(uploadImage).mock.calls.map(([url]) => url)).toEqual(['2']);
+        await vi.mocked(uploadImage).mock.calls[0][1]!.recoverImageUrl!(1);
+        expect(recoverImageUrl).toHaveBeenCalledWith(1, 2);
+        const restored = mergeWorkflowImageResults(source, 'slot', images);
+        expect(restored.metadata?.images?.map(image => image.id)).toEqual(['second', 'third']);
+        expect(restored.metadata).toMatchObject({ status: 'success', content: 'blob:1' });
+    });
+    it('cleans up only late images on stop, leaving a visible result usable', async () => {
+        const controller = new AbortController();
+        const good = { url: 'blob:one', storageKey: 'image:one', width: 10, height: 10, bytes: 1, mimeType: 'image/png' };
+        vi.mocked(uploadImage).mockResolvedValueOnce(good).mockResolvedValueOnce({ ...good, storageKey: 'image:late' });
+        await expect(storeWorkflowImageResults(['first', 'late'], 'slot', {
+            signal: controller.signal, onProgress: () => controller.abort(),
+        })).rejects.toMatchObject({ name: 'AbortError' });
+        expect(deleteStoredImages).toHaveBeenCalledWith(['image:late']);
+    });
     it('preserves provider ordering and the original slot when downloads finish out of order', async () => {
         const urls = Array.from({ length: 4 }, (_, i) => `https://example.test/${i}.png`);
         const finish: Array<() => void> = [];

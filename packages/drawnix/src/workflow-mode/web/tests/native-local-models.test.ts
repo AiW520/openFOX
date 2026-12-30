@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAllBuiltInModelConfigs } from "../../../constants/model-config";
 import { localModelContract } from "../../host/local-model-contract";
 import { defaultConfig, type AiConfig, type ModelCapability } from "../src/stores/use-config-store";
-import { getNativeParameterValues, nativeModel, setNativeParameterValue } from "../src/integration/native-parameters";
+import { getNativeParameterValues, imageRequestConfig, nativeModel, setNativeParameterValue } from "../src/integration/native-parameters";
 import { requestGeneration, requestImageQuestion } from "../src/services/api/image";
 import { requestAudioGeneration } from "../src/services/api/audio";
 import { queryLocalImageTask, requestLocalModelImage } from "../src/services/api/local-model";
@@ -64,6 +64,17 @@ describe("OpenTu complete local model parameters", () => {
             contents: [{ parts: [{ text: "edit" }, { inline_data: { mime_type: "image/png", data: "AAAA" } }] }],
             generationConfig: { imageConfig: { imageSize: "2K", aspectRatio: "16:9" }, thinkingConfig: { thinkingLevel: "high" } },
         });
+    });
+    it("keeps the planned count on the OpenFox GPT Image compatibility route", async () => {
+        const data = Array.from({ length: 5 }, (_, index) => ({ url: `https://result.example/${index}.png` }));
+        const fetcher = vi.fn().mockResolvedValue(json({ data }));
+        vi.stubGlobal("fetch", fetcher);
+        const config = configFor("gpt-image-2", "image");
+        config.channels[0].baseUrl = "https://api.aiw520.com/v1";
+        const result = await requestGeneration(imageRequestConfig(config, 5), "test");
+        expect(fetcher).toHaveBeenCalledOnce();
+        expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({ n: 5 });
+        expect(result.map(image => image.dataUrl)).toEqual(data.map(item => item.url));
     });
     it("sends GPT Image dedicated settings with the configured local credentials", async () => {
         const fetcher = vi.fn().mockResolvedValue(json({ data: [{ url: "https://result.example/image.png", width: 1024, height: 1024 }] }));

@@ -1,4 +1,11 @@
 export const CANVAS_IMAGE_PREVIEW_MAX_EDGE = 768;
+export type ImagePreviewEdge = 256 | 768 | 2048;
+
+/** Select by physical display size. Originals are reserved for detail views or small source files. */
+export function canvasImagePreviewEdge(displayEdge: number, naturalEdge: number): ImagePreviewEdge | false {
+    const edge = displayEdge <= 256 ? 256 : displayEdge <= 768 ? 768 : displayEdge <= 2048 ? 2048 : false;
+    return edge && naturalEdge > 0 && naturalEdge <= edge ? false : edge;
+}
 
 type ImageSourceChoice = {
     previewUrl?: string;

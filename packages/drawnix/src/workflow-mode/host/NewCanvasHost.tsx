@@ -3,6 +3,7 @@ import { Layers, ListTodo, SlidersHorizontal } from 'lucide-react';
 import { useCanvasStore, flushCanvasStorage } from '../web/src/stores/canvas/use-canvas-store';
 import { navigateWorkflow, subscribeWorkflowNavigation, getWorkflowNavigationSnapshot, isWorkflowPath } from './workflow-navigation';
 import { WorkflowTasks } from '../web/src/components/layout/workflow-tasks';
+import { imageExecutionQueue } from '../../services/image-execution-queue';
 import './new-canvas-host.scss';
 import { useCompactScreen } from '../../hooks/use-compact-screen';
 import { createCachedLoader } from '../../utils/cached-loader';
@@ -61,6 +62,8 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
         }
     }
     const [tasksOpen, setTasksOpen] = useState(false);
+    const queue = useSyncExternalStore(imageExecutionQueue.subscribe, imageExecutionQueue.snapshot);
+    const queueLabel = !queue.online ? '离线' : queue.paused ? '已暂停' : queue.waiting.length ? `${queue.waiting.length} 排队` : '';
     const { href } = useSyncExternalStore(subscribeWorkflowNavigation, getWorkflowNavigationSnapshot);
     const pathname = new URL(href).pathname;
 
@@ -96,7 +99,7 @@ export function NewCanvasHost({ boardId, onHome, onLegacy, onProviderSettings }:
             <WorkbenchActions><nav aria-label="画布快捷操作">
                 <button type="button" data-testid="workbench-config" onClick={() => { window.dispatchEvent(new CustomEvent('opentu:workflow:close-overlays')); onProviderSettings(); }}><SlidersHorizontal size={16} /><span>配置</span></button>
                 <button type="button" data-testid="workbench-batch" onClick={() => { window.dispatchEvent(new CustomEvent('opentu:workflow:close-overlays')); navigateWorkflow('/workflow/batch-generation'); }}><Layers size={16} /><span>批量生图</span></button>
-                <button type="button" data-testid="workbench-tasks" onClick={() => { window.dispatchEvent(new CustomEvent('opentu:workflow:close-overlays')); setTasksOpen(value => !value); }} aria-pressed={tasksOpen}><ListTodo size={16} /><span>任务</span></button>
+                <button type="button" data-testid="workbench-tasks" onClick={() => { window.dispatchEvent(new CustomEvent('opentu:workflow:close-overlays')); setTasksOpen(value => !value); }} aria-pressed={tasksOpen}><ListTodo size={16} /><span>{queueLabel || '任务'}</span></button>
             </nav>
             {!currentProjectId && <button type="button" className="new-canvas-host__return" onClick={() => {
                 const mapping = readProjectMapping();

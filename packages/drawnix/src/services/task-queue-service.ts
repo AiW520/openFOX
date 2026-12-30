@@ -31,6 +31,7 @@ import {
   type SWTask,
 } from './media-executor/task-storage-writer';
 import { taskStorageReader } from './task-storage-reader';
+import { imageConcurrency, imageExecutionQueue } from './image-execution-queue';
 import { executorFactory, waitForTaskCompletion } from './media-executor';
 import {
   createModelRef,
@@ -1288,7 +1289,7 @@ class TaskQueueService {
           ) {
             extraParams.n = task.params.count;
           }
-          await executor.generateImage(
+          const submitImage = () => executor.generateImage(
             {
               taskId: task.id,
               requestId: submissionRequestId,
@@ -1345,6 +1346,12 @@ class TaskQueueService {
               resultVisibility: task.params.resultVisibility,
             },
             executionOptions
+          );
+          // The document scheduler already owns a persisted dispatch ticket and concurrency policy.
+          if (task.params.documentBatch) await submitImage();
+          else await imageExecutionQueue.run(
+            task.id, imageConcurrency({ ...task.params, ...extraParams }),
+            async () => { if (isCurrentExecutionAttempt()) await submitImage(); }, signal
           );
           break;
         }

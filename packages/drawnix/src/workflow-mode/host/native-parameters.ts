@@ -1,4 +1,4 @@
-import { NANO_BANANA_3_MODEL_ID, NANO_BANANA_3_MAX_REQUESTED_IMAGES } from '../../constants/nano-banana';
+import { nativeImageRequestLimit } from '../../services/image-request-plan';
 import {
   getAllBuiltInModelConfigs,
   getCompatibleParams,
@@ -433,8 +433,10 @@ export function extendAdapterParameters(
     options: values.map((value) => ({ value, label: value })),
     ...(defaultValue ? { defaultValue } : {}),
   });
-  if (adapterId === 'gemini-image-adapter' && modelId === NANO_BANANA_3_MODEL_ID) {
-    add({ id: 'n', label: '期望生成张数', valueType: 'number', min: 1, max: NANO_BANANA_3_MAX_REQUESTED_IMAGES, integer: true });
+  const limit = nativeImageRequestLimit(modelId);
+  if (adapterId === 'gemini-image-adapter' && limit > 1) {
+    // The basic OpenAI image route also uses this adapter. Its n must agree with the request plan.
+    add({ id: 'n', label: '期望生成张数', valueType: 'number', min: 1, max: limit, integer: true });
   }
   if (adapterId === 'gpt-image-adapter') {
     add({

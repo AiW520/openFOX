@@ -39,7 +39,8 @@ export function workflowRecoveryTarget(nodes: CanvasNodeData[], nodeId: string, 
     const attempt = node?.metadata?.workflowTasks?.[slotId];
     if (!node || !attempt || attempt.id !== attemptId || attempt.scopeId !== scopeId) return undefined;
     const slots = attempt.kind === 'image' ? node.metadata?.images : attempt.kind === 'text' ? node.metadata?.texts : undefined;
-    if (slots?.length && !slots.some(item => item.id === slotId)) return undefined;
+    if (slots?.length && !slots.some(item => item.id === slotId) &&
+        !(attempt.kind === 'image' && node.metadata?.images?.some(item => item.batchOutput?.slotId === slotId))) return undefined;
     return node;
 }
 
@@ -71,21 +72,18 @@ export function mergeWorkflowImageResults(node: CanvasNodeData, slotId: string, 
     const images = [...(metadata.images || [])];
     const index = images.length ? images.findIndex(image => image.id === slotId) : 0;
     // Single-image operations use the node itself as the slot. Never recreate a removed group slot.
-    if (index < 0 || (!images.length && slotId !== node.id)) return node;
-    const filling = images[index]?.batchOutput?.slotId === slotId && results[0].batchOutput?.slotId === slotId;
+    const filling = results[0].batchOutput?.slotId === slotId && images.some(image => image.batchOutput?.slotId === slotId);
+    if ((!filling && index < 0) || (!images.length && slotId !== node.id)) return node;
     if (filling) {
         for (const result of results) {
             const target = images.findIndex(image => image.id === result.id && image.batchOutput?.slotId === slotId);
-            if (target >= 0 && images[target].status === 'error') images[target] = result;
+            if (target >= 0 && (images[target].status === 'loading' || (images[target].status === 'error' && result.status === 'success'))) images[target] = result;
         }
     } else {
         images.splice(index, 1, ...results);
     }
-    const first = results.find(image => image.status === 'success') || results[0];
-    const keepPrimary = metadata.primaryImageId && (metadata.primaryImageId !== slotId ||
-        (filling && images[index].status === 'success'));
-    const primaryId = keepPrimary ? metadata.primaryImageId : first.id;
-    const primary = images.find(image => image.id === primaryId) || images[0];
+    const selected = images.find(image => image.id === metadata.primaryImageId);
+    const primary = selected?.status === 'success' ? selected : images.find(image => image.status === 'success') || selected || images[0];
     metadata.images = images;
     metadata.count = images.length;
     metadata.primaryImageId = primary?.id;

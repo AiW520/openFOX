@@ -1,4 +1,5 @@
 import { requestLocalModelImage } from "./local-model";
+import { imageConcurrency, imageExecutionQueue } from '../../../../../services/image-execution-queue';
 import { geminiApiBaseUrl, isSub2ApiBaseUrl } from "../../../../../utils/provider-base-url";
 import { normalizeImageDataUrl } from '@aitu/utils';
 import { persistWorkflowText, runLocalWorkflowTask } from "../workflow-local-task";
@@ -726,8 +727,13 @@ function parseGeminiToolResponse(payload: GeminiPayload): ToolResponseResult {
 }
 
 async function requestGeminiImages(config: AiConfig, prompt: string, references: ReferenceImage[], count: number, options?: RequestOptions) {
-    const requests = Array.from({ length: count }, () => requestGeminiImagesOnce(config, prompt, references, options));
-    return (await Promise.all(requests)).flat();
+    // A legacy Gemini call owns one queue slot. Do not fan out concurrent POSTs inside it.
+    const images: Awaited<ReturnType<typeof requestGeminiImagesOnce>> = [];
+    for (let index = 0; index < count; index++) {
+        options?.signal?.throwIfAborted();
+        images.push(...await requestGeminiImagesOnce(config, prompt, references, options));
+    }
+    return images;
 }
 
 async function requestGeminiImagesOnce(config: AiConfig, prompt: string, references: ReferenceImage[], options?: RequestOptions) {
@@ -762,9 +768,32 @@ function parseGeminiImagePayload(payload: GeminiPayload) {
     return images;
 }
 
+async function queueImageRequest(
+    config: AiConfig, prompt: string, references: ReferenceImage[], options: RequestOptions | undefined,
+    submit: (options: RequestOptions | undefined, images: ReferenceImage[]) => Promise<Array<{ id: string; dataUrl: string }>>,
+) {
+    const model = config.model || config.imageModel;
+    const params = nativeModel(config, "image") ? getNativeParameterValues(config, model, "image") : {};
+    const dimensions = { size: config.size, quality: config.quality, ...params };
+    const id = options?.taskId;
+    if (!id) return imageExecutionQueue.run(nanoid(), imageConcurrency(dimensions), () => submit(options, references), options?.signal);
+    const images = await Promise.all(references.map(image => imageToDataUrl(image, { signal: options?.signal })));
+    const snapshot = references.map((image, index) => ({ ...image, dataUrl: images[index] }));
+    return runLocalWorkflowTask(
+        id, "image", config, model,
+        { prompt, nativeParams: config.nativeParams, images, params: { size: config.size, quality: config.quality, count: config.count } },
+        () => submit({ ...options, taskId: undefined, requestId: id }, snapshot),
+        value => ({ resultKind: "image", urls: value.map(image => image.dataUrl) }),
+        { ...dimensions, signal: options?.signal },
+    );
+}
+
 export async function requestGeneration(config: AiConfig, prompt: string, options?: RequestOptions): Promise<Array<{ id: string; dataUrl: string }>> {
-    if (options?.taskId && !nativeChannel(config, config.model || config.imageModel, "image")) return runLocalWorkflowTask(options.taskId, "image", config, config.model || config.imageModel, { prompt, nativeParams: config.nativeParams, images: [], params: { size: config.size, quality: config.quality, count: config.count } }, () => requestGeneration(config, prompt, { ...options, taskId: undefined, requestId: options.taskId }), value => ({ resultKind: "image", urls: value.map(image => image.dataUrl) }));
     if (nativeChannel(config, config.model || config.imageModel, "image")) return requestNativeImages(config, prompt, [], options);
+    return queueImageRequest(config, prompt, [], options, request => submitGeneration(config, prompt, request));
+}
+
+async function submitGeneration(config: AiConfig, prompt: string, options?: RequestOptions) {
     if (nativeModel(config, "image")) {
         const urls = await requestLocalModelImage(config, withSystemPrompt(config, prompt), [], options);
         if (!urls.length) throw new Error(apiText("noContent"));
@@ -835,8 +864,11 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
 }
 
 export async function requestEdit(config: AiConfig, prompt: string, references: ReferenceImage[], options?: RequestOptions): Promise<Array<{ id: string; dataUrl: string }>> {
-    if (options?.taskId && !nativeChannel(config, config.model || config.imageModel, "image")) return runLocalWorkflowTask(options.taskId, "image", config, config.model || config.imageModel, { prompt, nativeParams: config.nativeParams, images: await Promise.all(references.map(image => imageToDataUrl(image))) }, () => requestEdit(config, prompt, references, { ...options, taskId: undefined, requestId: options.taskId }), value => ({ resultKind: "image", urls: value.map(image => image.dataUrl) }));
     if (nativeChannel(config, config.model || config.imageModel, "image")) return requestNativeImages(config, buildImageReferencePromptText(prompt, references), references, options);
+    return queueImageRequest(config, prompt, references, options, (request, snapshot) => submitEdit(config, prompt, snapshot, request));
+}
+
+async function submitEdit(config: AiConfig, prompt: string, references: ReferenceImage[], options?: RequestOptions) {
     if (nativeModel(config, "image")) {
         const urls = await requestLocalModelImage(config, withSystemPrompt(config, buildImageReferencePromptText(prompt, references)), await Promise.all(references.map(image => imageToDataUrl(image))), options);
         if (!urls.length) throw new Error(apiText("noContent"));
