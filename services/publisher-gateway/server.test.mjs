@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import http from 'node:http';
+import { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createGateway } from './server.mjs';
 
@@ -146,6 +147,7 @@ async function fixture(t, options = {}) {
   const dir = options.dataDir || mkdtempSync(join(tmpdir(), 'opentu-gateway-'));
   const calls = [];
   const server = createGateway({ dataDir: dir, origin: 'http://localhost',
+    requestSub2: options.requestSub2,
     queueWaitMs: options.queueWaitMs,
     queueLimit: options.queueLimit,
     responseBudgetBytes: options.responseBudgetBytes,
@@ -195,6 +197,83 @@ async function fixture(t, options = {}) {
   });
   return { dir, server, request, login, admin, visitor, proxy, calls };
 }
+
+test('Sub2 uses only IPv4, forwards user credentials and streams upstream status without retries', async t => {
+  const calls = [];
+  const f = await fixture(t, { skipConfig: true, requestSub2(options, respond) {
+    const chunks = [];
+    return new Writable({
+      write(chunk, encoding, done) { chunks.push(chunk); done(); },
+      final(done) {
+        calls.push({ options, body: Buffer.concat(chunks).toString() });
+        const stream = options.path.endsWith('?alt=sse');
+        respond(Object.assign(Readable.from(stream ? ['data: ', '{}\n\n'] : ['{"error":"limit"}']), {
+          statusCode: stream ? 200 : 429,
+          headers: { 'content-type': stream ? 'text/event-stream' : 'application/json',
+            'set-cookie': 'private=1', 'retry-after': '15', 'x-request-id': 'test-id' },
+        }));
+        done();
+      },
+    });
+  } });
+  const path = '/v1beta/models/gemini-nano-banana-3:streamGenerateContent?alt=sse';
+  const headers = { Authorization: 'Bearer test-sub2', Cookie: f.admin, 'X-Api-Key': 'unrelated' };
+  const stream = await f.request('sub2' + path, { method: 'POST', headers, body: '{}' });
+  assert.equal(stream.status, 200);
+  assert.equal(stream.headers.get('content-type'), 'text/event-stream');
+  assert.equal(stream.headers.get('set-cookie'), null);
+  assert.equal(await stream.text(), 'data: {}\n\n');
+  const { options, body } = calls[0];
+  assert.equal(options.hostname, 'sub-fox.aiw520.com');
+  assert.equal(options.family, 4);
+  assert.equal(options.path, path);
+  assert.equal(options.method, 'POST');
+  assert.deepEqual(options.headers, { authorization: 'Bearer test-sub2', 'content-type': 'application/json', 'content-length': '2' });
+  assert.equal(body, '{}');
+  const multipart = 'multipart/form-data; boundary=example';
+  const limited = await f.request('sub2/v1/images/edits', {
+    method: 'POST', headers: { ...headers, 'Content-Type': multipart }, body: '--example--',
+  });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('retry-after'), '15');
+  assert.equal(limited.headers.get('x-request-id'), 'test-id');
+  assert.equal(calls[1].options.headers['content-type'], multipart);
+  assert.equal(calls[1].body, '--example--');
+  assert.equal(calls.length, 2);
+});
+
+test('Sub2 rejects cross-site requests, missing credentials and unsupported paths before forwarding', async t => {
+  let count = 0;
+  const f = await fixture(t, { requestSub2() { count++; throw new Error('unexpected'); } });
+  const headers = { Authorization: 'Bearer test-sub2' };
+  assert.equal((await f.request('sub2/v1/models')).status, 401);
+  assert.equal((await f.request('sub2/v1/models', { headers: { ...headers, Origin: 'https://other.example' } })).status, 403);
+  for (const path of ['v1/models?key=test', 'v1/admin', 'v1/videos/%2Fother', 'v1/images/generations']) {
+    assert.equal((await f.request('sub2/' + path, { headers })).status, 400);
+  }
+  const oversized = await f.request('sub2/v1/images/edits', {
+    method: 'POST', headers: { ...headers, Connection: 'close', 'Content-Length': String(65 * 1024 * 1024) },
+  });
+  assert.equal(oversized.status, 413);
+  assert.equal(count, 0);
+});
+
+test('Sub2 stops its upstream request when the browser disconnects', async t => {
+  const started = Promise.withResolvers();
+  const f = await fixture(t, { requestSub2({ signal }) {
+    started.resolve(signal);
+    // Keep the simulated request pending until cancellation, as when awaiting upstream headers.
+    return new Writable({ signal, write(chunk, encoding, done) { done(); }, final() {} });
+  } });
+  const controller = new AbortController();
+  const request = f.request('sub2/v1/images/generations', {
+    method: 'POST', headers: { Authorization: 'Bearer test-sub2' }, body: '{}', signal: controller.signal,
+  });
+  const upstream = await started.promise;
+  controller.abort();
+  await assert.rejects(request, { name: 'AbortError' });
+  await waitFor(() => upstream.aborted);
+});
 
 async function waitFor(check) {
   const deadline = Date.now() + 3000;

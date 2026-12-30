@@ -1,5 +1,5 @@
 import { usesNanoBananaImageBinding } from '../../../../constants/nano-banana';
-import { DEFAULT_MODEL_API_BASE_URL, isSub2GeminiModel, isSupportedOpenAiBaseUrl, joinProviderUrl, normalizeModelApiBaseUrl } from '../../../../utils/provider-base-url';
+import { DEFAULT_MODEL_API_BASE_URL, isSub2GeminiModel, isSupportedOpenAiBaseUrl, joinProviderUrl, normalizeModelApiBaseUrl, sub2RequestUrl } from '../../../../utils/provider-base-url';
 import { useMemo } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -540,9 +540,13 @@ function uniqueModelOptions(models: string[]) {
 }
 
 export function buildApiUrl(baseUrl: string, path: string) {
+    return withLocalProxy(providerApiUrl(baseUrl, path));
+}
+
+export function providerApiUrl(baseUrl: string, path: string) {
     if (!isSupportedOpenAiBaseUrl(baseUrl)) throw new Error('请在配置中连接 OpenFox 或 Sub2 API 后重试');
     const endpoint = path.startsWith("/") ? path : `/${path}`;
-    return withLocalProxy(joinProviderUrl(normalizeModelApiBaseUrl(baseUrl), endpoint));
+    return joinProviderUrl(normalizeModelApiBaseUrl(baseUrl), endpoint);
 }
 
 export function normalizeLocalProxyUrl(value: string) {
@@ -553,5 +557,5 @@ export function normalizeLocalProxyUrl(value: string) {
 
 /** Prefix an outgoing request with the local forwarding proxy so the browser is not blocked by CORS. */
 export function withLocalProxy(url: string) {
-    return url;
+    return sub2RequestUrl(url);
 }

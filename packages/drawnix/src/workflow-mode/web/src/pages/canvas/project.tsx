@@ -1,3 +1,4 @@
+import { planImageRequests } from "../../../../../services/image-request-plan";
 import { prepareCanvasTaskAttempts } from "@/lib/canvas/canvas-task-attempts";
 import { reuseResourceNodes } from "@/lib/canvas/canvas-resource-snapshot";
 import { registerWorkflowTaskTarget } from "@/services/workflow-task-target";
@@ -18,13 +19,13 @@ import { useTranslation } from "react-i18next";
 import { requestEdit, requestGeneration, requestImageQuestion } from "@/services/api/image";
 import { createImageRecovery } from "../../../../../services/image-result-lookup";
 import { isOpenFoxImageApiBaseUrl } from "../../../../../utils/provider-base-url";
-import { nativeImageCount, singleImageConfig } from "@/integration/native-parameters";
+import { imageRequestConfig, nativeImageCount, singleImageConfig } from "@/integration/native-parameters";
 import { requestAudioGeneration, storeGeneratedAudioResult } from "@/services/api/audio";
 import { audioResultNodes } from "@/lib/canvas/canvas-audio-results";
 import { createVideoGenerationTask, isVideoTaskFailed, storeGeneratedVideo, waitForVideoGenerationTask } from "@/services/api/video";
 import { cloneCanvasNodes } from "@/lib/canvas/canvas-node-copy";
 import { focusViewportForNode, measureCanvasFocus } from "@/lib/canvas/canvas-focus";
-import { defaultConfig, resolveModelRequestConfig, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
+import { defaultConfig, modelOptionName, resolveModelRequestConfig, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { ensureImagePreview, uploadImage, getImageBlob } from "@/services/image-storage";
 import { uploadMediaFile, getMediaBlob, type UploadedFile } from "@/services/file-storage";
 import { useStoredMedia } from '@/hooks/use-stored-media';
@@ -2732,7 +2733,8 @@ function InfiniteCanvasPage() {
                     const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
                     const parentPosition = sourceNode?.position || { x: 0, y: 0 };
                     const rootId = reuseImageNode ? nodeId : nanoid();
-                    const imageIds = Array.from({ length: count }, () => nanoid());
+                    const plan = planImageRequests(modelOptionName(generationConfig.model || generationConfig.imageModel), count, effectivePrompt);
+                    const imageIds = plan.map(() => nanoid());
                     pendingChildIds = [rootId];
                     const rootNode: CanvasNodeData = {
                         id: rootId,
@@ -2799,13 +2801,14 @@ function InfiniteCanvasPage() {
                     const attempts = await prepareCanvasAttempts(rootId, imageIds, "image");
                     if (controller.signal.aborted) return;
                     await Promise.all(
-                        imageIds.map(async (imageId) => {
+                        imageIds.map(async (imageId, index) => {
                             try {
                                 const taskId = attempts[imageId].id;
                                 if (controller.signal.aborted || nodesRef.current.find(node => node.id === rootId)?.metadata?.workflowTasks?.[imageId]?.id !== taskId) throw new DOMException("生成已取消", "AbortError");
+                                const requestConfig = imageRequestConfig(generationConfig, plan[index].n);
                                 const results = referenceImages.length
-                                    ? await requestEdit(singleImageConfig(generationConfig), effectivePrompt, referenceImages, { signal: controller.signal, taskId })
-                                    : await requestGeneration(singleImageConfig(generationConfig), effectivePrompt, { signal: controller.signal, taskId });
+                                    ? await requestEdit(requestConfig, plan[index].prompt, referenceImages, { signal: controller.signal, taskId })
+                                    : await requestGeneration(requestConfig, plan[index].prompt, { signal: controller.signal, taskId });
                                 const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length) });
                                 const primary = images.find(image => image.status === NODE_STATUS_SUCCESS);
                                 const imageSize = primary && fitNodeSize(primary.naturalWidth, primary.naturalHeight, imageConfig.width, imageConfig.height);

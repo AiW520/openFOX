@@ -1,3 +1,5 @@
+import { persistNativeMultiImageEnabled, readNativeMultiImageEnabled, planImageRequests } from '../../../services/image-request-plan';
+import { LS_KEYS } from '../../../constants/storage-keys';
 // @vitest-environment jsdom
 import { beforeAll, describe, it, expect, vi } from 'vitest';
 import {
@@ -139,6 +141,44 @@ describe('workflow-converter', () => {
   });
 
   describe('convertDirectGenerationToWorkflow', () => {
+    it('defaults to one native GPT 2.5 request and persists the separate-request option', () => {
+      const key = LS_KEYS.AI_NATIVE_MULTI_IMAGE_ENABLED;
+      localStorage.removeItem(key);
+      const modelId = 'gpt-image-2.5-sunburst';
+      const input = createMockParams({ modelId, count: 4, extraParams: { n: 4, count: 4 } });
+      try {
+        expect(readNativeMultiImageEnabled()).toBe(true);
+        const workflow = convertDirectGenerationToWorkflow(input);
+        expect(workflow.steps).toHaveLength(1);
+        const args = workflow.steps[0].args;
+        expect(args).toMatchObject({ batchTotal: 1, params: { n: 4 } });
+        expect(buildGPTImageGenerationBody({ model: modelId, prompt: 'test',
+          params: args.params as Record<string, unknown> })).toHaveProperty('n', 4);
+        persistNativeMultiImageEnabled(false);
+        expect(localStorage.getItem(key)).toBe('false');
+        const split = convertDirectGenerationToWorkflow(input);
+        expect(split.steps).toHaveLength(4);
+        expect(split.steps.every(step => step.args.params === undefined)).toBe(true);
+        expect(planImageRequests('gemini-nano-banana-3', 4, 'fox')).toEqual(Array(4).fill({ prompt: 'fox', n: 1 }));
+        expect(args.params).toEqual({ n: 4 });
+        persistNativeMultiImageEnabled(true);
+        expect(planImageRequests(modelId, 13, 'fox').map(item => item.n)).toEqual([10, 3]);
+      } finally {
+        localStorage.removeItem(key);
+      }
+    });
+
+    it('requests all NB3 outputs in one step and keeps the original prompt for reruns', () => {
+      const workflow = convertDirectGenerationToWorkflow(createMockParams({
+        modelId: 'gemini-nano-banana-3', prompt: '画狐狸', count: 5,
+      }));
+      expect(workflow.steps).toHaveLength(1);
+      expect(workflow.steps[0].args).toMatchObject({
+        prompt: expect.stringContaining('5 张独立图片'), batchTotal: 1,
+      });
+      expect(workflow.metadata).toMatchObject({ prompt: '画狐狸', count: 5 });
+    });
+
     it('keeps Flash controls and reference images across separately expanded batch steps', () => {
       const workflow = convertDirectGenerationToWorkflow(createMockParams({
         modelId: 'doubao-seedream-5-0-flash-260915', count: 2, size: '1.5K',

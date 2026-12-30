@@ -230,6 +230,8 @@ $ai-input-small-expanded-max-height: $ai-input-small-line-height * 6 +
 
   &__settings-panel {
     width: 248px;
+    max-height: min(65vh, 560px);
+    overflow-y: auto;
     padding: 12px;
     color: var(--td-text-color-primary, #333);
   }

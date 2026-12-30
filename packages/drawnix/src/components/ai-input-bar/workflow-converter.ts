@@ -1,3 +1,4 @@
+import { planImageRequests } from '../../services/image-request-plan';
 import type { TaskError } from '../../types/shared/core.types';
 import { isSunoNativeModel, getSunoNativeAction } from '../../services/suno-native';
 /**
@@ -303,8 +304,8 @@ export function convertDirectGenerationToWorkflow(
   // 生成批次 ID（用于区分同一批次中的不同任务）
   const batchId = `wf_batch_${workflowId}`;
 
-  // 根据数量创建多个生成步骤
-  for (let i = 0; i < count; i++) {
+  const plan = planImageRequests(generationType === 'image' ? modelId : undefined, count, prompt);
+  for (let i = 0; i < plan.length; i++) {
     const stepId = `${workflowId}-step-${i + 1}`;
 
     // 通用的执行选项
@@ -312,7 +313,7 @@ export function convertDirectGenerationToWorkflow(
       mode: 'queue',
       batchId,
       batchIndex: i + 1,
-      batchTotal: count,
+      batchTotal: plan.length,
       globalIndex: i + 1,
     };
 
@@ -321,14 +322,14 @@ export function convertDirectGenerationToWorkflow(
       // 注意：batchId 等参数直接放在 args 中，确保传输时不会丢失
       const imageArgs: Record<string, unknown> = withKnowledgeContextRefs(
         {
-          prompt,
+          prompt: plan[i].prompt,
           model: modelId,
           modelRef,
           workflowId,
           // 批量生成参数直接放在 args 中
           batchId,
           batchIndex: i + 1,
-          batchTotal: count,
+          batchTotal: plan.length,
           globalIndex: i + 1,
         },
         normalizedKnowledgeContextRefs
@@ -419,6 +420,11 @@ export function convertDirectGenerationToWorkflow(
         imageArgs.semanticReplacementForegroundUrl =
           semanticReplacementForegroundUrl;
       }
+      if (count > 1) {
+        delete adapterExtraParams.n;
+        delete adapterExtraParams.count;
+        if (plan[i].n > 1) adapterExtraParams.n = plan[i].n;
+      }
       // 透传额外参数（如 seedream_quality）
       if (Object.keys(adapterExtraParams).length > 0) {
         imageArgs.params = adapterExtraParams;
@@ -429,7 +435,7 @@ export function convertDirectGenerationToWorkflow(
         mcp: 'generate_image',
         args: imageArgs,
         options,
-        description: count > 1 ? `生成图片 (${i + 1}/${count})` : '生成图片',
+        description: plan.length > 1 ? `生成图片 (${i + 1}/${plan.length})` : '生成图片',
         status: 'pending',
       });
     } else if (generationType === 'video') {

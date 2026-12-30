@@ -5,13 +5,14 @@ import type { AiConfig, ModelCapability } from "@/stores/use-config-store";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { getNativeParameterDraft, getNativeParameterValues, nativeModel, resetNativeParameterValues, setNativeParameterValue } from "@/integration/native-parameters";
 
-export function NativeSettingsPanel({ config, capability, onChange, theme, className, showTitle = true }: {
+export function NativeSettingsPanel({ config, capability, onChange, theme, className, showTitle = true, hideQuantity = false }: {
     config: AiConfig;
     capability: ModelCapability;
     onChange: (value: string) => void;
     theme: CanvasTheme;
     className?: string;
     showTitle?: boolean;
+    hideQuantity?: boolean;
 }) {
     const prefix = useId();
     const model = config.model || config[`${capability}Model`];
@@ -31,6 +32,7 @@ export function NativeSettingsPanel({ config, capability, onChange, theme, class
             <button type="button" aria-label="恢复当前模型默认参数" title="恢复当前模型默认参数" className="ml-auto grid size-8 shrink-0 place-items-center rounded-md hover:opacity-70" onClick={() => onChange(resetNativeParameterValues(config, model, capability))}><RotateCcw size={16} /></button>
         </div>
         {effectiveNativeParameters(entry?.parameters || [], values).map((param) => {
+            if (hideQuantity && (param.id === "n" || param.id === "count")) return null;
             const id = `${prefix}-${param.id}`;
             const value = values[param.id] ?? "";
             const boolean = param.valueType === "enum" && param.options?.length === 2 && param.options.every((option) => ["true", "false"].includes(option.value));

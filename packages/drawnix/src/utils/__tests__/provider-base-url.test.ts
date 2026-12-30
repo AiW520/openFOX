@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { geminiApiBaseUrl, isOpenFoxImageApiBaseUrl, isSub2ApiBaseUrl, isSub2GeminiModel, joinProviderUrl, normalizeModelApiBaseUrl, normalizeSavedProviderBaseUrl } from '../provider-base-url';
+import { geminiApiBaseUrl, isOpenFoxImageApiBaseUrl, isSub2ApiBaseUrl, isSub2GeminiModel, joinProviderUrl, normalizeModelApiBaseUrl, normalizeSavedProviderBaseUrl, sub2RequestUrl } from '../provider-base-url';
+
+it('uses the IPv4 gateway only on the public site for known Sub2 endpoints', () => {
+  const origin = 'https://openfox.vip';
+  const sub2 = 'https://sub-fox.aiw520.com';
+  const path = '/v1beta/models/gemini-nano-banana-3:streamGenerateContent?alt=sse';
+  const gateway = origin + '/api/publisher/sub2' + path;
+  expect(sub2RequestUrl(sub2 + path, origin)).toBe(gateway);
+  expect(sub2RequestUrl(sub2 + path, 'http://localhost')).toBe(sub2 + path);
+  for (const url of [gateway, 'https://api.aiw520.com/v1/models', sub2 + '.test/v1/models',
+    sub2 + '/v1/models?key=test', sub2 + '/v1/../admin', sub2 + '/v1/custom']) {
+    expect(sub2RequestUrl(url, origin)).toBe(url);
+  }
+});
 
 it.each([
   ['https://api.aiw520.com/', 'https://api.aiw520.com'],

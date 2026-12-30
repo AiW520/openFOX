@@ -52,6 +52,7 @@ export const LS_KEYS = {
   /** 点击图片后是否自动将画布居中到图片 */
   AI_CENTER_IMAGE_ON_CLICK_ENABLED: 'aitu_ai_center_image_on_click_enabled',
   /** 同一次普通生图的多张结果是否横向排列 */
+  AI_NATIVE_MULTI_IMAGE_ENABLED: 'aitu_ai_native_multi_image_enabled',
   AI_HORIZONTAL_IMAGE_BATCH_ENABLED: 'aitu_ai_horizontal_image_batch_enabled',
   AI_IMAGE_DETAILS_ON_CLICK_ENABLED: 'aitu_ai_image_details_on_click_enabled',
   /** 提示词优化文本模型选择 */

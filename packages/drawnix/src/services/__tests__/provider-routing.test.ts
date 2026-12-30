@@ -1098,6 +1098,31 @@ describe('provider routing', () => {
     });
   });
 
+  it.each([[200, 480], [500, 1]])('limits HTTP %i multi-image responses to %i MiB', async (status, limit) => {
+    const response = await sendOpenFox({
+      path: '/images/generations', method: 'POST', controlledResponseBody: 'image-batch',
+      fetcher: async () => new Response('{}', {
+        status, headers: { 'Content-Length': String(limit * 1024 * 1024 + 1) },
+      }),
+    });
+    await expect(readProviderResponseJson(response)).rejects.toMatchObject({
+      code: 'PROVIDER_RESPONSE_TOO_LARGE',
+      message: '供应商响应超过 ' + limit + ' MiB 限制',
+    });
+  });
+
+  it('decodes UTF-8 split across response chunks', async () => {
+    const bytes = new TextEncoder().encode('多张');
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 2));
+        controller.enqueue(bytes.slice(2));
+        controller.close();
+      },
+    });
+    expect(await readProviderResponseText(new Response(body))).toBe('多张');
+  });
+
   it('keeps the successful chat response limit at 64 MiB', async () => {
     const response = await sendOpenFox({
       path: '/chat/completions',

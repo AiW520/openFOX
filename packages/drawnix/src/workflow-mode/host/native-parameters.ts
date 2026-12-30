@@ -1,3 +1,4 @@
+import { NANO_BANANA_3_MODEL_ID, NANO_BANANA_3_MAX_REQUESTED_IMAGES } from '../../constants/nano-banana';
 import {
   getAllBuiltInModelConfigs,
   getCompatibleParams,
@@ -432,6 +433,9 @@ export function extendAdapterParameters(
     options: values.map((value) => ({ value, label: value })),
     ...(defaultValue ? { defaultValue } : {}),
   });
+  if (adapterId === 'gemini-image-adapter' && modelId === NANO_BANANA_3_MODEL_ID) {
+    add({ id: 'n', label: '期望生成张数', valueType: 'number', min: 1, max: NANO_BANANA_3_MAX_REQUESTED_IMAGES, integer: true });
+  }
   if (adapterId === 'gpt-image-adapter') {
     add({
       id: 'n',

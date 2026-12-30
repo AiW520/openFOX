@@ -11,7 +11,7 @@ export function nativeModel(config: AiConfig, capability: ModelCapability, model
     const channel = decoded ? config.channels.find((item) => item.id === decoded.channelId) : config.channels.find((item) => item.models.some((entry) => entry.name === model && entry.capability === capability));
     const entry = channel?.models.find((item) => item.name === modelOptionName(model) && item.capability === capability);
     if (!entry || entry.script) return undefined;
-    // Workflow quantity counts separate single-image tasks, not API body.n.
+    // The workflow chooses how many requests to submit for the requested image count.
     if (channel?.opentuProfileId !== undefined) return {
         ...entry,
         parameters: entry.parameters?.map(parameter => capability === 'image' && ['n', 'count'].includes(parameter.id)
@@ -107,9 +107,13 @@ export function nativeImageCount(config: AiConfig): number | undefined {
 }
 
 export function singleImageConfig(config: AiConfig): AiConfig {
-    let next = { ...config, count: "1" };
+    return imageRequestConfig(config, 1);
+}
+
+export function imageRequestConfig(config: AiConfig, count: number): AiConfig {
+    let next = { ...config, count: String(count) };
     for (const param of nativeModel(config, "image")?.parameters || []) {
-        if (param.id === "n" || param.id === "count") next = { ...next, nativeParams: setNativeParameterValue(next, config.model || config.imageModel, "image", param.id, 1) };
+        if (param.id === "n" || param.id === "count") next = { ...next, nativeParams: setNativeParameterValue(next, config.model || config.imageModel, "image", param.id, count) };
     }
     return next;
 }

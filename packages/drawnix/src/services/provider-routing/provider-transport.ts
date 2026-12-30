@@ -5,7 +5,7 @@ import type {
   ResolvedProviderContext,
 } from './types';
 import { isPublisherCredential, preparePublisherRequest } from '../publisher-transport';
-import { isOpenFoxImageApiBaseUrl, joinProviderUrl } from '../../utils/provider-base-url';
+import { isOpenFoxImageApiBaseUrl, joinProviderUrl, sub2RequestUrl } from '../../utils/provider-base-url';
 
 function trimTrailingSlashes(value: string): string {
   return value.replace(/\/+$/, '');
@@ -74,8 +74,8 @@ export const IMAGE_SUBMISSION_OUTCOME_UNKNOWN_CODE =
 const MAX_PROVIDER_SUCCESS_RESPONSE_BYTES = 64 * 1024 * 1024;
 const MAX_PROVIDER_IMAGE_RESPONSE_BYTES = 256 * 1024 * 1024;
 const MAX_PROVIDER_ERROR_RESPONSE_BYTES = 1 * 1024 * 1024;
-const INITIAL_RESPONSE_BUFFER_BYTES = 64 * 1024;
-const MAX_INITIAL_RESPONSE_BUFFER_BYTES = 1 * 1024 * 1024;
+// Leave headroom below the browser string limit when decoding base64 JSON.
+const MAX_PROVIDER_IMAGE_BATCH_BYTES = 480 * 1024 * 1024;
 
 class ImageSubmissionOutcomeUnknownError extends Error {
   readonly code = IMAGE_SUBMISSION_OUTCOME_UNKNOWN_CODE;
@@ -106,7 +106,7 @@ export function isImageSubmissionOutcomeUnknownError(error: unknown): boolean {
 }
 
 interface ProviderResponseReadContext {
-  imageResponse: boolean;
+  bodyKind: ProviderTransportRequest['controlledResponseBody'];
   signal?: AbortSignal;
   upstreamSignal?: AbortSignal;
   timeoutMs?: number;
@@ -141,7 +141,8 @@ function getProviderResponseByteLimit(
   context?: ProviderResponseReadContext
 ): number {
   if (!response.ok) return MAX_PROVIDER_ERROR_RESPONSE_BYTES;
-  return context?.imageResponse
+  if (context?.bodyKind === 'image-batch') return MAX_PROVIDER_IMAGE_BATCH_BYTES;
+  return context?.bodyKind === 'image' || context?.allowImageSubmissionOutcomeUnknown
     ? MAX_PROVIDER_IMAGE_RESPONSE_BYTES
     : MAX_PROVIDER_SUCCESS_RESPONSE_BYTES;
 }
@@ -181,7 +182,8 @@ async function readProviderResponseBody(response: Response): Promise<string> {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       const readStream = (async () => {
-        let bodyBytes = new Uint8Array(0);
+        // Decode incrementally instead of retaining an additional full byte buffer.
+        let text = '';
         let totalBytes = 0;
         try {
           let readResult = await reader.read();
@@ -194,32 +196,11 @@ async function readProviderResponseBody(response: Response): Promise<string> {
               throw error;
             }
 
-            if (nextTotalBytes > bodyBytes.byteLength) {
-              const initialCapacity = Math.min(
-                Math.max(
-                  declaredContentLength ?? INITIAL_RESPONSE_BUFFER_BYTES,
-                  INITIAL_RESPONSE_BUFFER_BYTES
-                ),
-                MAX_INITIAL_RESPONSE_BUFFER_BYTES
-              );
-              const nextCapacity = Math.min(
-                maxBytes,
-                Math.max(
-                  nextTotalBytes,
-                  bodyBytes.byteLength > 0
-                    ? bodyBytes.byteLength * 2
-                    : initialCapacity
-                )
-              );
-              const expanded = new Uint8Array(nextCapacity);
-              expanded.set(bodyBytes.subarray(0, totalBytes));
-              bodyBytes = expanded;
-            }
-            bodyBytes.set(chunk, totalBytes);
+            text += decoder.decode(chunk, { stream: true });
             totalBytes = nextTotalBytes;
             readResult = await reader.read();
           }
-          return decoder.decode(bodyBytes.subarray(0, totalBytes));
+          return text + decoder.decode();
         } finally {
           reader.releaseLock();
         }
@@ -650,7 +631,7 @@ export class ProviderTransport {
         await request.onResponse?.(response);
         if (request.controlledResponseBody) {
           providerResponseReads.set(response, {
-            imageResponse: request.controlledResponseBody === 'image',
+            bodyKind: request.controlledResponseBody,
             signal: timeoutControl.signal,
             upstreamSignal: request.signal,
             timeoutMs: request.timeoutMs,
@@ -686,7 +667,7 @@ export class ProviderTransport {
         return response;
       }
       providerResponseReads.set(response, {
-        imageResponse: request.controlledResponseBody === 'image' || allowImageSubmissionOutcomeUnknown,
+        bodyKind: request.controlledResponseBody,
         signal: timeoutControl.signal,
         upstreamSignal: request.signal,
         timeoutMs: request.timeoutMs,
@@ -698,7 +679,7 @@ export class ProviderTransport {
       return response;
     };
     try {
-      const response = await fetcher(prepared.url, prepared.init);
+      const response = await fetcher(sub2RequestUrl(prepared.url), prepared.init);
       return await returnResponse(
         response,
         recoverableImageSubmission && response.ok

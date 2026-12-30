@@ -189,7 +189,7 @@ export async function generateImageSync(
       timeoutMs: IMAGE_GENERATION_TIMEOUT_MS,
       fetcher: fetchFn,
       requestId,
-      controlledResponseBody: 'image',
+      controlledResponseBody: (params.n ?? 1) > 1 ? 'image-batch' : 'image',
     }
   );
 

@@ -1,3 +1,4 @@
+import { planImageRequests } from './image-request-plan';
 import type { TaskError } from '../types/shared/core.types';
 /**
  * Workflow Submission Service
@@ -446,21 +447,26 @@ class WorkflowSubmissionService {
         ? 'generate_video'
         : 'generate_image';
 
-    // Build tool arguments
+    const plan = planImageRequests(
+      parsedInput.generationType === 'image' ? parsedInput.modelId : undefined,
+      parsedInput.count || 1,
+      parsedInput.prompt
+    );
     const args: Record<string, unknown> = {
-      prompt: parsedInput.prompt,
       model: parsedInput.modelId,
       modelRef: parsedInput.modelRef || null,
     };
 
     if (parsedInput.size) args.size = parsedInput.size;
-    if (parsedInput.count && parsedInput.count > 1)
-      args.count = parsedInput.count;
     if (parsedInput.duration) args.seconds = parsedInput.duration;
     if (referenceImages.length > 0) args.referenceImages = referenceImages;
     const extraParams = parsedInput.extraParams
       ? { ...parsedInput.extraParams }
       : undefined;
+    if (extraParams && parsedInput.generationType === 'image' && parsedInput.count > 1) {
+      delete extraParams.n;
+      delete extraParams.count;
+    }
     if (
       parsedInput.modelId === 'happyhorse-1.0-video-edit' &&
       parsedInput.selection?.videos?.[0]
@@ -476,13 +482,16 @@ class WorkflowSubmissionService {
 
     // Create steps based on count
     const steps: WorkflowStep[] = [];
-    const count = parsedInput.count || 1;
+    const count = plan.length;
 
     for (let i = 0; i < count; i++) {
       steps.push({
         id: `step_${i}_${Math.random().toString(36).substr(2, 9)}`,
         mcp: mcpTool,
-        args: { ...args, count: 1 }, // Each step generates 1 item
+        args: {
+          ...args, prompt: plan[i].prompt, count: 1,
+          ...(plan[i].n > 1 ? { params: { ...extraParams, n: plan[i].n } } : {}),
+        },
         description:
           parsedInput.generationType === 'video'
             ? `生成视频 ${i + 1}/${count}`

@@ -1,4 +1,5 @@
 export const NANO_BANANA_3_MODEL_ID = 'gemini-nano-banana-3';
+export const NANO_BANANA_3_MAX_REQUESTED_IMAGES = 20;
 export const NANO_BANANA_3_IMAGE_SIZES = ['1K', '2K', '4K', '8K'] as const;
 
 export function usesNanoBananaImageBinding(modelId: string): boolean {
