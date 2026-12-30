@@ -265,7 +265,7 @@ export async function executeImageViaAdapter(
       httpStatus: 200,
       duration,
       resultType: 'image',
-      resultCount: 1,
+      resultCount: result.urls?.length || 1,
       resultUrl: result.url,
     });
 

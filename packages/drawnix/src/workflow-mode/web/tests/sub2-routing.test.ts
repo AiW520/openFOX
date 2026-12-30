@@ -1,3 +1,4 @@
+import { planImageRequests } from '../../../services/image-request-plan';
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { unifiedCacheService } from '../../../services/unified-cache-service';
@@ -10,8 +11,8 @@ import { localVideoContract } from '../../host/local-video-contract';
 import { requestLocalModelImage } from '../src/services/api/local-model';
 import { requestImageQuestion } from '../src/services/api/image';
 import { createVideoGenerationTask, pollVideoGenerationTask } from '../src/services/api/video';
-import { defaultConfig, encodeChannelModel, resolveModelRequestConfig, type AiConfig } from '../src/stores/use-config-store';
-import { setNativeParameterValue } from '../src/integration/native-parameters';
+import { defaultConfig, encodeChannelModel, modelOptionName, resolveModelRequestConfig, type AiConfig } from '../src/stores/use-config-store';
+import { nativeImageCount, imageRequestConfig, setNativeParameterValue } from '../src/integration/native-parameters';
 
 const baseUrl = 'https://sub-fox.aiw520.com/v1';
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
@@ -92,6 +93,51 @@ describe('Sub2 workflow routing', () => {
     });
     const body = JSON.parse(String(init?.body));
     expect(body.contents[0].parts).toHaveLength(edit ? 2 : 1);
+  });
+
+  it.each([false, true])('submits one NB3 request and returns all parts (edit=%s)', async edit => {
+    const config = configFor('gemini-nano-banana-3', 'image');
+    config.nativeParams = setNativeParameterValue(config, config.model, 'image', 'n', 5);
+    const count = nativeImageCount(config);
+    expect(count).toBe(5);
+    const plan = planImageRequests(modelOptionName(config.model), count!, 'a fox');
+    const parts = ['YQ==', 'Yg==', 'Yw==', 'ZA==', 'ZQ=='].slice(0, edit ? 4 : 5)
+      .map(data => ({ inlineData: { mimeType: 'image/png', data } }));
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ candidates: [{ content: { parts } }] },
+      { headers: { 'Content-Length': String(300 * 1024 * 1024) } }));
+    vi.stubGlobal('fetch', fetcher);
+    const outputs = await Promise.all(plan.map(({n, prompt}) =>
+      requestLocalModelImage(imageRequestConfig(config, n), prompt, edit ? [png] : [])));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(outputs.flat()).toEqual(parts.map(part => 'data:image/png;base64,' + part.inlineData.data));
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.contents[0].parts.some((part: { text?: string }) => part.text?.includes('5 张独立图片'))).toBe(true);
+    expect(body).not.toHaveProperty('n');
+    expect(body.generationConfig).not.toHaveProperty('candidateCount');
+  });
+
+  it('preserves single-image prompts and other models', () => {
+    expect(planImageRequests('gemini-nano-banana-3', 1, 'a fox')).toEqual([{ n: 1, prompt: 'a fox' }]);
+    expect(planImageRequests('other', 4, 'a fox')).toEqual(Array(4).fill({ n: 1, prompt: 'a fox' }));
+  });
+
+  it.each([false, true])('sends n=4 once for GPT 2.5 native or four single requests when split (edit=%s)', async edit => {
+    const model = 'gpt-image-2.5-sunburst';
+    const config = configFor(model, 'image');
+    for (const native of [true, false]) {
+      const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+        const body = init?.body;
+        const n = Number(body instanceof FormData ? body.get('n') : JSON.parse(String(body)).n);
+        expect(n).toBe(native ? 4 : 1);
+        return Response.json({ data: Array.from({ length: n }, () => ({ b64_json: png.split(',')[1], width: 1, height: 1 })) },
+          { headers: { 'Content-Length': String((native ? 300 : 1) * 1024 * 1024) } });
+      });
+      vi.stubGlobal('fetch', fetcher);
+      const results = await Promise.all(planImageRequests(model, 4, 'fox', native).map(({ n, prompt }) =>
+        requestLocalModelImage(imageRequestConfig(config, n), prompt, edit ? [png] : [])));
+      expect(fetcher).toHaveBeenCalledTimes(native ? 1 : 4);
+      expect(results.flat()).toHaveLength(4);
+    }
   });
 
   it('exposes GPT Image generation and edit contracts for Sub2', () => {
@@ -181,12 +227,14 @@ describe('Sub2 workflow routing', () => {
     expect(body.get('image[]')).toBeInstanceOf(Blob);
   });
 
-  it('discovers and invokes the shared Sub2 catalog without copying its key into workflow channels', async () => {
+  it.each([false, true])('discovers and invokes the shared Sub2 catalog without copying its key into workflow channels (gateway=%s)', async gateway => {
+    if (gateway) vi.stubGlobal('location', new URL('https://openfox.vip/'));
+    const target = gateway ? 'https://openfox.vip/api/publisher/sub2/v1' : baseUrl;
     await settingsManager.waitForInitialization();
     const profiles = providerProfilesSettings.get();
     const profile = { ...profiles.find(item => item.baseUrl === baseUrl)!, apiKey: 'sub2-key' };
     const ids = ['gpt-5.5', 'gpt-image-2', 'muse-image-2.0', 'muse-video', 'gemini-nano-banana-3', 'gemini-3.1-pro-preview'];
-    const gemini = 'https://sub-fox.aiw520.com/v1beta/models/';
+    const gemini = target + 'beta/models/';
     const fetcher = vi.fn<typeof fetch>(async url => {
       if (url === gemini + ids[4] + ':generateContent') {
         return Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: png.split(',')[1] } }] } }] },
@@ -195,7 +243,7 @@ describe('Sub2 workflow routing', () => {
       if (url === gemini + ids[5] + ':generateContent') {
         return Response.json({ candidates: [{ content: { parts: [{ text: 'Gemini reply' }] } }] });
       }
-      switch (String(url).slice(baseUrl.length)) {
+      switch (String(url).slice(target.length)) {
         case '/models': return Response.json({ data: ids.map(id => ({ id, object: 'model' })) });
         case '/chat/completions': return Response.json({ choices: [{ message: { content: 'Hello' } }] });
         case '/images/generations':
@@ -228,7 +276,7 @@ describe('Sub2 workflow routing', () => {
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
       '/models', '/chat/completions', '/images/generations', '/images/generations',
       '/images/edits', '/videos/generations', '/videos/test-video',
-    ].map(path => baseUrl + path));
+    ].map(path => target + path));
     expect((await generateNative({
       channelId: channel.id, model: ids[4], capability: 'image', prompt: 'a fox',
       images: [], params: { imageSize: '8K', size: '9x16' },

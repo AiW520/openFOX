@@ -2,7 +2,7 @@ import axios, { type AxiosRequestConfig } from "axios";
 import { joinProviderUrl } from "../../../../../utils/provider-base-url";
 
 import i18n from "@/i18n";
-import { buildApiUrl, withLocalProxy, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
+import { providerApiUrl, withLocalProxy, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
 type RequestOptions = { signal?: AbortSignal };
 
@@ -45,10 +45,10 @@ function pluginUrl(config: AiConfig, path: string) {
         // Built-in and previously saved scripts interpolate baseUrl before /v1 or /v1beta.
         const base = config.baseUrl.trim().replace(/\/+$/, "");
         const suffix = path.slice(base.length).replace(/^\/+/, "/");
-        return withLocalProxy(path.startsWith(base + "/") && /^\/v1(?:beta)?\//i.test(suffix)
-            ? joinProviderUrl(base, suffix) : path);
+        return path.startsWith(base + "/") && /^\/v1(?:beta)?\//i.test(suffix)
+            ? joinProviderUrl(base, suffix) : path;
     }
-    return buildApiUrl(config.baseUrl, path.startsWith("/") ? path : `/${path}`);
+    return providerApiUrl(config.baseUrl, path.startsWith("/") ? path : `/${path}`);
 }
 
 function createPluginHttp(config: AiConfig, options?: RequestOptions): PluginHttp {
@@ -59,7 +59,7 @@ function createPluginHttp(config: AiConfig, options?: RequestOptions): PluginHtt
         if (new URL(url).origin === new URL(config.baseUrl).origin) headers.Authorization = `Bearer ${config.apiKey}`;
         const response = await axios.request({
             method,
-            url,
+            url: opts?.params ? url : withLocalProxy(url),
             data: method === "post" ? body : undefined,
             params: opts?.params,
             headers: pluginHeaders({ ...headers, ...opts?.headers }, method === "post" && !isForm && body !== undefined),
@@ -78,7 +78,8 @@ function createPluginHttp(config: AiConfig, options?: RequestOptions): PluginHtt
 /** Raw request with no automatic auth header — the script controls method, url, headers, body entirely. */
 function createPluginRequest(config: AiConfig, options?: RequestOptions) {
     return async (requestConfig: AxiosRequestConfig & { url: string }) => {
-        const response = await axios.request({ ...requestConfig, url: pluginUrl(config, requestConfig.url), signal: options?.signal });
+        const url = pluginUrl(config, requestConfig.url);
+        const response = await axios.request({ ...requestConfig, url: requestConfig.params ? url : withLocalProxy(url), signal: options?.signal });
         return response.data;
     };
 }

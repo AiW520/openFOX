@@ -1,4 +1,5 @@
 import http from 'node:http';
+import https from 'node:https';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -172,6 +173,71 @@ async function readBody(req, max = BODY_LIMIT) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
+}
+
+const SUB2_PREFIX = '/api/publisher/sub2';
+
+// Only the caller's own credential is forwarded. Never use the publisher key or follow redirects.
+async function forwardSub2(req, res, url, request) {
+  const path = url.pathname.slice(SUB2_PREFIX.length);
+  const gemini = /^\/v1beta\/models\/[\w.-]+:(generateContent|streamGenerateContent|countTokens)$/.test(path);
+  const allowed = (req.method === 'GET' &&
+    /^\/(?:v1(?:beta)?\/models|v1\/(?:responses\/[\w-]+|videos\/[\w-]+(?:\/content)?))$/.test(path)) ||
+    (req.method === 'POST' && (gemini ||
+      /^\/v1\/(?:images\/(?:generations|edits)|chat\/completions|responses|videos(?:\/generations)?|video\/generations|audio\/speech)$/.test(path)));
+  requireCondition(allowed && (!url.search || (gemini && url.search === '?alt=sse')), 400, '不支持的 Sub2 接口');
+  const authorization = req.headers.authorization ||
+    (gemini && req.headers['x-goog-api-key'] ? 'Bearer ' + req.headers['x-goog-api-key'] : undefined);
+  requireCondition(/^Bearer \S+$/i.test(authorization || ''), 401, '需要 Sub2 API Key');
+  const headers = { authorization };
+  for (const name of ['accept', 'content-type', 'range', 'x-request-id']) {
+    if (req.headers[name]) headers[name] = req.headers[name];
+  }
+  // Stream known-size uploads without buffering a second copy of each reference image.
+  const upload = req.method === 'POST';
+  const length = req.headers['content-length'];
+  if (upload && length !== undefined) {
+    requireCondition(Number(length) <= BODY_LIMIT, 413, '请求体过大');
+    headers['content-length'] = length;
+  }
+  const body = upload && length === undefined ? await readBody(req) : undefined;
+  if (res.destroyed) return;
+  const controller = new AbortController();
+  const disconnect = () => controller.abort();
+  res.once('close', disconnect);
+  const timer = setTimeout(disconnect, 600_000);
+  try {
+    const upstream = await new Promise((resolve, reject) => {
+      const outgoing = request({
+        hostname: 'sub-fox.aiw520.com', port: 443, family: 4, method: req.method,
+        path: path + url.search, headers, signal: controller.signal,
+      }, resolve);
+      outgoing.once('error', reject);
+      if (upload && length !== undefined) req.pipe(outgoing);
+      else outgoing.end(body);
+    });
+    if (upstream.statusCode >= 300 && upstream.statusCode < 400) {
+      upstream.destroy();
+      throw new HttpError(502, 'Sub2 接口返回重定向');
+    }
+    const type = upstream.headers['content-type'] || '';
+    const safeType = /^(?:application\/json|text\/event-stream|image\/(?:png|jpeg|webp|gif)|(?:video|audio)\/[\w.+-]+)(?:;|$)/i;
+    const responseHeaders = {
+      'Content-Type': safeType.test(type) ? type : 'application/octet-stream',
+      'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no',
+    };
+    for (const name of ['x-request-id', 'x-oneapi-request-id', 'retry-after', 'content-range', 'accept-ranges']) {
+      if (upstream.headers[name]) responseHeaders[name] = upstream.headers[name];
+    }
+    res.writeHead(upstream.statusCode, responseHeaders);
+    await pipeline(upstream, res);
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(controller.signal.aborted ? 504 : 502, 'Sub2 IPv4 请求失败');
+  } finally {
+    clearTimeout(timer);
+    res.off('close', disconnect);
+  }
 }
 
 async function readJson(req) {
@@ -483,6 +549,12 @@ export function createGateway(options = {}) {
     try {
       requireCondition(req.headers.host === new URL(origin).host, 400, 'Host 不允许');
       const url = new URL(req.url, origin);
+      if (url.pathname.startsWith(SUB2_PREFIX + '/')) {
+        if (req.method !== 'GET' || req.headers.origin) checkMutation(req);
+        else requireCondition(req.headers['sec-fetch-site'] !== 'cross-site', 403, '请求来源不允许');
+        await forwardSub2(req, res, url, options.requestSub2 || https.request);
+        return;
+      }
       if (await enhancement.handle(req, res, url)) return;
       const publicFiles = {
         '/publisher': 'index.html', '/publisher/': 'index.html',

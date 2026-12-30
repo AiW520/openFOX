@@ -1,3 +1,5 @@
+import { sub2RequestUrl } from '../utils/provider-base-url';
+
 export const PUBLISHER_CREDENTIAL_MARKER = 'opentu-publisher:shared';
 
 export function isPublisherCredential(apiKey: string): boolean {
@@ -9,7 +11,7 @@ export function preparePublisherRequest(
   url: string,
   init: RequestInit
 ): { url: string; init: RequestInit } {
-  if (!isPublisherCredential(apiKey)) return { url, init };
+  if (!isPublisherCredential(apiKey)) return { url: sub2RequestUrl(url), init };
   const parsed = new URL(url);
   parsed.searchParams.delete('key');
   parsed.searchParams.delete('api_key');

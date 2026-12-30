@@ -629,6 +629,8 @@ export const gptImageAdapter: ImageModelAdapter = {
     const sendRequest = (body: BodyInit) =>
       sendAdapterRequest(context, {
         path: resolveGPTImagePath(context, isEditRequest),
+        controlledResponseBody: Number(request.params?.n ?? request.params?.count) > 1
+          ? 'image-batch' : 'image',
         method: 'POST',
         headers: isEditRequest
           ? undefined

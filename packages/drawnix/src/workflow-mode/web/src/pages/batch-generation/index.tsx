@@ -1,3 +1,4 @@
+import { readNativeMultiImageEnabled } from '../../../../../services/image-request-plan';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Card, Checkbox, Empty, Image as AntImage, Input, List, Popconfirm, Select, Space, Tag, Typography, Upload, Alert, Pagination, InputNumber, Progress } from "antd";
 import { FileSpreadsheet, Plus, Save, Trash2, UploadCloud, Copy, Merge, Split, X, Play, Pause } from "lucide-react";
@@ -80,7 +81,7 @@ function Settings({ value, onChange }: { value: BatchSettings; onChange: (value:
                 每行生成数量
                 <InputNumber min={1} max={1000} value={value.count} onChange={(count) => onChange({ ...value, count: count || 1 })} />
             </label>
-            {valid && <NativeSettingsPanel config={effective} capability="image" theme={theme} onChange={(nativeParams) => onChange({ ...value, nativeParams })} />}
+            {valid && <NativeSettingsPanel hideQuantity config={effective} capability="image" theme={theme} onChange={(nativeParams) => onChange({ ...value, nativeParams })} />}
         </div>
     );
 }
@@ -432,7 +433,7 @@ export default function BatchGenerationPage() {
     };
     const confirmStart = () => {
         const total = (batch?.rows || []).filter((r) => selected.includes(r.id)).reduce((n, r) => n + (r.overrides?.count || batch?.defaults?.count || 1), 0);
-        modal.confirm({ title: "确认提交生成", content: `本轮选择 ${selected.length} 行，共 ${total} 个工作项。将使用当前账号配置请求供应商并可能产生费用，暂停仅阻止尚未提交的工作项；价格以供应商实际计费为准。`, okText: "确认提交", onOk: start });
+        modal.confirm({ title: "确认提交生成", content: `本轮选择 ${selected.length} 行，共 ${total} 张目标图片。${readNativeMultiImageEnabled() ? "支持的模型会按行合并请求，实际张数以模型返回为准。" : "每张图片将单独请求。"}将使用当前账号配置请求供应商并可能产生费用，暂停仅阻止尚未提交的工作项；价格以供应商实际计费为准。`, okText: "确认提交", onOk: start });
     };
     const pause = async () => {
         try {

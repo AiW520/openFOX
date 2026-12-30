@@ -473,7 +473,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         size,
         referenceImages: processedImages,
         quality,
-        n: Math.min(Math.max(1, count), 10),
+        n: Math.min(Math.max(1, typeof params.params?.n === 'number' ? params.params.n : count), 10),
       });
 
       options?.onProgress?.({ progress: 10, phase: 'submitting' });
@@ -490,7 +490,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         {
           path: '/images/generations',
           method: 'POST',
-          controlledResponseBody: 'image',
+          controlledResponseBody: Number(requestBody.n) > 1 ? 'image-batch' : 'image',
           headers: {
             'Content-Type': 'application/json',
           },
@@ -545,7 +545,7 @@ export class FallbackMediaExecutor implements IMediaExecutor {
         httpStatus: response.status,
         duration,
         resultType: 'image',
-        resultCount: 1,
+        resultCount: result.urls?.length || 1,
         resultUrl: result.url,
       });
 

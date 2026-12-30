@@ -13,6 +13,26 @@ vi.mock('../src/services/document-batch-export',()=>({loadBatchReference:vi.fn()
 const batch=():DocumentBatch=>({id:'b',scopeId:'scope',schemaVersion:1,title:'b',diagnostics:[],rows:[{id:'r',title:'r',prompt:'draw',references:[],source:'s',status:'ready',diagnostics:[],results:[],order:0,updatedAt:1}],defaults:{model:'opentu-native-profile::image-model',count:2,nativeParams:JSON.stringify({'image::opentu-native-profile::image-model':{quality:'high',n:3}})},createdAt:1,updatedAt:1});
 beforeEach(()=>{vi.clearAllMocks();mocks.scope='scope';mocks.catalog.mockResolvedValue({channels:[{id:'opentu-native-profile',opentuProfileId:'actual-profile',models:[{name:'image-model',capability:'image',parameters:[{id:'quality',valueType:'enum',options:[{value:'high'}]},{id:'n',valueType:'number',min:1,max:4}],referenceInputs:{images:{maxCount:1}}}]}]});mocks.plan.mockResolvedValue({id:'run'});});
 describe('document scheduler contracts',()=>{
+ it('plans one NB3 submission per row within the canvas limit and keeps larger rows bounded', async () => {
+   const model = 'gemini-nano-banana-3';
+   const b = batch();
+   b.defaults = { model: 'opentu-native-profile::' + model, count: 5, nativeParams: '{}' };
+   mocks.catalog.mockResolvedValue({ channels: [{ id: 'opentu-native-profile', opentuProfileId: 'profile',
+     models: [{ name: model, capability: 'image', parameters: [{ id: 'n', valueType: 'number' }] }] }] });
+   await prepareBatchGeneration(b, ['r']);
+   expect(mocks.plan.mock.calls[0][1]).toMatchObject([{ count: 1, snapshot: {
+     prompt: expect.stringContaining('5 张独立图片'), params: { n: 5 },
+   } }]);
+   b.defaults.count = 24;
+   await prepareBatchGeneration(b, ['r']);
+   expect(mocks.plan.mock.calls[1][1]).toMatchObject([
+     { count: 1, snapshot: { prompt: expect.stringContaining('20 张独立图片') } },
+     { count: 1, snapshot: { prompt: expect.stringContaining('4 张独立图片') } },
+   ]);
+   b.defaults.count = 1001;
+   await expect(prepareBatchGeneration(b, ['r'])).rejects.toThrow('1000');
+ });
+
  it('resolves native channel to profile, scoped params, one image per item',async()=>{await prepareBatchGeneration(batch(),['r'],'command');const [b,snapshots,cmd]=mocks.plan.mock.calls[0];expect(b.id).toBe('b');expect(cmd).toBe('command');expect(snapshots[0].count).toBe(2);expect(snapshots[0].snapshot).toMatchObject({profileId:'actual-profile',modelId:'image-model',params:{quality:'high',n:1}});const params=await batchImageParams({snapshot:snapshots[0].snapshot} as BatchWorkItem);expect(params).toMatchObject({modelRef:{profileId:'actual-profile',modelId:'image-model'},params:{quality:'high',n:1},autoInsertToCanvas:false,count:1});});
  it('rejects unsupported native parameters and stale scope without a plan',async()=>{const b=batch();b.defaults!.nativeParams=JSON.stringify({'image::opentu-native-profile::image-model':{apiKey:'unsafe'}});await expect(prepareBatchGeneration(b,['r'])).rejects.toThrow(/未知模型参数/);mocks.scope='other';await expect(prepareBatchGeneration(batch(),['r'])).rejects.toThrow(/作用域/);expect(mocks.plan).not.toHaveBeenCalled();});
  it('does not silently fetch unconfirmed external reference',async()=>{const b=batch();b.rows[0].references=[{id:'i',name:'i',source:'s',url:'https://example.com/i.png'}];await expect(prepareBatchGeneration(b,['r'])).rejects.toThrow(/先明确加载/);expect(mocks.plan).not.toHaveBeenCalled();});

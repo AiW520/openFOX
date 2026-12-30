@@ -1,3 +1,4 @@
+import { planImageRequests, readNativeMultiImageEnabled } from '../../../../services/image-request-plan';
 import { nanoid } from 'nanoid';
 import type { BatchRun, BatchSnapshot, BatchWorkItem, DocumentBatch } from '@/types/document-batch';
 import { claimBatchTicket, getDocumentBatch, listBatchItems, planBatch, projectBatchItem, setBatchActive } from './document-batch-repository';
@@ -19,6 +20,8 @@ export async function prepareBatchGeneration(batch: DocumentBatch, rowIds: strin
     if (!rows.length) throw new Error('请选择任务行');
     const catalog = await readNativeModels();
     const snapshots: Array<{ snapshot: BatchSnapshot; count: number }> = [];
+    const native = readNativeMultiImageEnabled();
+    let total = 0;
     for (const row of rows) {
         if (row.status !== 'ready' || !row.prompt.trim() || row.diagnostics.length) throw new Error(`任务「${row.title}」仍有待确认问题`);
         const settings = { ...batch.defaults, ...row.overrides };
@@ -32,7 +35,7 @@ export async function prepareBatchGeneration(batch: DocumentBatch, rowIds: strin
         try { saved = JSON.parse(settings.nativeParams || '{}'); if (!saved || Array.isArray(saved) || typeof saved !== 'object') throw new Error(); }
         catch { throw new Error(`任务「${row.title}」参数记录无效`); }
         const supplied = { ...(saved[`image::${model}`] || {}) };
-        // Quantity is split into durable work items, never multiplied inside each request.
+        // Only the row count controls output quantity, never a second adapter multiplier.
         for (const key of ['n', 'count']) if (entry.parameters?.some(p => p.id === key)) supplied[key] = 1;
         const params = resolveNativeParameters(entry.parameters || [], supplied);
         const references = [];
@@ -41,7 +44,18 @@ export async function prepareBatchGeneration(batch: DocumentBatch, rowIds: strin
             references.push(await loadBatchReference(ref));
         }
         const profileId = channel.opentuProfileId ?? null;
-        snapshots.push({ snapshot: { rowId: row.id, title: row.title, prompt: row.prompt, source: row.source, references, model, modelId: entry.name, profileId, params, routeFingerprint: `${profileId || 'default'}:${entry.name}` }, count: Number(settings.count ?? 1) });
+        const count = Number(settings.count ?? 1);
+        total += count;
+        if (!Number.isInteger(count) || count < 1 || total > 1000) throw new Error('每轮最多 1000 张，数量必须为正整数');
+        const requests = planImageRequests(entry.name, count, row.prompt, native);
+        const snapshot = { rowId: row.id, title: row.title, prompt: row.prompt, source: row.source, references, model, modelId: entry.name, profileId, params, routeFingerprint: `${profileId || 'default'}:${entry.name}` };
+        if (requests.length === count) {
+            snapshots.push({ snapshot, count });
+            continue;
+        }
+        for (const { n, prompt } of requests) {
+            snapshots.push({ snapshot: { ...snapshot, prompt, params: { ...params, n } }, count: 1 });
+        }
     }
     if (getDocumentBatchScope() !== scope) throw new Error('账号已切换，未创建计划');
     return planBatch(batch, snapshots, commandId);

@@ -1,8 +1,19 @@
 export const OPENFOX_API_ORIGIN = 'https://api.aiw520.com';
 export const DEFAULT_MODEL_API_BASE_URL = OPENFOX_API_ORIGIN + '/v1';
-export const DEFAULT_SUB2_API_BASE_URL = 'https://sub-fox.aiw520.com/v1';
+const SUB2_ORIGIN = 'https://sub-fox.aiw520.com';
+export const DEFAULT_SUB2_API_BASE_URL = SUB2_ORIGIN + '/v1';
 export const OPENFOX_KEYS_URL = OPENFOX_API_ORIGIN + '/keys';
 export const OPENFOX_WALLET_URL = OPENFOX_API_ORIGIN + '/wallet';
+
+// Keep stored URLs and credential checks on the provider origin. Rewrite only known
+// endpoints at send time, and never put a key from a query string in gateway logs.
+export function sub2RequestUrl(url: string, origin = globalThis.location?.origin): string {
+  if (origin !== 'https://openfox.vip' || !url.startsWith(SUB2_ORIGIN + '/')) return url;
+  const path = url.slice(SUB2_ORIGIN.length);
+  const openai = /^\/v1\/(?:models|images\/(?:generations|edits)|chat\/completions|responses(?:\/[\w-]+)?|videos(?:\/[\w-]+(?:\/content)?)?|video\/generations|audio\/speech)$/;
+  const gemini = /^\/v1beta\/models(?:\/[\w.-]+:(?:generateContent|streamGenerateContent|countTokens)(?:\?alt=sse)?)?$/;
+  return openai.test(path) || gemini.test(path) ? origin + '/api/publisher/sub2' + path : url;
+}
 
 // Never match the second slash of https:// for a single-label host.
 const MODEL_LIST_SUFFIX = /(^|[^/])\/models$/i;

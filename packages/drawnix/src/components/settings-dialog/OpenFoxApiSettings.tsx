@@ -10,6 +10,7 @@ import { classifyApiAccountError } from '../../utils/api-auth-error-event';
 import {
   DEFAULT_MODEL_API_BASE_URL,
   isSavedOpenFoxBaseUrl,
+  isSub2ApiBaseUrl,
   normalizeSavedProviderBaseUrl,
   OPENFOX_KEYS_URL,
   OPENFOX_WALLET_URL,
@@ -580,6 +581,9 @@ export function OpenFoxApiSettings() {
                 {isOpenFoxProvider ? 'OpenFox 令牌与余额' : '供应商 API 凭据'}
               </strong>
               <p>API Key 只保存在当前浏览器，切换设备需要重新填写。</p>
+              {globalThis.location?.origin === 'https://openfox.vip' && isSub2ApiBaseUrl(baseUrl) && (
+                <p>Sub2 请求和 API Key 会经本站网关通过 IPv4 转发，网关不保存密钥。</p>
+              )}
               {isOpenFoxProvider && (
                 <>
                   <a

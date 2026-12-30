@@ -316,6 +316,11 @@ import {
   type BoundImageTargetMode,
 } from './target-bound-taskbar-state';
 import {
+  IMAGE_REQUEST_MODE_CHANGED,
+  persistNativeMultiImageEnabled,
+  readNativeMultiImageEnabled,
+} from '../../services/image-request-plan';
+import {
   CANVAS_VIEW_SETTINGS_CHANGE_EVENT,
   persistCenterImageOnClickEnabled,
   persistHorizontalImageBatchEnabled,
@@ -2115,6 +2120,17 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
     const [horizontalImageBatchEnabled, setHorizontalImageBatchEnabled] =
       useState(() => readHorizontalImageBatchEnabled());
     const horizontalImageBatchHintId = useId();
+    const nativeMultiImageHintId = useId();
+    const [nativeMultiImage, setNativeMultiImage] = useState(readNativeMultiImageEnabled);
+    useEffect(() => {
+      const sync = () => setNativeMultiImage(readNativeMultiImageEnabled());
+      window.addEventListener(IMAGE_REQUEST_MODE_CHANGED, sync);
+      window.addEventListener('storage', sync);
+      return () => {
+        window.removeEventListener(IMAGE_REQUEST_MODE_CHANGED, sync);
+        window.removeEventListener('storage', sync);
+      };
+    }, []);
     useEffect(() => {
       const sync = () => {
         setCenterImageOnClickEnabled(readCenterImageOnClickEnabled());
@@ -6329,7 +6345,9 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
             const isImageGeneration = parsedParams.generationType === 'image';
 
             if (isImageGeneration) {
-              const requestedCount = Math.max(parsedParams.count ?? 1, 1);
+              // Each request owns one anchor, even when it returns several images.
+              const requestedCount = workflow.steps.filter(step => step.mcp === 'generate_image').length
+                || Math.max(parsedParams.count ?? 1, 1);
               const shouldCreateIndependentBatchAnchors = requestedCount > 1;
               const anchorTargetFrameId = shouldCreateIndependentBatchAnchors
                 ? undefined
@@ -8541,6 +8559,22 @@ export const AIInputBar: React.FC<AIInputBarProps> = React.memo(
               {language === 'zh'
                 ? '发送生图时生效。关闭后，未在画布上的图片仅作生成参考，不加入画布。'
                 : 'Applies when sending image requests. When off, images outside the canvas are used only as references.'}
+            </p>
+            <div className="ai-input-bar__settings-row">
+              <span>{language === 'zh' ? '原生一次生成多张' : 'Generate multiple images per request'}</span>
+              <Switch
+                size="small"
+                value={nativeMultiImage}
+                aria-checked={nativeMultiImage}
+                aria-label={language === 'zh' ? '原生一次生成多张' : 'Generate multiple images per request'}
+                aria-describedby={nativeMultiImageHintId}
+                onChange={(checked) => persistNativeMultiImageEnabled(checked as boolean)}
+              />
+            </div>
+            <p id={nativeMultiImageHintId} className="ai-input-bar__settings-hint">
+              {language === 'zh'
+                ? '开启后，支持的模型一次请求生成多张。关闭后，每张单独请求。仅影响新任务。'
+                : 'Use one request for multiple images on supported models. Turn off to request each image separately. Applies to new tasks.'}
             </p>
             {followControlsTarget && boundTargetFollowEnabled ? (
               <div className="ai-input-bar__settings-actions">

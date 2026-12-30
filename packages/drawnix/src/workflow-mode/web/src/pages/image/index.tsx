@@ -1,3 +1,4 @@
+import { planImageRequests } from "../../../../../services/image-request-plan";
 import { registerWorkflowTaskTarget } from "@/services/workflow-task-target";
 import { ArrowLeft, ArrowRight, BookOpen, CheckSquare, ClipboardPaste, Download, FolderPlus, History, ImagePlus, LoaderCircle, PenLine, Plus, SlidersHorizontal, Sparkles, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -12,7 +13,7 @@ import { PromptSelectDialog } from "@/components/prompts/prompt-select-dialog";
 import { AssetPickerModal, type InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { imageReferenceLabel } from "@/lib/image-reference-prompt";
-import { modelOptionLabel, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
+import { modelOptionName, modelOptionLabel, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { nanoid } from "nanoid";
 import { formatBytes, formatDuration, imageExtension } from "@/lib/image-utils";
@@ -24,7 +25,7 @@ import { useAssetStore } from "@/stores/use-asset-store";
 import { useWorkbenchAgentStore } from "@/stores/use-workbench-agent-store";
 import type { ReferenceImage } from "@/types/image";
 import i18n from "@/i18n";
-import { nativeImageCount, nativeParameterSummary, singleImageConfig } from "@/integration/native-parameters";
+import { imageRequestConfig, nativeImageCount, nativeParameterSummary } from "@/integration/native-parameters";
 import { WorkflowTaskFailed, recoverWorkflowTask } from "@/services/workflow-local-task";
 import { getDocumentBatchScope, subscribeDocumentBatchScope } from "@/services/document-batch-scope";
 
@@ -204,7 +205,8 @@ export default function ImagePage() {
         setRunning(true);
         if (agentTaskId) updateAgentTask(agentTaskId, { status: "running", error: undefined });
         setPreviewLog(null);
-        const resultSlots = Array.from({ length: generationCount }, () => ({ id: nanoid(), status: "pending" as const }));
+        const plan = planImageRequests(modelOptionName(model), generationCount, snapshot.text);
+        const resultSlots = plan.map(() => ({ id: nanoid(), status: "pending" as const }));
         setResults(resultSlots);
         const batchStartedAt = performance.now();
         setStartedAt(batchStartedAt);
@@ -234,20 +236,20 @@ export default function ImagePage() {
             return;
         }
 
-        const tasks = Array.from({ length: generationCount }, (_, index) => runGenerationSlot(index, snapshot, async (image) => {
+        const tasks = resultSlots.map((slot, index) => runGenerationSlot(index, { ...snapshot, text: plan[index].prompt, config: imageRequestConfig(snapshot.config, plan[index].n) }, async (outputs) => {
             progressWriteRef.current = progressWriteRef.current.catch(() => undefined).then(async () => {
                 const current = await readStoredLog(logId);
                 if (!current || current.scopeId !== getDocumentBatchScope()) return;
-                const images = [...current.images.filter((item) => item.id !== image.id), image];
+                const images = mergeOutputs(current.images, outputs);
                 await saveLog({ ...current, images, imageCount: generationCount, successCount: images.length, durationMs: performance.now() - batchStartedAt }, false);
             });
             await progressWriteRef.current;
-        }, resultSlots[index].id));
+        }, slot.id));
 
         const result = await Promise.allSettled(tasks);
-        const successImages = result.filter((item): item is PromiseFulfilledResult<GeneratedImage> => item.status === "fulfilled").map((item) => item.value);
+        const successImages = result.flatMap(item => item.status === "fulfilled" ? item.value : []);
         const successCount = successImages.length;
-        const failCount = generationCount - successCount;
+        const failCount = result.filter(item => item.status === "rejected").length;
         const failed = result.find((item): item is PromiseRejectedResult => item.status === "rejected");
         const error = failed?.reason instanceof Error ? failed.reason.message : failCount ? t("workbench.generationFailed") : undefined;
         if (agentTaskId) updateAgentTask(agentTaskId, { status: successCount ? "succeeded" : "failed", successCount, failCount, error: successCount ? undefined : error });
@@ -268,9 +270,11 @@ export default function ImagePage() {
                     failCount,
                     status: failCount ? "pending" : "success",
                     images: latest?.images || successImages,
-                }), createdAt: pendingLog.createdAt, time: pendingLog.time, taskIds: pendingLog.taskIds, scopeId: pendingLog.scopeId, recoveryError: failCount ? "部分结果待确认；未自动重新提交。" : undefined },
+                }), imageCount: successCount + failCount, createdAt: pendingLog.createdAt, time: pendingLog.time, taskIds: pendingLog.taskIds, scopeId: pendingLog.scopeId, recoveryError: failCount ? "部分结果待确认；未自动重新提交。" : undefined },
             );
-            failCount ? message.warning("部分结果待确认，原记录已保留，不会自动重新生成。") : message.success(t("imageWorkbench.generated"));
+            if (failCount) message.warning("部分结果待确认，原记录已保留，不会自动重新生成。");
+            else if (successCount !== generationCount) message.info("实际返回 " + successCount + " 张图片，已全部保留。");
+            else message.success(t("imageWorkbench.generated"));
         } finally {
             setRunning(false);
         }
@@ -410,25 +414,25 @@ export default function ImagePage() {
             for (const log of items) {
                 if (cancelled || log.status !== 'pending' || log.scopeId !== getDocumentBatchScope()) continue;
                 const recovered = await Promise.allSettled((log.taskIds || []).map(async id => {
-                    const existing = log.images.find(image => image.id === id && image.storageKey);
-                    if (existing) return existing;
+                    const saved = log.images.filter(image => image.id === id || image.id.startsWith(id + ":"));
+                    if (saved.length && saved.every(image => image.storageKey)) return saved;
                     const result = await recoverWorkflowTask(id, recoveryConfigRef.current);
-                    if (!result?.urls?.[0]) return null;
-                    const stored = await uploadImage(result.urls[0]);
-                    if (!stored.storageKey) throw new Error("图片暂未保存到本地，保留原任务继续恢复");
-                    return { id, dataUrl: stored.url, storageKey: stored.storageKey, durationMs: Date.now() - log.createdAt, width: stored.width, height: stored.height, bytes: stored.bytes, mimeType: stored.mimeType };
+                    if (!result?.urls?.length) return [];
+                    return storeImageOutputs(id, result.urls, Date.now() - log.createdAt, saved);
                 }));
                 if (cancelled) return;
                 const current = await readStoredLog(log.id);
                 if (!current || current.status !== 'pending' || current.scopeId !== getDocumentBatchScope()) continue;
-                const images = new Map(current.images.map(image => [image.id, image]));
-                for (const result of recovered) if (result.status === 'fulfilled' && result.value) images.set(result.value.id, result.value);
-                const complete = images.size >= current.imageCount;
+                const images = mergeOutputs(current.images, recovered.flatMap(item => item.status === "fulfilled" ? item.value : []));
+                const ids = current.taskIds || [];
+                if (!ids.length) continue;
+                const completed = ids.filter(id => images.some(image => image.id === id)).length;
+                const complete = completed === ids.length;
                 const rejection = recovered.find((item): item is PromiseRejectedResult => item.status === 'rejected');
                 const recoveryError = rejection?.reason;
                 const failures = recovered.filter(item => item.status === 'rejected' && item.reason instanceof WorkflowTaskFailed).length;
-                const settled = complete || images.size + failures >= current.imageCount;
-                await saveLog({ ...current, images: [...images.values()], successCount: images.size, failCount: failures, durationMs: settled ? Math.max(current.durationMs, Date.now() - current.createdAt) : current.durationMs, status: complete ? 'success' : settled ? 'failed' : 'pending', recoveryError: complete ? undefined : recoveryError instanceof Error ? recoveryError.message : recoveryError ? String(recoveryError) : '结果待确认：不会自动重新生成。请保留原渠道和 Key 后再查询。' });
+                const settled = completed + failures >= ids.length;
+                await saveLog({ ...current, images, imageCount: images.length + ids.length - completed, successCount: images.length, failCount: failures, durationMs: settled ? Math.max(current.durationMs, Date.now() - current.createdAt) : current.durationMs, status: complete ? 'success' : settled ? 'failed' : 'pending', recoveryError: complete ? undefined : recoveryError instanceof Error ? recoveryError.message : recoveryError ? String(recoveryError) : '结果待确认：不会自动重新生成。请保留原渠道和 Key 后再查询。' });
             }
         };
         let busy = false;
@@ -494,22 +498,20 @@ export default function ImagePage() {
         }
     };
 
-    const runGenerationSlot = async (index: number, snapshot: { text: string; config: AiConfig; references: ReferenceImage[] }, onSuccess?: (image: GeneratedImage) => Promise<void>, taskId = nanoid()) => {
+    const runGenerationSlot = async (index: number, snapshot: { text: string; config: AiConfig; references: ReferenceImage[] }, onSuccess?: (images: GeneratedImage[]) => Promise<void>, taskId = nanoid()) => {
         const itemStartedAt = performance.now();
         try {
-            const requestConfig = singleImageConfig(snapshot.config);
+            const requestConfig = snapshot.config;
             const options = { taskId };
             const result = snapshot.references.length ? await requestEdit(requestConfig, snapshot.text, snapshot.references, options) : await requestGeneration(requestConfig, snapshot.text, options);
-            const image = result[0];
-            if (!image) throw new Error(t("imageWorkbench.missingResult"));
-            // Persist the provider URL before caching; a cache failure must not lose a paid result.
-            const rawImage: GeneratedImage = { id: taskId, dataUrl: image.dataUrl, durationMs: performance.now() - itemStartedAt, width: 0, height: 0, bytes: 0 };
-            await onSuccess?.(rawImage);
-            const stored = await uploadImage(image.dataUrl).catch(() => ({ url: image.dataUrl, storageKey: undefined, width: 0, height: 0, bytes: 0, mimeType: undefined }));
-            const nextImage: GeneratedImage = { id: taskId, dataUrl: stored.url, ...(stored.storageKey ? { storageKey: stored.storageKey } : {}), durationMs: performance.now() - itemStartedAt, width: stored.width, height: stored.height, bytes: stored.bytes, mimeType: stored.mimeType };
-            setResults((value) => updateResultAt(value, index, { status: "success", image: nextImage }));
-            await onSuccess?.(nextImage);
-            return nextImage;
+            if (!result.length) throw new Error(t("imageWorkbench.missingResult"));
+            const images = await storeImageOutputs(taskId, result.map(image => image.dataUrl), performance.now() - itemStartedAt, [], onSuccess);
+            setResults(value => {
+                const next = updateResultAt(value, index, { status: "success", image: images[0] });
+                // Keep other pending slots at their original indices.
+                return next.concat(images.slice(1).map(image => ({ id: image.id, status: "success" as const, image })));
+            });
+            return images;
         } catch (error) {
             setResults((value) => updateResultAt(value, index, { status: "uncertain", error: "结果待确认：" + (error instanceof Error ? error.message : "请求中断") + "。不会自动重新生成。" }));
             throw error;
@@ -545,12 +547,12 @@ export default function ImagePage() {
             return;
         }
         try {
-            const image = await runGenerationSlot(index, snapshot, async partial => {
+            const images = await runGenerationSlot(index, { ...snapshot, config: imageRequestConfig(snapshot.config, 1) }, async partial => {
                 const current = await readStoredLog(retryLogId);
-                if (current?.scopeId === getDocumentBatchScope()) await saveLog({ ...current, images: [partial], successCount: 1 }, false);
+                if (current?.scopeId === getDocumentBatchScope()) await saveLog({ ...current, images: partial, successCount: partial.length }, false);
             }, retryTaskId);
             if (retryLog.scopeId !== getDocumentBatchScope() || !await readStoredLog(retryLogId)) return;
-            await saveLog({ ...retryLog, durationMs: performance.now() - retryStartedAt, successCount: 1, status: "success", images: [image], recoveryError: undefined });
+            await saveLog({ ...retryLog, durationMs: performance.now() - retryStartedAt, imageCount: images.length, successCount: images.length, status: "success", images, recoveryError: undefined });
             message.success(t("workbench.retrySuccess"));
         } catch {
             // runGenerationSlot has already marked the result as failed.
@@ -894,6 +896,28 @@ export function imageLogResults(log: Pick<GenerationLog, "images" | "status" | "
             .filter(id => !log.images.some(image => image.id === id))
             .map(id => ({ id, status: "uncertain" as const, error: log.recoveryError || "结果待确认：请保留原配置后继续查询；重新生成可能重复计费。" })) : []),
     ];
+}
+
+function mergeOutputs(current: GeneratedImage[], incoming: GeneratedImage[]) {
+    const merged = new Map(current.map(image => [image.id, image]));
+    for (const image of incoming) merged.set(image.id, image);
+    return [...merged.values()];
+}
+
+export async function storeImageOutputs(taskId: string, urls: string[], durationMs: number, saved: GeneratedImage[], persist?: (images: GeneratedImage[]) => Promise<void>) {
+    const outputs = urls.map((dataUrl, index): GeneratedImage => {
+        const id = index === 0 ? taskId : taskId + ":" + index;
+        return saved.find(image => image.id === id && image.storageKey) || { id, dataUrl, durationMs, width: 0, height: 0, bytes: 0 };
+    });
+    // Preserve every provider result before attempting local storage.
+    await persist?.(outputs);
+    for (const image of outputs) {
+        if (image.storageKey) continue;
+        const stored = await uploadImage(image.dataUrl).catch(() => undefined);
+        if (stored?.storageKey) Object.assign(image, { dataUrl: stored.url, storageKey: stored.storageKey, width: stored.width, height: stored.height, bytes: stored.bytes, mimeType: stored.mimeType });
+    }
+    await persist?.(outputs);
+    return outputs;
 }
 
 function updateResultAt(results: GenerationResult[], index: number, next: Partial<GenerationResult>) {

@@ -381,6 +381,7 @@ export async function generateImageDirect(
             ? { onSubmissionAttempt: options.onSubmissionAttempt }
             : {}),
           onResponse: options.onResponse,
+          multiImageResponse: (options.count ?? 1) > 1,
           generationConfig: {
             responseModalities: ['IMAGE'],
             ...(modelName === 'gemini-nano-banana-2.1'
@@ -475,7 +476,7 @@ export async function generateImageDirect(
         fetcher: options.fetcher,
         timeoutMs: IMAGE_GENERATION_TIMEOUT_MS,
         requestId: options.requestId,
-        controlledResponseBody: 'image',
+        controlledResponseBody: (options.count ?? 1) > 1 ? 'image-batch' : 'image',
         onResponse: options.onResponse,
       }
     );

@@ -539,6 +539,7 @@ export async function callGoogleGenerateContentRaw(
     onChunk?: (content: string) => void;
     signal?: AbortSignal;
     generationConfig?: Record<string, unknown>;
+    multiImageResponse?: boolean;
     requestId?: string;
     onSubmissionAttempt?: () => void | Promise<void>;
     onResponse?: (response: Response) => void | Promise<void>;
@@ -591,7 +592,9 @@ export async function callGoogleGenerateContentRaw(
       body: JSON.stringify(requestBody),
       signal: timeoutControl.signal,
       fetcher: options.fetcher,
-      controlledResponseBody: !options.stream && imageResponse ? 'image' : true,
+      controlledResponseBody: !options.stream && imageResponse
+        ? (options.multiImageResponse ? 'image-batch' : 'image')
+        : true,
       onResponse: options.onResponse,
     });
 

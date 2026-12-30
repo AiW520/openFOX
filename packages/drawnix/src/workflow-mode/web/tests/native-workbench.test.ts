@@ -1,6 +1,7 @@
+import { uploadImage } from "../src/services/image-storage";
 import { describe, expect, it, vi } from "vitest";
 import { defaultConfig, type AiConfig } from "../src/stores/use-config-store";
-import { buildLog as buildImageLog, normalizeLogConfig as normalizeImageLogConfig, imageLogElapsedMs, imageLogResults } from "../src/pages/image";
+import { storeImageOutputs, buildLog as buildImageLog, normalizeLogConfig as normalizeImageLogConfig, imageLogElapsedMs, imageLogResults } from "../src/pages/image";
 import { buildLog as buildVideoLog, buildVideoConfig, normalizeLog as normalizeVideoLog, serializeLog as serializeVideoLog, videoLogResults } from "../src/pages/video";
 import { nativeImageCount, singleImageConfig, getNativeParameterValues } from "../src/integration/native-parameters";
 
@@ -19,6 +20,20 @@ const config: AiConfig = {
 };
 
 describe("native workbench snapshots", () => {
+    it("preserves all outputs of a single request with stable IDs during recovery", async () => {
+        const urls = ["a", "b", "c", "d"];
+        const upload = vi.mocked(uploadImage).mockImplementation(async url => ({
+            url: String(url), storageKey: "saved-" + url, width: 1, height: 1, bytes: 3, mimeType: "image/png",
+        }));
+        const saved = await storeImageOutputs("task", urls, 10, []);
+        expect(saved.map(item => item.id)).toEqual(["task", "task:1", "task:2", "task:3"]);
+        expect(saved.map(item => item.dataUrl)).toEqual(urls);
+        upload.mockClear();
+        expect(await storeImageOutputs("task", urls, 10, saved.slice(0, 3))).toEqual(saved);
+        expect(upload).toHaveBeenCalledTimes(1);
+        upload.mockReset();
+    });
+
     it("restores the current video result projection from a persisted log after reload", () => {
         const video = { id: "video", url: "https://example.test/video.mp4", storageKey: "video", durationMs: 100, width: 100, height: 100, bytes: 1, mimeType: "video/mp4" };
         expect(videoLogResults({ id: "pending", status: "pending", error: "查询中" })).toEqual([{ id: "pending", status: "pending", error: "结果待确认：查询中" }]);
