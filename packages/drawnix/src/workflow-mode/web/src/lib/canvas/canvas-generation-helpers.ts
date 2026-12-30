@@ -12,46 +12,62 @@ import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-ang
 import type { ReferenceImage } from "@/types/image";
 import { CanvasNodeType, type CanvasAssistantSession, type CanvasConnection, type CanvasNodeData, type CanvasNodeImage, type CanvasNodeMetadata } from "@/types/canvas";
 
-export async function storeWorkflowImageResults(urls: string[], slotId: string, options?: { signal?: AbortSignal; isCurrent?: () => boolean; recoverImageUrl?: (attempt: number, index: number) => Promise<string | undefined> }): Promise<CanvasNodeImage[]> {
+type WorkflowImageStorageOptions = {
+    signal?: AbortSignal;
+    isCurrent?: () => boolean;
+    recoverImageUrl?: (attempt: number, index: number) => Promise<string | undefined>;
+    onProgress?: (images: CanvasNodeImage[]) => void;
+    resume?: CanvasNodeImage[];
+};
+
+export async function storeWorkflowImageResults(urls: string[], slotId: string, options?: WorkflowImageStorageOptions): Promise<CanvasNodeImage[]> {
     if (!urls.length) throw new Error("未返回图片结果");
-    const results = await Promise.allSettled(urls.map(async (url, index) => {
-        const image = await uploadImage(url, { ...options, direct: true, recoverImageUrl: options?.recoverImageUrl ? attempt => options.recoverImageUrl!(attempt, index) : undefined });
-        return { id: index === 0 ? slotId : nanoid(), enhancementEligibleAt: Date.now(), status: "success" as const, content: image.url, storageKey: image.storageKey, naturalWidth: image.width, naturalHeight: image.height, bytes: image.bytes, mimeType: image.mimeType };
+    if (options?.resume?.some(image => image.batchOutput?.count !== urls.length || image.batchOutput.slotId !== slotId)) {
+        throw new Error("返回的图片数量与原任务不一致，已保留现有图片，请稍后再试");
+    }
+    const images: CanvasNodeImage[] = options?.resume?.map(image => ({ ...image, status: "loading", errorDetails: undefined })) ?? urls.map((_, index) => ({
+        id: index ? nanoid() : slotId, status: "loading", content: "", naturalWidth: 0, naturalHeight: 0, bytes: 0, mimeType: "",
+        ...(urls.length > 1 ? { batchOutput: { slotId, index, count: urls.length } } : {}),
     }));
-    const images = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
-    if (options?.signal?.aborted || options?.isCurrent?.() === false) {
-        // uploadImage allocates fresh keys; only this abandoned attempt's media is removed.
-        await deleteStoredImages(images.flatMap(image => image.storageKey ? [image.storageKey] : []));
+    const visible = new Set<string>();
+    const abandoned = () => options?.signal?.aborted || options?.isCurrent?.() === false;
+    const results = await Promise.allSettled(images.map(async (slot, index) => {
+        const originalIndex = slot.batchOutput?.index ?? index;
+        try {
+            const image = await uploadImage(urls[originalIndex], {
+                signal: options?.signal, direct: true, deferPreview: true,
+                recoverImageUrl: options?.recoverImageUrl ? attempt => options.recoverImageUrl!(attempt, originalIndex) : undefined,
+            });
+            images[index] = { ...images[index], enhancementEligibleAt: Date.now(), status: "success", content: image.url,
+                storageKey: image.storageKey, naturalWidth: image.width, naturalHeight: image.height, bytes: image.bytes, mimeType: image.mimeType };
+        } catch (error) {
+            images[index] = { ...images[index], status: "error",
+                errorDetails: error instanceof ImageLookupStopped ? error.message : "图片下载失败，可使用“找回原图”补回" };
+            throw error;
+        } finally {
+            if (options?.onProgress && images.some(item => item.status === "loading") && images.some(item => item.status === "success") && !abandoned()) {
+                options.onProgress([...images]);
+                for (const item of images) if (item.storageKey) visible.add(item.storageKey);
+            }
+        }
+    }));
+    if (abandoned()) {
+        // A projected image can already be selected, downloaded or duplicated on the canvas.
+        await deleteStoredImages(images.flatMap(image => image.storageKey && !visible.has(image.storageKey) ? [image.storageKey] : []));
         throw new DOMException("Aborted", "AbortError");
     }
     // Keep exhausted OpenFox batches on the canvas for manual recovery.
     // Throwing here would let the background scanner restart all three rounds.
-    if (!images.length && (results.length === 1 || !options?.recoverImageUrl) && results[0].status === 'rejected') throw results[0].reason;
-    if (results.length === 1) return images;
-    return results.map((result, index) => {
-        const batchOutput = { slotId, index, count: results.length };
-        if (result.status === 'fulfilled') return { ...result.value, batchOutput };
-        return {
-            id: index === 0 ? slotId : nanoid(), batchOutput, status: 'error' as const,
-            errorDetails: result.reason instanceof ImageLookupStopped ? result.reason.message : '图片下载失败，可使用“找回原图”补回', content: '',
-            naturalWidth: 0, naturalHeight: 0, bytes: 0, mimeType: '',
-        };
-    });
+    if (!options?.resume && !images.some(image => image.status === 'success') && (results.length === 1 || !options?.recoverImageUrl) && results[0].status === 'rejected') throw results[0].reason;
+    return images;
 }
 
 // A partial batch already owns local blobs. Fill its failed slots without
 // recreating deleted outputs or overwriting a newer generation.
 export async function restoreBatchImages(urls: string[], missing: CanvasNodeImage[], isCurrent: () => boolean) {
     if (!missing.length || !isCurrent()) return [];
-    if (missing.some(image => image.batchOutput?.count !== urls.length)) {
-        throw new Error("返回的图片数量与原任务不一致，已保留现有图片，请稍后再试");
-    }
-    const restored = await storeWorkflowImageResults(
-        missing.map(image => urls[image.batchOutput!.index]), missing[0].id, { isCurrent }
-    );
-    return restored.flatMap((image, index) => image.status === "success"
-        ? [{ ...image, id: missing[index].id, batchOutput: missing[index].batchOutput }]
-        : []);
+    const restored = await storeWorkflowImageResults(urls, missing[0].batchOutput!.slotId, { isCurrent, resume: missing });
+    return restored.filter(image => image.status === "success");
 }
 
 export { imageExtension } from '../image-utils';

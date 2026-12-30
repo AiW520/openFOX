@@ -17,6 +17,28 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); imageLeaseCache.trim(true); mediaLeaseCache.trim(true); vi.unstubAllGlobals(); });
 describe('stored media consumers', () => {
+    it('holds the current tier across zoom, discards late tiers and releases all URLs on unmount', async () => {
+        const view = renderHook(({ edge }) => useStoredImage('image:zoom', 'blob:old', edge), { initialProps: { edge: 256 as 256 | 768 | 2048 } });
+        await waitFor(() => expect(view.result.current.source).toBe('blob:hook-1'));
+        let finish!: (blob: Blob) => void;
+        mocks.preview.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        view.rerender({ edge: 768 });
+        expect(view.result.current.source).toBe('blob:hook-1');
+        await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith('image:zoom'));
+        view.rerender({ edge: 2048 });
+        await waitFor(() => expect(view.result.current.source).toBe('blob:hook-2'));
+        await act(async () => finish(new Blob(['stale'])));
+        expect(view.result.current.source).toBe('blob:hook-2');
+        expect(imageLeaseCache.stats().active).toBe(1);
+        view.unmount();
+        expect(imageLeaseCache.stats().active).toBe(0);
+    });
+    it('uses the original when preview production fails', async () => {
+        mocks.preview.mockRejectedValueOnce(new Error('decode error'));
+        const view = renderHook(() => useStoredImage('image:decode-failure', '', 2048));
+        await waitFor(() => expect(view.result.current.source).toBe('blob:hook-1'));
+        expect(mocks.image).toHaveBeenCalledWith('image:decode-failure');
+    });
     it('does not return a revoked prior activation when a visible consumer returns', async () => {
         const view = renderHook(({ visible }) => useStoredMedia(visible ? 'image:visibility' : undefined, visible ? 'blob:old' : undefined, 'image'), { initialProps: { visible: true } });
         await waitFor(() => expect(view.result.current).toBe('blob:hook-1'));

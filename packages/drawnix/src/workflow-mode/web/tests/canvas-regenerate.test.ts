@@ -5,7 +5,9 @@ import { runInNewContext } from 'node:vm';
 import * as ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { CanvasNodeType, type CanvasNodeData } from '../src/types/canvas';
-import { mergeWorkflowImageResults, workflowOutputStatus } from '../src/lib/canvas/workflow-recovery-target';
+import { mergeWorkflowImageResults, workflowOutputStatus, workflowRecoveryTarget } from '../src/lib/canvas/workflow-recovery-target';
+import { imageOutputPosition, repeatedImageSubmission } from '../src/lib/canvas/canvas-image-batches';
+import { QueuedImageCancelled } from '../../../services/image-execution-queue';
 
 // Exercise the actual async generation callback, with only transport/storage mocked.
 const source = readFileSync(resolve(__dirname, '../src/pages/canvas/project.tsx'), 'utf8');
@@ -27,19 +29,26 @@ function harness(behavior = 'overwrite', model = 'test', count = 1) {
   let rejectRequest!: (reason: Error) => void;
   const pending = new Promise<unknown[]>((yes, no) => { resolveRequest = yes; rejectRequest = no; });
   const request = vi.fn(() => pending);
+  const select = vi.fn();
   const setNodes = (update: (nodes: CanvasNodeData[]) => CanvasNodeData[]) => { nodesRef.current = update(nodesRef.current); };
   const noop = () => undefined;
   let sequence = 0;
   const exports = {} as { generate: (id: string, prompt: string, mode: string) => Promise<void> };
   runInNewContext(compiled, {
     exports, AbortController, DOMException, CanvasNodeType, nodesRef, connectionsRef: { current: [] },
+    repeatedImageSubmission, imageOutputPosition, lastImageSubmission: { current: null }, setImageBatches: noop,
+    QueuedImageCancelled,
     generationRequestsRef: { current: requests }, effectiveConfig: { nodeRegenerateBehavior: behavior },
     buildGenerationConfig: () => ({ model, count: String(count) }), isAiConfigReady: () => true,
     getNodeDefinition: noop, openConfigDialog: noop, setNodes,
-    startGenerationRequest: (id: string, originNodeId: string, _running: string, controller = new AbortController()) => { requests.set(id, { originNodeId, controller }); return controller; },
+    startGenerationRequest: (id: string, originNodeId: string, runningNodeId: string, controller = new AbortController(), imageBatch = false) => {
+      requests.get(id)?.controller.abort();
+      requests.set(id, { targetNodeId: id, originNodeId, runningNodeId, controller, imageBatch });
+      return controller;
+    },
     finishGenerationRequest: (id: string, controller: AbortController) => { if (requests.get(id)?.controller === controller) requests.delete(id); },
     setRunningNodeId: noop, setPreparingNodeId: noop, setConnections: noop,
-    setSelectedNodeIds: noop, setSelectedConnectionId: noop, setDialogNodeId: noop,
+    setSelectedNodeIds: select, setSelectedConnectionId: select, setDialogNodeId: select,
     yieldGenerationPreparation: async () => undefined,
     buildNodeGenerationContext: (_id: string, _nodes: unknown, _connections: unknown, prompt: string) => ({ prompt, referenceImages: [] }),
     hydrateNodeGenerationContext: async (context: unknown) => context,
@@ -49,7 +58,7 @@ function harness(behavior = 'overwrite', model = 'test', count = 1) {
     NODE_DEFAULT_SIZE: { image: { width: 200, height: 100 }, text: { width: 200, height: 100 } },
     NODE_STATUS_LOADING: 'loading', NODE_STATUS_SUCCESS: 'success', NODE_STATUS_ERROR: 'error', NODE_STATUS_IDLE: 'idle',
     prepareCanvasAttempts: async (id: string, slots: string[]) => {
-      const attempts = Object.fromEntries(slots.map(slot => [slot, { id: `task-${slot}` }]));
+      const attempts = Object.fromEntries(slots.map(slot => [slot, { id: `task-${slot}`, scopeId: 'scope', kind: 'image' }]));
       setNodes(nodes => nodes.map(node => node.id === id ? { ...node, metadata: { ...node.metadata, workflowTasks: attempts } } : node));
       return attempts;
     },
@@ -57,12 +66,12 @@ function harness(behavior = 'overwrite', model = 'test', count = 1) {
     storeWorkflowImageResults: async (urls: string[], slotId: string) => urls.map((content, index) => ({
       id: index ? slotId + ':' + index : slotId, content, status: 'success', naturalWidth: 200, naturalHeight: 100, bytes: 20, mimeType: 'image/png',
     })),
-    fitNodeSize: () => ({ width: 200, height: 100 }), mergeWorkflowImageResults, workflowOutputStatus,
+    fitNodeSize: () => ({ width: 200, height: 100 }), mergeWorkflowImageResults, workflowOutputStatus, workflowRecoveryTarget,
     isGenerationCanceled: (error: Error) => error.name === 'AbortError',
     getDocumentBatchScope: () => 'scope', readWorkflowTask: async () => null, isVideoTaskFailed: () => false,
     message: { error: (error: unknown) => console.error(error) }, t: (key: string) => key,
   });
-  return { ...exports, original, nodesRef, requests, request, resolveRequest, rejectRequest };
+  return { ...exports, original, nodesRef, requests, request, resolveRequest, rejectRequest, select };
 }
 
 describe('regenerate existing image', () => {
@@ -80,6 +89,41 @@ describe('regenerate existing image', () => {
     expect(result?.count).toBe(4);
   });
 
+  it('keeps 5 + 5 submissions separate, with no duplicate gesture, overlap or selection change', async () => {
+    const h = harness('new-node');
+    const runs = Array.from({ length: 10 }, (_, i) => h.generate('original', 'image', `prompt-${i}`));
+    await h.generate('original', 'image', 'prompt-9');
+    await vi.waitFor(() => expect(h.request).toHaveBeenCalledTimes(10));
+    expect(h.requests.size).toBe(10);
+    expect(new Set(h.nodesRef.current.slice(1).map(node => node.position.y)).size).toBe(10);
+    h.resolveRequest([{ dataUrl: 'new.png' }]);
+    await Promise.all(runs);
+    expect(h.nodesRef.current.slice(1).every(node => node.metadata?.content === 'new.png')).toBe(true);
+    expect(h.requests.size).toBe(0);
+    expect(h.select).not.toHaveBeenCalled();
+  });
+  it('only the first batch reuses an empty image and late completion cannot overwrite the next batch', async () => {
+    const h = harness('new-node');
+    h.original.metadata = { status: 'idle' };
+    let finish!: (value: unknown[]) => void;
+    h.request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const first = h.generate('original', 'image', 'first');
+    const second = h.generate('original', 'image', 'second');
+    await vi.waitFor(() => expect(h.request).toHaveBeenCalledTimes(2));
+    h.resolveRequest([{ dataUrl: 'second.png' }]);
+    await second;
+    expect(h.requests.size).toBe(1);
+    finish([{ dataUrl: 'first.png' }]);
+    await first;
+    expect(h.nodesRef.current.map(node => node.metadata?.content)).toEqual(['first.png', 'second.png']);
+  });
+  it('stops a queued slot without leaving a loading card or showing it as a lost response', async () => {
+    const h = harness('new-node');
+    h.request.mockRejectedValueOnce(new QueuedImageCancelled());
+    await h.generate('original', 'image', 'queued');
+    expect(h.nodesRef.current[1].metadata?.images?.[0]).toMatchObject({ status: 'error', errorDetails: '已取消排队，未发送生成请求' });
+    expect(h.requests.size).toBe(0);
+  });
   it.each(['failure', 'cancel'])('retains the previous result on %s and sends only one request', async outcome => {
     const h = harness();
     const run = h.generate('original', 'image', 'new prompt');

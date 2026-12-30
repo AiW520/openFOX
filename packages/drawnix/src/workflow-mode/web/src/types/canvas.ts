@@ -34,6 +34,7 @@ export type CanvasImageGenerationType = "generation" | "edit";
 
 export type CanvasNodeImage = {
     batchOutput?: { slotId: string; index: number; count: number };
+    downloadFailed?: boolean;
     enhancementEligibleAt?: number;
     enhancement?: CanvasImageEnhancement;
     id: string;

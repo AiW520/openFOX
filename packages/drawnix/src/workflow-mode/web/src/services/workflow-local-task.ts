@@ -1,8 +1,10 @@
 import { classifyApiAccountError, dispatchApiAuthError } from '../../../../utils/api-auth-error-event';
 import { takeWorkflowTaskTarget } from "./workflow-task-target";
+import { runPreparedImage } from './workflow-image-queue';
+import type { ImageDimensions } from '../../../../services/image-execution-queue';
 import { taskStorageWriter } from '../../../../services/media-executor/task-storage-writer';
 import { getDocumentBatchScope } from './document-batch-scope';
-import { resolveModelRequestConfig, resolveModelScript, type AiConfig, type ModelCapability } from '@/stores/use-config-store';
+import { resolveModelRequestConfig, resolveModelScript, useConfigStore, type AiConfig, type ModelCapability } from '@/stores/use-config-store';
 import type { GenerationResult } from '../../../shared/generation-bridge';
 import { queryWorkflowImageResult } from './api/image-recovery';
 import { SubmissionPersistenceError } from '../../../../services/submission-persistence';
@@ -32,9 +34,10 @@ export async function workflowRouteIdentity(config: AiConfig, model: string, kin
 }
 
 /** Use the shared atomic claim; an interrupted synchronous call is never resubmitted. */
-export async function runLocalWorkflowTask<T>(id: string, kind: ModelCapability, config: AiConfig, model: string, input: unknown, run: () => Promise<T>, result: (value: T) => GenerationResult | null): Promise<T> {
+export async function runLocalWorkflowTask<T>(id: string, kind: ModelCapability, config: AiConfig, model: string, input: unknown, run: () => Promise<T>, result: (value: T) => GenerationResult | null, imageOptions?: ImageDimensions & { signal?: AbortSignal }): Promise<T> {
     const scopeId = getDocumentBatchScope();
     if (!scopeId) throw new Error('账号配置尚未就绪');
+    const tracksSettings = kind === 'image' && config.channels === useConfigStore.getState().config.channels;
     const routeIdentity = await workflowRouteIdentity(config, model, kind);
     input = await durableWorkflowValue(input);
     const now = Date.now();
@@ -42,10 +45,31 @@ export async function runLocalWorkflowTask<T>(id: string, kind: ModelCapability,
         prompt: '', model, localInput: input, submissionRequestId: id,
         workflow: { scopeId, ...takeWorkflowTaskTarget(id), attemptId: id, routeIdentity },
     } });
+    const submit = async () => {
+        if (tracksSettings) {
+            const current = useConfigStore.getState().config;
+            if (current.channels !== config.channels && (
+                (model.includes('::') && !current.channels.some(channel => model.startsWith(channel.id + '::'))) ||
+                await workflowRouteIdentity(current, model, kind) !== routeIdentity
+            )) {
+                throw new WorkflowRecoveryUnavailable('排队期间渠道或账号已切换，未提交生成请求');
+            }
+            imageOptions?.signal?.throwIfAborted();
+        }
+        return submitLocalWorkflowTask(id, scopeId, kind, config, model, run, result, imageOptions?.signal);
+    };
+    return kind === 'image' ? runPreparedImage(id, scopeId, imageOptions ?? config, imageOptions?.signal, submit) : submit();
+}
+
+async function submitLocalWorkflowTask<T>(
+    id: string, scopeId: string, kind: ModelCapability, config: AiConfig, model: string,
+    run: () => Promise<T>, result: (value: T) => GenerationResult | null, signal?: AbortSignal,
+): Promise<T> {
     if (scopeId !== getDocumentBatchScope()) throw new Error('账号已切换');
     if (!await taskStorageWriter.claimWorkflowTask(id, scopeId)) throw new Error('任务已经提交，不会重复生成');
     active.add(id);
     try {
+        signal?.throwIfAborted();
         const value = await run();
         const output = result(value);
         if (output?.urls) output.urls = await Promise.all(output.urls.map(async url => {

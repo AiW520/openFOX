@@ -16,6 +16,7 @@ import type { CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata } from "@
 type CanvasConfigNodePanelProps = {
     node: CanvasNodeData;
     isRunning: boolean;
+    imageBatchCount?: number;
     inputSummary: { textCount: number; imageCount: number; videoCount: number; audioCount: number };
     onConfigChange: (nodeId: string, patch: Partial<CanvasNodeMetadata>) => void;
     onGenerate: (nodeId: string) => void;
@@ -23,12 +24,14 @@ type CanvasConfigNodePanelProps = {
     onComposerToggle: () => void;
 };
 
-export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigChange, onGenerate, onStop, onComposerToggle }: CanvasConfigNodePanelProps) {
+export function CanvasConfigNodePanel({ node, isRunning, imageBatchCount = 0, inputSummary, onConfigChange, onGenerate, onStop, onComposerToggle }: CanvasConfigNodePanelProps) {
     const { t } = useTranslation();
     const globalConfig = useEffectiveConfig();
     const openConfigDialog = useConfigStore((state) => state.openConfigDialog);
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const mode = node.metadata?.generationMode || "image";
+    const canContinue = imageBatchCount > 0 && mode === "image";
+    const stopOnly = isRunning && !canContinue;
     const config = buildNodeConfig(globalConfig, node, mode);
     const chipStyle = { background: theme.node.fill, borderColor: theme.node.stroke, color: theme.node.text };
     const hasAnyInput = Boolean(inputSummary.textCount || inputSummary.imageCount || inputSummary.videoCount || inputSummary.audioCount);
@@ -111,29 +114,21 @@ export function CanvasConfigNodePanel({ node, isRunning, inputSummary, onConfigC
                 )}
             </div>
 
-            <Button
-                type="primary"
-                className="mt-auto !h-9 !w-full !cursor-pointer !rounded-lg"
-                danger={isRunning}
-                disabled={!isRunning && !canGenerate}
-                onMouseDown={(event) => event.stopPropagation()}
-                onClick={() => (isRunning ? onStop(node.id) : onGenerate(node.id))}
-            >
-                <span className="inline-flex items-center gap-1.5">
-                    {isRunning ? (
-                        <>
-                            <LoaderCircle className="size-4 animate-spin" />
-                            <Square className="size-3.5 fill-current" />
-                            <span>{t("canvas.configNode.stop")}</span>
-                        </>
+            <div className="mt-auto flex w-full gap-2" onMouseDown={(event) => event.stopPropagation()}>
+                {canContinue && (
+                    <Button danger className="!h-9 !rounded-lg !px-2" title="停止最近一批" aria-label="停止最近一批" onClick={() => onStop(node.id)}>
+                        <Square className="size-3.5 fill-current" />{imageBatchCount} 批
+                    </Button>
+                )}
+                <Button type="primary" className="!h-9 flex-1 !cursor-pointer !rounded-lg" danger={stopOnly}
+                    disabled={!stopOnly && !canGenerate} onClick={() => stopOnly ? onStop(node.id) : onGenerate(node.id)}>
+                    {stopOnly ? (
+                        <><LoaderCircle className="size-4 animate-spin" /><Square className="size-3.5 fill-current" />{t("canvas.configNode.stop")}</>
                     ) : (
-                        <>
-                            <Play className="size-4" />
-                            <span>{t("canvas.configNode.generate")}</span>
-                        </>
+                        <><Play className="size-4" />{canContinue ? "继续生成" : t("canvas.configNode.generate")}</>
                     )}
-                </span>
-            </Button>
+                </Button>
+            </div>
         </div>
     );
 }

@@ -89,6 +89,8 @@ import {
     storeWorkflowImageResults,
     restoreBatchImages,
 } from "@/lib/canvas/canvas-generation-helpers";
+import { imageOutputPosition, repeatedImageSubmission, type CanvasImageBatch, type ImageSubmission } from "@/lib/canvas/canvas-image-batches";
+import { QueuedImageCancelled } from "../../../../../services/image-execution-queue";
 import { getNodeDefinition, isBuiltinNodeType as isBuiltinType, useNodeRegistryVersion } from "@/lib/canvas/node-registry";
 import { registerBuiltinNodes } from "@/components/canvas/nodes/builtin-nodes";
 import { CanvasPluginManagerModal } from "@/components/canvas/canvas-plugin-manager-modal";
@@ -103,6 +105,7 @@ import {
     type CanvasAssistantSession,
     type CanvasConnection,
     type CanvasNodeData,
+    type CanvasNodeImage,
     type CanvasNodeText,
     type CanvasNodeMetadata,
     type CanvasNodeTypeId,
@@ -142,6 +145,7 @@ type CanvasGenerationRequest = {
     originNodeId: string;
     runningNodeId: string;
     controller: AbortController;
+    imageBatch?: boolean;
 };
 
 const VIDEO_NODE_MAX_WIDTH = 420;
@@ -333,12 +337,17 @@ function InfiniteCanvasPage() {
     const selectionBoxRef = useRef(selectionBox);
     const pendingConnectionCreateRef = useRef(pendingConnectionCreate);
     const generationRequestsRef = useRef(new Map<string, CanvasGenerationRequest>());
+    const retryDownloads = useRef(new Set<string>());
+    const lastImageSubmission = useRef<ImageSubmission | null>(null);
+    const [imageBatches, setImageBatches] = useState<CanvasImageBatch[]>([]);
     const videoPollIdsRef = useRef(new Set<string>());
     const recoveryStartedAtRef = useRef(new Map<string, number>());
 
     useEffect(() => {
         setRunningNodeId(null);
         setPreparingNodeId(null);
+        setImageBatches([]);
+        lastImageSubmission.current = null;
         clipboardRef.current = null;
         return () => {
             generationRequestsRef.current.forEach((request) => request.controller.abort());
@@ -366,16 +375,19 @@ function InfiniteCanvasPage() {
         [cleanupAssetImages],
     );
 
-    const startGenerationRequest = useCallback((targetNodeId: string, originNodeId: string, runningId = originNodeId, controller = new AbortController()) => {
-        const previous = generationRequestsRef.current.get(targetNodeId);
+    const startGenerationRequest = useCallback((targetNodeId: string, originNodeId: string, runningId = originNodeId, controller = new AbortController(), imageBatch = false, requestKey = targetNodeId) => {
+        const previous = generationRequestsRef.current.get(requestKey);
         if (previous?.controller !== controller) previous?.controller.abort();
-        generationRequestsRef.current.set(targetNodeId, { targetNodeId, originNodeId, runningNodeId: runningId, controller });
+        generationRequestsRef.current.set(requestKey, { targetNodeId, originNodeId, runningNodeId: runningId, controller, imageBatch });
+        if (imageBatch) setImageBatches(current => [...current, { originId: originNodeId, targetId: targetNodeId, preparing: true }]);
         return controller;
     }, []);
 
     const finishGenerationRequest = useCallback((targetNodeId: string, controller: AbortController) => {
         const request = generationRequestsRef.current.get(targetNodeId);
-        if (request?.controller === controller) generationRequestsRef.current.delete(targetNodeId);
+        if (request?.controller !== controller) return;
+        generationRequestsRef.current.delete(targetNodeId);
+        if (request.imageBatch) setImageBatches(current => current.filter(batch => batch.targetId !== targetNodeId));
     }, []);
 
     const prepareCanvasAttempts = useCallback(async (nodeId: string, slotIds: string[], kind: "image" | "text" | "audio" | "video") => {
@@ -523,7 +535,7 @@ function InfiniteCanvasPage() {
             // Keep ownership until the aborted callback settles, preventing a new
             // request from racing its rollback or cleanup.
             affectedNodeIds.add(request.targetNodeId);
-            affectedNodeIds.add(request.originNodeId);
+            if (!request.imageBatch) affectedNodeIds.add(request.originNodeId);
         });
         setRunningNodeId((current) => (current === runningId ? null : current));
         setPreparingNodeId((current) => (current === runningId ? null : current));
@@ -535,7 +547,7 @@ function InfiniteCanvasPage() {
                           ...node,
                           metadata: {
                               ...node.metadata,
-                              status: NODE_STATUS_IDLE,
+                              status: node.metadata.images?.some(image => image.status === NODE_STATUS_SUCCESS) ? NODE_STATUS_SUCCESS : NODE_STATUS_IDLE,
                               errorDetails: undefined,
                               images: node.metadata.images?.map((image) => (image.status === NODE_STATUS_LOADING ? { ...image, status: NODE_STATUS_ERROR, errorDetails: t("common.requestCanceled") } : image)),
                               texts: node.metadata.texts?.map((text) => (text.status === NODE_STATUS_LOADING ? { ...text, status: NODE_STATUS_ERROR, errorDetails: t("common.requestCanceled") } : text)),
@@ -548,13 +560,20 @@ function InfiniteCanvasPage() {
 
     const confirmStopGeneration = useCallback(
         (nodeId: string) => {
+            const batches = [...generationRequestsRef.current.values()].filter(request => request.imageBatch && request.originNodeId === nodeId);
+            const latest = batches[batches.length - 1] ?? generationRequestsRef.current.get(nodeId)
+                ?? [...generationRequestsRef.current.values()].find(request => request.targetNodeId === nodeId);
+            const runningId = latest?.runningNodeId ?? nodeId;
             modal.confirm({
                 title: t("canvas.projectPage.stopTitle"),
-                content: t("canvas.projectPage.stopDescription"),
+                content: batches.length > 1 ? "仅停止最近一次仍在进行的生成，其他批次会继续。" : t("canvas.projectPage.stopDescription"),
                 okText: t("canvas.projectPage.stop"),
                 cancelText: t("canvas.projectPage.continue"),
                 okButtonProps: { danger: true },
-                onOk: () => stopGenerationByRunningId(nodeId),
+                onOk: () => {
+                    if (latest && ![...generationRequestsRef.current.values()].includes(latest)) return;
+                    stopGenerationByRunningId(runningId);
+                },
             });
         },
         [modal, stopGenerationByRunningId, t],
@@ -634,10 +653,11 @@ function InfiniteCanvasPage() {
             }
             for (const key of recoveryStartedAtRef.current.keys()) if (!activeRecoveryKeys.has(key)) recoveryStartedAtRef.current.delete(key);
             for (const node of nodesRef.current) for (const [slotId, attempt] of Object.entries(node.metadata?.workflowTasks || {})) {
-                if (attempt.scopeId !== getDocumentBatchScope() || generationRequestsRef.current.has(node.id)) continue;
+                if (attempt.scopeId !== getDocumentBatchScope() || generationRequestsRef.current.has(node.id) || generationRequestsRef.current.has(slotId)) continue;
                 const savedSlot = attempt.kind === "text" ? node.metadata?.texts?.find(item => item.id === slotId) : attempt.kind === "image" ? node.metadata?.images?.find(item => item.id === slotId) : node.metadata;
-                const batchExhausted = savedSlot?.status === NODE_STATUS_ERROR && 'batchOutput' in savedSlot && savedSlot.batchOutput;
-                if (batchExhausted || savedSlot?.status === NODE_STATUS_SUCCESS || (!savedSlot && node.metadata?.status === NODE_STATUS_SUCCESS)) {
+                const interruptedBatch = attempt.kind === "image" && node.metadata?.images?.some(image => image.batchOutput?.slotId === slotId && image.status === NODE_STATUS_LOADING);
+                const batchExhausted = savedSlot?.status === NODE_STATUS_ERROR && (('batchOutput' in savedSlot && savedSlot.batchOutput) || ('downloadFailed' in savedSlot && savedSlot.downloadFailed));
+                if (!interruptedBatch && (batchExhausted || savedSlot?.status === NODE_STATUS_SUCCESS || (!savedSlot && node.metadata?.status === NODE_STATUS_SUCCESS))) {
                     recoveryStartedAtRef.current.delete(attempt.id);
                     continue;
                 }
@@ -647,12 +667,14 @@ function InfiniteCanvasPage() {
                     if (updated !== node) setNodes(previous => previous.map(item => item.id === node.id ? updateWorkflowMediaRecoveryNotice(item, slotId, attempt.id, startedAt) : item));
                 }
                 if (recovering.has(attempt.id)) continue;
-                if ((attempt.kind === "image" && node.metadata?.images?.length || attempt.kind === "text" && node.metadata?.texts?.length) && !savedSlot) continue;
+                if ((attempt.kind === "image" && node.metadata?.images?.length || attempt.kind === "text" && node.metadata?.texts?.length) && !savedSlot && !interruptedBatch) continue;
                 recovering.add(attempt.id);
                 const recoveryMessage = () => workflowRecoveryMessage(attempt.kind, startedAt);
                 void readWorkflowTask(attempt.id).then(task => {
                     if (cancelled || !workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope())) return null;
                     if (!task) throw new WorkflowRecoveryUnavailable("原任务记录不存在，无法自动找回；不会自动重新生成");
+                    if (attempt.kind === "image" && task.status === "cancelled") throw new WorkflowTaskFailed("已取消排队，未发送生成请求");
+                    if (attempt.kind === "image" && task.status === "pending") throw new WorkflowTaskFailed("排队中断，尚未提交。可手动重新生成。");
                     if (task?.status === "processing" || task?.status === "failed") {
                         const failed = task.status === "failed";
                         const text = typeof task.params.textProgress === "string" ? task.params.textProgress : undefined;
@@ -669,7 +691,9 @@ function InfiniteCanvasPage() {
                     const slot = attempt.kind === "text"
                         ? current.metadata?.texts?.find(text => text.id === slotId)
                         : current.metadata?.images?.find(image => image.id === slotId);
-                    if (slot?.status === NODE_STATUS_SUCCESS && ("content" in slot ? Boolean(slot.content) : true)) {
+                    const batch = attempt.kind === "image" ? current.metadata?.images?.filter(image => image.batchOutput?.slotId === slotId) || [] : [];
+                    const unfinished = batch.filter(image => image.status === NODE_STATUS_LOADING);
+                    if (!unfinished.length && (batch.length || (slot?.status === NODE_STATUS_SUCCESS && ("content" in slot ? Boolean(slot.content) : true)))) {
                         recoveryStartedAtRef.current.delete(attempt.id);
                         return;
                     }
@@ -688,9 +712,27 @@ function InfiniteCanvasPage() {
                         return;
                     }
                     if (attempt.kind === "image") {
-                        const images = await storeWorkflowImageResults(result.urls || [], slotId, { isCurrent: () => !cancelled && !!workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope()), recoverImageUrl: createWorkflowImageRecovery(recoveryConfigRef.current, attempt.id, result.urls?.length || 0) });
-                        if (cancelled || !workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope())) return;
-                        setNodes(previous => previous.map(item => item.id === node.id ? mergeWorkflowImageResults(item, slotId, images) : item));
+                        const isCurrent = () => !cancelled && !!workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope());
+                        const show = (images: CanvasNodeImage[]) => {
+                            if (isCurrent()) setNodes(previous => previous.map(item => item.id === node.id ? mergeWorkflowImageResults(item, slotId, images) : item));
+                        };
+                        try {
+                            const images = await storeWorkflowImageResults(result.urls || [], slotId, {
+                                isCurrent, onProgress: show, resume: unfinished.length ? unfinished : undefined,
+                                recoverImageUrl: createWorkflowImageRecovery(recoveryConfigRef.current, attempt.id, result.urls?.length || 0),
+                            });
+                            if (!isCurrent()) return;
+                            show(images);
+                        } catch (error) {
+                            if (!isCurrent() || isGenerationCanceled(error)) return;
+                            const detail = "生成已完成，图片下载或保存失败，可使用“找回原图”";
+                            setNodes(previous => previous.map(item => {
+                                if (item.id !== node.id) return item;
+                                const images = item.metadata?.images?.map(image => (image.id === slotId || image.batchOutput?.slotId === slotId) && image.status !== NODE_STATUS_SUCCESS
+                                    ? { ...image, status: NODE_STATUS_ERROR, downloadFailed: true, errorDetails: detail } : image);
+                                return { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails: detail, images } };
+                            }));
+                        }
                         recoveryStartedAtRef.current.delete(attempt.id);
                         useCanvasStore.getState().updateProject(projectId, { nodes: nodesRef.current });
                         await flushCanvasStorage();
@@ -2359,7 +2401,7 @@ function InfiniteCanvasPage() {
                 const size = primary ? fitNodeSize(primary.naturalWidth, primary.naturalHeight, node.width, node.height) : {};
                 setNodes((prev) => prev.map((item) => (item.id === childId ? mergeWorkflowImageResults({ ...item, ...size }, childId, images) : item)));
             } catch (error) {
-                if (isGenerationCanceled(error)) return;
+                if (isGenerationCanceled(error) && !(error instanceof QueuedImageCancelled)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.maskFailed");
                 message.error(errorDetails);
                 setNodes((prev) => prev.map((item) => (item.id === childId ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails } } : item)));
@@ -2442,7 +2484,7 @@ function InfiniteCanvasPage() {
                 const size = primary ? fitNodeSize(primary.naturalWidth, primary.naturalHeight, imageConfig.width, imageConfig.height) : {};
                 setNodes((prev) => prev.map((item) => (item.id === childId ? mergeWorkflowImageResults({ ...item, ...size }, childId, images) : item)));
             } catch (error) {
-                if (isGenerationCanceled(error)) return;
+                if (isGenerationCanceled(error) && !(error instanceof QueuedImageCancelled)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
                 setNodes((prev) => prev.map((item) => (item.id === childId ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails } } : item)));
             } finally {
@@ -2638,8 +2680,16 @@ function InfiniteCanvasPage() {
 
     const handleGenerateNode = useCallback(
         async (nodeId: string, mode: CanvasNodeGenerationMode, prompt: string) => {
-            if ([...generationRequestsRef.current.values()].some(request => request.originNodeId === nodeId)) return;
             const sourceNode = nodesRef.current.find((node) => node.id === nodeId);
+            if (!sourceNode) return;
+            const builtinPanel = getNodeDefinition(sourceNode.type)?.useBuiltinPanel;
+            const overwriteExisting = effectiveConfig.nodeRegenerateBehavior === "overwrite";
+            const imageBatch = mode === "image" && !builtinPanel?.writeBackToSelf &&
+                !(sourceNode.type === CanvasNodeType.Image && overwriteExisting);
+            const requests = [...generationRequestsRef.current.values()];
+            if (requests.some(request => request.originNodeId === nodeId && (!imageBatch || !request.imageBatch))) return;
+            const targetBusy = requests.some(request => request.targetNodeId === nodeId);
+            if (targetBusy && !imageBatch) return;
             const generationConfig = buildGenerationConfig(effectiveConfig, sourceNode, mode);
             if (!isAiConfigReady(generationConfig, generationConfig.model)) {
                 openConfigDialog(true);
@@ -2648,7 +2698,6 @@ function InfiniteCanvasPage() {
 
             // useBuiltinPanel.writeBackToSelf reuses built-in generation while writing the result back to the plugin node.
             // Image mode currently supports display-only nodes such as panoramas, with a useBuiltinPanel.promptPrefix.
-            const builtinPanel = sourceNode ? getNodeDefinition(sourceNode.type)?.useBuiltinPanel : undefined;
             if (sourceNode && builtinPanel?.writeBackToSelf && builtinPanel.mode === "image") {
                 const scene = prompt.trim();
                 if (!scene) return;
@@ -2672,7 +2721,7 @@ function InfiniteCanvasPage() {
                     );
                     setDialogNodeId(null);
                 } catch (error) {
-                    if (!isGenerationCanceled(error)) {
+                    if (!isGenerationCanceled(error) || error instanceof QueuedImageCancelled) {
                         const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
                         message.error(errorDetails);
                         setNodes((prev) => prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, errorDetails } } : node)));
@@ -2687,41 +2736,37 @@ function InfiniteCanvasPage() {
                 return;
             }
 
-            setRunningNodeId(nodeId);
-            const overwriteExisting = effectiveConfig.nodeRegenerateBehavior === "overwrite";
-            const runController = startGenerationRequest(nodeId, nodeId, nodeId);
+            // Snapshot the source and references before yielding. Another batch can edit the same node immediately.
+            const imageContext = mode === "image" ? buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, prompt) : null;
+            if (imageBatch && imageContext && repeatedImageSubmission(lastImageSubmission, sourceNode, generationConfig, imageContext)) return;
+            const reuseImageNode = sourceNode.type === CanvasNodeType.Image && !targetBusy &&
+                (overwriteExisting || (!sourceNode.metadata?.content && !sourceNode.metadata?.images?.some(image => image.status === NODE_STATUS_LOADING)));
+            const targetId = mode === "image" && !reuseImageNode ? nanoid() : nodeId;
+            if (!imageBatch) setRunningNodeId(nodeId);
+            const runController = startGenerationRequest(targetId, nodeId, targetId, new AbortController(), imageBatch);
             const sourceTextContent = sourceNode?.type === CanvasNodeType.Text ? sourceNode.metadata?.content?.trim() || "" : "";
             const editingTextNode = mode === "text" && Boolean(sourceTextContent);
-            const markSourceStatus = sourceNode?.type !== CanvasNodeType.Image && !editingTextNode;
+            const markSourceStatus = !imageBatch && sourceNode.type !== CanvasNodeType.Image && !editingTextNode;
             let replacementSucceeded = false;
             let pendingChildIds: string[] = [];
-            setPreparingNodeId(nodeId);
+            if (!imageBatch) setPreparingNodeId(nodeId);
             try {
                 await yieldGenerationPreparation(runController.signal);
                 const generationContext = await hydrateNodeGenerationContext(
-                    buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, editingTextNode ? t("canvas.projectPage.editTextPrompt", { source: sourceTextContent, prompt }) : prompt),
+                    imageContext ?? buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, editingTextNode ? t("canvas.projectPage.editTextPrompt", { source: sourceTextContent, prompt }) : prompt),
                     { signal: runController.signal },
                 );
-                setPreparingNodeId(current => current === nodeId ? null : current);
+                if (imageBatch) setImageBatches(current => current.map(batch => batch.targetId === targetId ? { ...batch, preparing: false } : batch));
+                else setPreparingNodeId(current => current === nodeId ? null : current);
                 const effectivePrompt = generationContext.prompt.trim();
-                if (runController.signal.aborted) {
-                    finishGenerationRequest(nodeId, runController);
-                    setRunningNodeId(null);
-                    return;
-                }
-                if (!effectivePrompt && (mode === "text" || mode === "audio")) {
-                    finishGenerationRequest(nodeId, runController);
-                    setRunningNodeId(null);
-                    return;
-                }
+                if (runController.signal.aborted || !nodesRef.current.some(node => node.id === nodeId)) return;
+                if (!effectivePrompt && (mode === "text" || mode === "audio")) return;
                 if (markSourceStatus) setNodes((prev) => prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, ...(node.type === CanvasNodeType.Config ? {} : { prompt }), status: NODE_STATUS_LOADING, errorDetails: undefined } } : node)));
 
                 if (mode === "image") {
                     const count = nativeImageCount(generationConfig) ?? getGenerationCount(generationConfig.count);
                     const isConfigNode = sourceNode?.type === CanvasNodeType.Config;
                     const isImageNode = sourceNode?.type === CanvasNodeType.Image;
-                    const isEmptyImageNode = isImageNode && !sourceNode?.metadata?.content;
-                    const reuseImageNode = isImageNode && (overwriteExisting || isEmptyImageNode);
                     const sourceReference =
                         isImageNode && sourceNode?.metadata?.content && !overwriteExisting
                             ? [{ id: sourceNode.id, name: `${sourceNode.title || sourceNode.id}.png`, type: sourceNode.metadata.mimeType || "image/png", dataUrl: sourceNode.metadata.content, storageKey: sourceNode.metadata.storageKey }]
@@ -2731,8 +2776,8 @@ function InfiniteCanvasPage() {
                     const generationMetadata = buildImageGenerationMetadata(generationType, generationConfig, count, referenceImages);
                     const parentConfig = NODE_DEFAULT_SIZE[isConfigNode ? CanvasNodeType.Config : isImageNode ? CanvasNodeType.Image : CanvasNodeType.Text];
                     const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
-                    const parentPosition = sourceNode?.position || { x: 0, y: 0 };
-                    const rootId = reuseImageNode ? nodeId : nanoid();
+                    const parent = nodesRef.current.find(node => node.id === nodeId) || sourceNode;
+                    const rootId = targetId;
                     const plan = planImageRequests(modelOptionName(generationConfig.model || generationConfig.imageModel), count, effectivePrompt);
                     const imageIds = plan.map(() => nanoid());
                     pendingChildIds = [rootId];
@@ -2740,10 +2785,7 @@ function InfiniteCanvasPage() {
                         id: rootId,
                         type: CanvasNodeType.Image,
                         title: effectivePrompt.slice(0, 32) || "Generated Image",
-                        position: {
-                            x: reuseImageNode ? parentPosition.x : parentPosition.x + parentConfig.width + 96,
-                            y: reuseImageNode ? parentPosition.y : parentPosition.y + parentConfig.height / 2 - imageConfig.height / 2,
-                        },
+                        position: reuseImageNode ? parent.position : imageOutputPosition(nodesRef.current, parent, imageConfig),
                         width: reuseImageNode ? sourceNode?.width || imageConfig.width : imageConfig.width,
                         height: reuseImageNode ? sourceNode?.height || imageConfig.height : imageConfig.height,
                         metadata: {
@@ -2757,12 +2799,9 @@ function InfiniteCanvasPage() {
 
                     setNodes((prev) => [
                         ...prev.map((node) =>
-                            node.id === nodeId
+                            node.id === nodeId && (reuseImageNode || isConfigNode || node === sourceNode)
                                 ? isConfigNode
-                                    ? {
-                                          ...node,
-                                          metadata: { ...node.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined },
-                                      }
+                                    ? node
                                     : reuseImageNode
                                       ? {
                                             ...node,
@@ -2770,13 +2809,10 @@ function InfiniteCanvasPage() {
                                             width: rootNode.width,
                                             height: rootNode.height,
                                             title: rootNode.title,
-                                            metadata: { ...node.metadata, ...rootNode.metadata, errorDetails: undefined },
+                                            metadata: { ...node.metadata, ...rootNode.metadata, ...(node.metadata?.prompt !== sourceNode.metadata?.prompt ? { prompt: node.metadata?.prompt } : {}), errorDetails: undefined },
                                         }
                                       : isImageNode
-                                        ? {
-                                              ...node,
-                                              metadata: { ...node.metadata, status: NODE_STATUS_SUCCESS, errorDetails: undefined },
-                                          }
+                                        ? node
                                         : {
                                               ...node,
                                               type: CanvasNodeType.Text,
@@ -2790,11 +2826,7 @@ function InfiniteCanvasPage() {
                         ...(reuseImageNode ? [] : [rootNode]),
                     ]);
                     if (!reuseImageNode) setConnections((prev) => [...prev, { id: nanoid(), fromNodeId: nodeId, toNodeId: rootId }]);
-                    setSelectedNodeIds(new Set([nodeId]));
-                    setSelectedConnectionId(null);
-                    setDialogNodeId(nodeId);
-
-                    const controller = rootId === nodeId ? runController : startGenerationRequest(rootId, nodeId, nodeId, runController);
+                    const controller = runController;
                     let hasSuccess = false;
                     let hasFailure = false;
                     let firstError = "";
@@ -2809,49 +2841,59 @@ function InfiniteCanvasPage() {
                                 const results = referenceImages.length
                                     ? await requestEdit(requestConfig, plan[index].prompt, referenceImages, { signal: controller.signal, taskId })
                                     : await requestGeneration(requestConfig, plan[index].prompt, { signal: controller.signal, taskId });
-                                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length) });
-                                const primary = images.find(image => image.status === NODE_STATUS_SUCCESS);
-                                const imageSize = primary && fitNodeSize(primary.naturalWidth, primary.naturalHeight, imageConfig.width, imageConfig.height);
-                                setNodes((prev) =>
-                                    prev.map((node) => {
+                                const isCurrent = () => !!workflowRecoveryTarget(nodesRef.current, rootId, imageId, taskId, getDocumentBatchScope());
+                                const showImages = (images: CanvasNodeImage[]) => {
+                                    if (controller.signal.aborted || !isCurrent()) return;
+                                    const primary = images.find(image => image.status === NODE_STATUS_SUCCESS);
+                                    const imageSize = primary && fitNodeSize(primary.naturalWidth, primary.naturalHeight, imageConfig.width, imageConfig.height);
+                                    if (primary) hasSuccess = replacementSucceeded = true;
+                                    setNodes(prev => prev.map(node => {
                                         if (node.id !== rootId || node.metadata?.workflowTasks?.[imageId]?.id !== taskId) return node;
                                         const merged = mergeWorkflowImageResults(node, imageId, images);
                                         if (!imageSize || merged === node || node.metadata?.primaryImageId) return merged;
                                         const center = { x: node.position.x + node.width / 2, y: node.position.y + node.height / 2 };
                                         return { ...merged, position: { x: center.x - imageSize.width / 2, y: center.y - imageSize.height / 2 }, ...imageSize };
-                                    }),
-                                );
-                                hasSuccess = true;
-                                replacementSucceeded = true;
-                                if (isConfigNode) setNodes((prev) => prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_SUCCESS, errorDetails: undefined } } : node)));
+                                    }));
+                                };
+                                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageId, {
+                                    signal: controller.signal, isCurrent, onProgress: showImages,
+                                    recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length),
+                                });
+                                showImages(images);
+                                const failed = images.find(image => image.status === NODE_STATUS_ERROR);
+                                if (failed) { hasFailure = true; firstError ||= failed.errorDetails || ""; }
                                 return true;
                             } catch (error) {
-                                if (isGenerationCanceled(error)) return false;
-                                const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
-                                if (!firstError) firstError = errorDetails;
-                                hasFailure = true;
-                                setNodes((prev) => prev.map((node) => (node.id === rootId ? { ...node, metadata: { ...node.metadata, images: node.metadata?.images?.map((image) => (image.id === imageId ? { ...image, status: NODE_STATUS_ERROR, errorDetails } : image)) } } : node)));
+                                const queuedCancel = error instanceof QueuedImageCancelled;
+                                if (!queuedCancel && isGenerationCanceled(error)) return false;
+                                const taskId = attempts[imageId].id;
+                                const task = queuedCancel ? null : await readWorkflowTask(taskId).catch(() => null);
+                                if (controller.signal.aborted) return false;
+                                const unknown = task?.status === "processing";
+                                const downloadFailed = task?.status === "completed";
+                                const errorDetails = queuedCancel ? error.message
+                                    : unknown ? "结果待确认，正在查询原任务，不会重新生成"
+                                    : downloadFailed ? "生成已完成，图片下载或保存失败，可使用“找回原图”"
+                                    : error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
+                                if (!queuedCancel && !unknown) { firstError ||= errorDetails; hasFailure = true; }
+                                setNodes(prev => prev.map(node => node.id === rootId && node.metadata?.workflowTasks?.[imageId]?.id === taskId
+                                    ? { ...node, metadata: { ...node.metadata, images: node.metadata.images?.map(image => image.id === imageId
+                                        ? { ...image, status: unknown ? NODE_STATUS_LOADING : NODE_STATUS_ERROR, errorDetails, downloadFailed } : image) } }
+                                    : node));
                             }
                             return false;
                         }),
                     );
-                    if (rootId !== nodeId) finishGenerationRequest(rootId, controller);
-                    if (controller.signal.aborted) {
-                        setNodes((prev) => prev.map((node) => (node.id === nodeId && isConfigNode && node.metadata?.status === NODE_STATUS_LOADING ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_IDLE, errorDetails: undefined } } : node)));
-                        return;
-                    }
+                    if (controller.signal.aborted) return;
                     if (hasFailure) {
                         message.error(hasSuccess ? t("canvas.projectPage.partialFailed") : firstError || t("canvas.projectPage.generationFailed"));
                     }
-                    setNodes((prev) =>
-                        prev.map((node) =>
-                            node.id === nodeId && isConfigNode
-                                ? { ...node, metadata: { ...node.metadata, status: hasSuccess ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR, errorDetails: hasSuccess ? undefined : t("canvas.projectPage.generationFailed") } }
-                                : node.id === rootId
-                                  ? { ...node, metadata: { ...node.metadata, status: workflowOutputStatus(node.metadata?.images || []), errorDetails: hasFailure ? firstError || t("canvas.projectPage.allFailed") : undefined } }
-                                    : node,
-                        ),
-                    );
+                    setNodes(prev => prev.map(node => {
+                        if (node.id !== rootId) return node;
+                        const images = node.metadata?.images || [];
+                        const status = workflowOutputStatus(images);
+                        return { ...node, metadata: { ...node.metadata, status, errorDetails: images.find(image => image.status === status)?.errorDetails } };
+                    }));
                     return;
                 }
 
@@ -3054,10 +3096,10 @@ function InfiniteCanvasPage() {
                     }),
                 );
             } catch (error) {
-                if (isGenerationCanceled(error)) return;
+                if (isGenerationCanceled(error) && !(error instanceof QueuedImageCancelled)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
                 const scopeId = getDocumentBatchScope();
-                const affected = nodesRef.current.filter(node => node.id === nodeId || pendingChildIds.includes(node.id));
+                const affected = nodesRef.current.filter(node => node.id === targetId || pendingChildIds.includes(node.id));
                 const attempts = await Promise.all(affected.flatMap(node => Object.entries(node.metadata?.workflowTasks || {}).map(async ([slotId, attempt]) => ({ nodeId: node.id, slotId, attempt, task: await readWorkflowTask(attempt.id) }))));
                 if (runController.signal.aborted || scopeId !== getDocumentBatchScope()) return;
                 if (!attempts.some(({ task }) => task?.status === "processing")) message.error(errorDetails);
@@ -3093,10 +3135,10 @@ function InfiniteCanvasPage() {
                             errorDetails: node.metadata?.errorDetails },
                     } : node));
                 }
-                if (!runController.signal.aborted) setPreparingNodeId(current => current === nodeId ? null : current);
-                finishGenerationRequest(nodeId, runController);
-                for (const id of pendingChildIds) finishGenerationRequest(id, runController);
-                if (!runController.signal.aborted) setRunningNodeId((current) => current === nodeId ? null : current);
+                if (!imageBatch && !runController.signal.aborted) setPreparingNodeId(current => current === nodeId ? null : current);
+                finishGenerationRequest(targetId, runController);
+                for (const id of pendingChildIds) if (id !== targetId) finishGenerationRequest(id, runController);
+                if (!imageBatch && !runController.signal.aborted) setRunningNodeId((current) => current === nodeId ? null : current);
             }
         },
         [prepareCanvasAttempt, prepareCanvasAttempts, completeAudioNodeTask, completeVideoNodeTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, message, openConfigDialog, startGenerationRequest, t],
@@ -3107,6 +3149,34 @@ function InfiniteCanvasPage() {
 
     const handleRetryNode = useCallback(
         async (node: CanvasNodeData, imageId?: string) => {
+            const failedImage = node.type === CanvasNodeType.Image
+                ? node.metadata?.images?.find(image => image.id === (imageId || node.metadata?.primaryImageId || node.metadata?.images?.[0]?.id))
+                : undefined;
+            if (failedImage?.status === NODE_STATUS_ERROR && (failedImage.batchOutput || failedImage.downloadFailed)) {
+                // This action retries storage only. The original paid attempt already has an answer.
+                const slotId = failedImage.batchOutput?.slotId || failedImage.id;
+                const attempt = node.metadata?.workflowTasks?.[slotId];
+                if (!attempt || retryDownloads.current.has(failedImage.id)) return;
+                const isCurrent = () => !!workflowRecoveryTarget(nodesRef.current, node.id, slotId, attempt.id, getDocumentBatchScope())
+                    ?.metadata?.images?.some(image => image.id === failedImage.id && image.status === NODE_STATUS_ERROR);
+                retryDownloads.current.add(failedImage.id);
+                try {
+                    const task = await readWorkflowTask(attempt.id);
+                    const urls = (task?.params.nativeResult as { urls?: string[] } | undefined)?.urls;
+                    if (!isCurrent()) return;
+                    if (!urls?.length) throw new Error("原图片链接不可用，请使用“找回原图”");
+                    const images = failedImage.batchOutput ? await restoreBatchImages(urls, [failedImage], isCurrent)
+                        : await storeWorkflowImageResults(urls, slotId, { isCurrent });
+                    if (!isCurrent()) return;
+                    if (!images.length) throw new Error("图片下载失败，请使用“找回原图”");
+                    setNodes(previous => previous.map(item => item.id === node.id ? mergeWorkflowImageResults(item, slotId, images) : item));
+                    useCanvasStore.getState().updateProject(projectId, { nodes: nodesRef.current });
+                    await flushCanvasStorage();
+                } catch (error) {
+                    if (!isGenerationCanceled(error)) message.error(error instanceof Error ? error.message : "下载失败，请使用“找回原图”");
+                } finally { retryDownloads.current.delete(failedImage.id); }
+                return;
+            }
             if (node.metadata?.workflowTasks && !window.confirm("重新生成会创建新请求，原任务可能已被受理并计费，是否继续？")) return;
             if (hasResumableVideoTask(node)) {
                 await pollVideoNodeTask(node);
@@ -3151,10 +3221,13 @@ function InfiniteCanvasPage() {
             const retryImages = retryReferenceImages || [];
             const imageSlotId = imageId || node.metadata?.primaryImageId || node.metadata?.images?.[0]?.id || node.id;
             const textSlotId = node.metadata?.primaryTextId || node.metadata?.texts?.[0]?.id || node.id;
+            // Retrying one failed image must not abort the original batch or other retries.
+            const requestKey = node.type === CanvasNodeType.Image && imageId ? imageSlotId : node.id;
+            if (generationRequestsRef.current.has(requestKey)) return;
 
             setRunningNodeId(node.id);
             setNodes((prev) => prev.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_LOADING, errorDetails: undefined, texts: item.metadata?.texts?.map(text => text.id === textSlotId ? { ...text, status: NODE_STATUS_LOADING, errorDetails: undefined } : text), images: item.metadata?.images?.map((image) => (image.id === imageSlotId ? { ...image, status: NODE_STATUS_LOADING, errorDetails: undefined } : image)) } } : item)));
-            const controller = startGenerationRequest(node.id, sourceNode.id, node.id);
+            const controller = startGenerationRequest(node.id, sourceNode.id, node.id, new AbortController(), false, requestKey);
 
             try {
                 if (node.type === CanvasNodeType.Text && !isAudioResult) {
@@ -3196,7 +3269,10 @@ function InfiniteCanvasPage() {
                 const results = useReferenceImages
                     ? await requestEdit(singleImageConfig(generationConfig), prompt, retryImages, { signal: controller.signal, taskId })
                     : await requestGeneration(singleImageConfig(generationConfig), prompt, { signal: controller.signal, taskId });
-                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageSlotId, { signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length) });
+                const images = await storeWorkflowImageResults(results.map(image => image.dataUrl), imageSlotId, {
+                    signal: controller.signal, recoverImageUrl: createWorkflowImageRecovery(generationConfig, taskId, results.length),
+                    isCurrent: () => !!workflowRecoveryTarget(nodesRef.current, node.id, imageSlotId, taskId, getDocumentBatchScope()),
+                });
                 const primary = images.find(image => image.status === NODE_STATUS_SUCCESS);
                 const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
                 const generationMetadata = savedImageMetadata?.generationType
@@ -3227,14 +3303,14 @@ function InfiniteCanvasPage() {
                     }),
                 );
             } catch (error) {
-                if (isGenerationCanceled(error)) return;
+                if (isGenerationCanceled(error) && !(error instanceof QueuedImageCancelled)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.projectPage.generationFailed");
                 const current = nodesRef.current.find(item => item.id === node.id);
                 const slotId = node.type === CanvasNodeType.Text && !isAudioResult ? textSlotId : node.type === CanvasNodeType.Image ? imageSlotId : node.id;
                 const attempt = current?.metadata?.workflowTasks?.[slotId];
                 const task = attempt ? await readWorkflowTask(attempt.id) : null;
                 if (task && attempt && !controller.signal.aborted) {
-                    const failed = task.status === "failed";
+                    const failed = task.status === "failed" || task.status === "cancelled" || task.status === "pending";
                     const detail = failed ? task.error?.message || errorDetails : `结果待确认：${errorDetails}`;
                     setNodes(previous => previous.map(item => item.id === node.id ? updateWorkflowRecoveryState(item, slotId, attempt.id, failed ? "error" : "loading", detail, typeof task.params.textProgress === "string" ? task.params.textProgress : undefined) : item));
                     if (failed) message.error(detail);
@@ -3258,11 +3334,11 @@ function InfiniteCanvasPage() {
                     ),
                 );
             } finally {
-                finishGenerationRequest(node.id, controller);
+                finishGenerationRequest(requestKey, controller);
                 if (!controller.signal.aborted) setRunningNodeId((current) => current === node.id ? null : current);
             }
         },
-        [prepareCanvasAttempt, completeAudioNodeTask, completeVideoNodeTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, message, openConfigDialog, pollVideoNodeTask, startGenerationRequest, t],
+        [prepareCanvasAttempt, completeAudioNodeTask, completeVideoNodeTask, effectiveConfig, finishGenerationRequest, isAiConfigReady, message, openConfigDialog, pollVideoNodeTask, projectId, setNodes, startGenerationRequest, t],
     );
 
     const deleteBatchImage = useCallback((nodeId: string, imageId: string) => {
@@ -3440,8 +3516,9 @@ function InfiniteCanvasPage() {
                 <CanvasNodePromptPanel
                     node={panelNode}
                     nodes={nodes}
-                    isRunning={runningNodeId === panelNode.id}
-                    isPreparing={preparingNodeId === panelNode.id}
+                    isRunning={runningNodeId === panelNode.id || imageBatches.some(batch => batch.originId === panelNode.id || batch.targetId === panelNode.id)}
+                    imageBatchCount={imageBatches.filter(batch => batch.originId === panelNode.id).length}
+                    isPreparing={preparingNodeId === panelNode.id || imageBatches.some(batch => batch.originId === panelNode.id && batch.preparing)}
                     mentionReferences={mentionReferencesByNodeId.get(panelNode.id) || EMPTY_REFERENCES}
                     connectedNodes={connectedNodesByNodeId.get(panelNode.id) || []}
                     onPromptChange={handleNodePromptChange}
@@ -3458,6 +3535,7 @@ function InfiniteCanvasPage() {
                                 const batch = node.metadata?.images?.filter(image => image.batchOutput?.slotId === slotId) || [];
                                 const missing = batch.filter(image => image.status === 'error');
                                 if (batch.length && !missing.length) continue;
+                                if (!batch.length && node.metadata?.images?.some(image => image.id === slotId && image.status === 'success' && image.storageKey)) continue;
                                 const current = () => workflowRecoveryTarget(nodesRef.current, nodeId, slotId, attempt.id, getDocumentBatchScope());
                                 const urls = await recoverWorkflowImageOnce(attempt.id, () => recoveryConfigRef.current, !!batch.length);
                                 if (!urls.length || !current()) continue;
@@ -3487,14 +3565,15 @@ function InfiniteCanvasPage() {
                     }}
                 />
             ),
-        [configInputsById, confirmStopGeneration, connectedNodesByNodeId, disconnectNodeReference, handleConfigNodeChange, handleGenerateNode, handleNodePromptChange, mentionReferencesByNodeId, nodes, renderPluginPanel, runningNodeId, preparingNodeId, startNodeReferenceSelection],
+        [configInputsById, confirmStopGeneration, connectedNodesByNodeId, disconnectNodeReference, handleConfigNodeChange, handleGenerateNode, handleNodePromptChange, imageBatches, mentionReferencesByNodeId, nodes, renderPluginPanel, runningNodeId, preparingNodeId, startNodeReferenceSelection],
     );
 
     const renderNodeContentPanel = useCallback(
         (contentNode: CanvasNodeData) => (
             <CanvasConfigNodePanel
                 node={contentNode}
-                isRunning={runningNodeId === contentNode.id}
+                isRunning={runningNodeId === contentNode.id || imageBatches.some(batch => batch.originId === contentNode.id)}
+                imageBatchCount={imageBatches.filter(batch => batch.originId === contentNode.id).length}
                 inputSummary={getInputSummary(configInputsById.get(contentNode.id) || [])}
                 onConfigChange={handleConfigNodeChange}
                 onComposerToggle={() => setDialogNodeId((current) => (current === contentNode.id ? null : contentNode.id))}
@@ -3505,7 +3584,7 @@ function InfiniteCanvasPage() {
                 }}
             />
         ),
-        [configInputsById, confirmStopGeneration, handleConfigNodeChange, handleGenerateNode, runningNodeId],
+        [configInputsById, confirmStopGeneration, handleConfigNodeChange, handleGenerateNode, imageBatches, runningNodeId],
     );
 
     // Compute room in screen pixels without forcing layout while panning.

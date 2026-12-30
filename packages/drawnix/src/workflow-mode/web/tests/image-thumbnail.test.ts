@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 
-import { pickImageSource, createImageThumbnail } from "../src/lib/image-thumbnail";
+import { pickImageSource, createImageThumbnail, canvasImagePreviewEdge } from "../src/lib/image-thumbnail";
+
+test('selects physical pixel tiers without upscaling small originals', () => {
+    expect([150, 256, 257, 768, 769, 2048, 2049].map(edge => canvasImagePreviewEdge(edge, 8192)))
+        .toEqual([256, 256, 768, 768, 2048, 2048, false]);
+    expect(canvasImagePreviewEdge(850, 1024)).toBe(false);
+});
 
 test('GIF previews retain the original animation instead of rasterizing a frame', async () => {
     await expect(createImageThumbnail(new Blob(['GIF89a'], { type: 'image/gif' }))).resolves.toBeUndefined();

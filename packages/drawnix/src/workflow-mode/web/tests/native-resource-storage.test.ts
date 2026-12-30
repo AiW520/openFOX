@@ -66,6 +66,46 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('workflow media storage lifecycle', () => {
+    it('keeps image downloads at three and does not fetch a cancelled waiting URL', async () => {
+        let release!: () => void;
+        const wait = new Promise<void>(resolve => { release = resolve; });
+        let running = 0, peak = 0;
+        const fetcher = vi.fn(async () => {
+            peak = Math.max(peak, ++running);
+            await wait;
+            running--;
+            return { ok: true, blob: async () => new window.Blob(['image'], { type: 'image/png' }) };
+        });
+        vi.stubGlobal('fetch', fetcher);
+        const controller = new AbortController();
+        const uploads = Array.from({ length: 10 }, (_, i) => imageStorage.uploadImage('https://image.test/' + i, { direct: true, signal: i === 5 ? controller.signal : undefined }));
+        const results = Promise.allSettled(uploads);
+        await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
+        controller.abort();
+        release();
+        expect((await results)[5]).toMatchObject({ status: 'rejected', reason: { name: 'AbortError' } });
+        expect(peak).toBe(3);
+        expect(fetcher).toHaveBeenCalledTimes(9);
+    });
+    it('can publish a stored generation before the preview completes', async () => {
+        let finish!: (blob: Blob) => void;
+        mocks.thumbnail.mockReturnValueOnce(new Promise<Blob>(resolve => { finish = resolve; }));
+        const saved = await imageStorage.uploadImage(new window.Blob(['original']), { deferPreview: true });
+        expect(await imageStorage.getImageBlob(saved.storageKey!)).toBeDefined();
+        finish(new window.Blob(['preview']));
+        expect(await imageStorage.getImagePreviewBlob(saved.storageKey!)).toBeDefined();
+    });
+    it('makes small previews from the existing preview and detail previews from the original', async () => {
+        const original = new window.Blob(['full']);
+        const medium = new window.Blob(['preview']);
+        mocks.stores.get('image_files')!.set('image:tiers', original);
+        mocks.stores.get('image_previews')!.set('image:tiers', { version: 1, blob: medium });
+        await imageStorage.getImagePreviewBlob('image:tiers', 256);
+        expect(mocks.thumbnail).toHaveBeenCalledWith(medium, 256);
+        await imageStorage.getImagePreviewBlob('image:tiers', 2048);
+        expect(mocks.thumbnail).toHaveBeenCalledWith(original, 2048);
+        expect(await imageStorage.getImageBlob('image:tiers')).toBe(original);
+    });
     it('does not retain unused full media URLs when imports only persist blobs', async () => {
         await imageStorage.setImageBlob('image:import', new window.Blob(['one']), false);
         await fileStorage.setMediaBlob('video:import', new window.Blob(['one']), false);
@@ -133,6 +173,22 @@ describe('workflow media storage lifecycle', () => {
         unsubscribe();
     });
 
+    it('does not start a third full-size decode while a detail preview and a probe are active', async () => {
+        mocks.stores.get('image_files')!.set('image:8k', new window.Blob(['8k']));
+        let finish!: (blob: Blob) => void;
+        mocks.thumbnail.mockReturnValueOnce(new Promise<Blob>(resolve => { finish = resolve; }));
+        const preview = imageStorage.getImagePreviewBlob('image:8k', 2048);
+        await vi.waitFor(() => expect(mocks.thumbnail).toHaveBeenCalledOnce());
+        autoImageLoad = false;
+        const first = imageStorage.uploadImage(new window.Blob(['first']));
+        const second = imageStorage.uploadImage(new window.Blob(['second']));
+        expect(imageProbes).toHaveLength(1);
+        finish(new window.Blob(['preview']));
+        await preview;
+        expect(imageProbes).toHaveLength(2);
+        for (const probe of imageProbes) probe.dispatchEvent(new Event('load'));
+        await Promise.all([first, second]);
+    });
     it('limits local image metadata decoding to two probes and promptly cancels a queued upload', async () => {
         autoImageLoad = false;
         const controller = new AbortController();

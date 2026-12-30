@@ -13,8 +13,8 @@ export async function prepareCanvasTaskAttempts(
     const metadata = { ...node.metadata, workflowTasks: { ...node.metadata?.workflowTasks, ...attempts } };
     if (kind === 'image' && metadata.images) {
         metadata.images = metadata.images.map(image =>
-            image.batchOutput && (slotIds.includes(image.id) || slotIds.includes(image.batchOutput.slotId))
-                ? { ...image, batchOutput: undefined } : image);
+            slotIds.includes(image.id) || (image.batchOutput && slotIds.includes(image.batchOutput.slotId))
+                ? { ...image, batchOutput: undefined, downloadFailed: undefined } : image);
     }
     await commit({ ...node, metadata });
     return attempts;

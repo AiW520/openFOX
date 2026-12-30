@@ -1,10 +1,11 @@
 import localforage from "localforage";
 import { ImageLookupStopped } from '../../../../services/image-result-lookup';
+import { ImageExecutionQueue } from '../../../../services/image-execution-queue';
 
 import { nanoid } from "nanoid";
 import i18n from "@/i18n";
 import { withLocalProxy } from "@/stores/use-config-store";
-import { createImageThumbnail } from "@/lib/image-thumbnail";
+import { createImageThumbnail, type ImagePreviewEdge } from "@/lib/image-thumbnail";
 import { StoredMediaUrls } from "./stored-media-urls";
 import { imageLeaseCache } from './media-leases';
 import { MediaWriteGuard } from './media-write-guard';
@@ -26,10 +27,11 @@ const objectUrls = new StoredMediaUrls();
 const previewUrls = new StoredMediaUrls(notifyImagePreviews);
 const previewJobs = new Map<string, { cancelled: boolean; promise: Promise<string | undefined> }>();
 const activeUploads = new Map<string, number>();
+const downloads = new ImageExecutionQueue();
 const writeGuard = new MediaWriteGuard();
 const previewWrites = new Map<string, Promise<unknown>>();
-const waitingImageProbes: Array<() => void> = [];
-let activeImageProbes = 0;
+const waitingDecodes: Array<() => void> = [];
+let activeDecodes = 0;
 const previewListeners = new Set<() => void>();
 let previewRevision = 0;
 const foregroundPreviews: Array<() => void> = [];
@@ -47,6 +49,7 @@ type StoredImagePreview = { version: number; blob?: Blob };
 type ImageReadOptions = {
     signal?: AbortSignal;
     direct?: boolean;
+    deferPreview?: boolean;
     recoverImageUrl?: (attempt: number) => Promise<string | undefined>;
 };
 
@@ -71,15 +74,22 @@ function retainUpload(key: string) {
 
 export async function uploadImage(input: string | Blob, options?: ImageReadOptions): Promise<UploadedImage> {
     if (typeof input !== "string") return storeImage(input, options);
+    // Keep both downloads and queued, undecoded response bodies bounded.
+    return downloads.run(nanoid(), 3, () => downloadImage(input, options), options?.signal).catch(error => {
+        throwIfAborted(options?.signal);
+        throw error;
+    });
+}
 
+async function downloadImage(input: string, options?: ImageReadOptions): Promise<UploadedImage> {
     let blob: Blob;
     try {
         blob = await fetchImageBlob(input, options);
     } catch (error) {
         if (options?.signal?.aborted || !/^https?:\/\//i.test(input) ||
             (!options?.recoverImageUrl && (isNamedError(error, IMAGE_RESPONSE_ERROR) || isNamedError(error, IMAGE_TIMEOUT_ERROR)))) throw error;
+        let lastError = error;
         if (options?.recoverImageUrl) {
-            let lastError = error;
             for (let attempt = 1; attempt <= 3; attempt++) {
                 await new Promise(resolve => window.setTimeout(resolve, attempt * 500));
                 options.signal?.throwIfAborted();
@@ -94,10 +104,9 @@ export async function uploadImage(input: string | Blob, options?: ImageReadOptio
                     if (recoveryError instanceof ImageLookupStopped) break;
                 }
             }
-            error = lastError;
         }
         const meta = await loadImageMeta(input, options, IMAGE_REMOTE_LOAD_TIMEOUT_MS);
-        if (!meta) throw error;
+        if (!meta) throw lastError;
         return { url: input, width: meta.width, height: meta.height, bytes: 0, mimeType: "" };
     }
     return storeImage(blob, options);
@@ -114,7 +123,8 @@ async function storeImage(blob: Blob, options?: ImageReadOptions): Promise<Uploa
         await writeGuard.run(storageKey, () => store.setItem(storageKey, blob));
         throwIfAborted(options?.signal);
         objectUrls.set(storageKey, url);
-        await storeImagePreview(storageKey, blob);
+        if (options?.deferPreview) void storeImagePreview(storageKey, undefined, false);
+        else await storeImagePreview(storageKey, blob);
         throwIfAborted(options?.signal);
         return { url, storageKey, width: meta.width, height: meta.height, bytes: blob.size, mimeType: blob.type.startsWith("image/") ? blob.type : "" };
     } catch (error) {
@@ -153,27 +163,33 @@ async function fetchImageBlob(url: string, options?: ImageReadOptions) {
 function loadImageMeta(url: string, options?: ImageReadOptions, timeoutMs = IMAGE_DECODE_TIMEOUT_MS) {
     // Keep the existing long remote compatibility timeout outside the local decode queue.
     if (timeoutMs !== IMAGE_DECODE_TIMEOUT_MS) return probeImageMeta(url, options, timeoutMs);
-    return new Promise<{ width: number; height: number } | null>((resolve, reject) => {
-        if (options?.signal?.aborted) return reject(abortReason(options.signal));
+    return runLocalDecode(() => probeImageMeta(url, options, timeoutMs), options?.signal);
+}
+
+/** A thumbnail can decode a full 8K original too, so it shares the two local probe slots. */
+function runLocalDecode<T>(decode: () => Promise<T>, signal?: AbortSignal) {
+    return new Promise<T>((resolve, reject) => {
+        if (signal?.aborted) return reject(abortReason(signal));
         const cancelQueued = () => {
-            const index = waitingImageProbes.indexOf(start);
+            const index = waitingDecodes.indexOf(start);
             if (index < 0) return;
-            waitingImageProbes.splice(index, 1);
-            options?.signal?.removeEventListener('abort', cancelQueued);
-            reject(abortReason(options!.signal!));
+            waitingDecodes.splice(index, 1);
+            reject(abortReason(signal!));
         };
-        const start = () => {
-            options?.signal?.removeEventListener('abort', cancelQueued);
-            activeImageProbes++;
-            void probeImageMeta(url, options, timeoutMs).then(resolve, reject).finally(() => {
-                activeImageProbes--;
-                waitingImageProbes.shift()?.();
-            });
+        const start = async () => {
+            signal?.removeEventListener('abort', cancelQueued);
+            activeDecodes++;
+            try { resolve(await decode()); }
+            catch (error) { reject(error); }
+            finally {
+                activeDecodes--;
+                waitingDecodes.shift()?.();
+            }
         };
-        if (activeImageProbes < 2) start();
+        if (activeDecodes < 2) void start();
         else {
-            waitingImageProbes.push(start);
-            options?.signal?.addEventListener('abort', cancelQueued, { once: true });
+            waitingDecodes.push(start);
+            signal?.addEventListener('abort', cancelQueued, { once: true });
         }
     });
 }
@@ -237,13 +253,24 @@ export async function getImageBlob(storageKey: string) {
     return store.getItem<Blob>(storageKey);
 }
 
-export async function getImagePreviewBlob(storageKey: string) {
+export async function getImagePreviewBlob(storageKey: string, edge: ImagePreviewEdge = 768): Promise<Blob | null> {
+    if (edge === 2048) {
+        return enqueueImagePreview(async () => {
+            const original = await getImageBlob(storageKey);
+            if (!original) return null;
+            return await runLocalDecode(() => createImageThumbnail(original, edge)).catch(() => undefined) ?? null;
+        }, true);
+    }
     let preview = await previewStore.getItem<StoredImagePreview>(storageKey).catch(() => null);
     if (!preview || preview.version !== IMAGE_PREVIEW_VERSION) {
         await storeImagePreview(storageKey, undefined, false);
         preview = await previewStore.getItem<StoredImagePreview>(storageKey).catch(() => null);
     }
-    return preview?.version === IMAGE_PREVIEW_VERSION ? preview.blob || null : null;
+    const blob = preview?.version === IMAGE_PREVIEW_VERSION ? preview.blob || null : null;
+    if (edge === 256 && blob) {
+        return enqueueImagePreview(async () => await runLocalDecode(() => createImageThumbnail(blob, edge)).catch(() => undefined) ?? blob, true);
+    }
+    return blob;
 }
 
 // 缩略图按图片的 storageKey 另存一份 WebP，只放在本地 IndexedDB 里，不写进节点数据，也不参与导出和 WebDAV 同步。
@@ -306,7 +333,7 @@ function storeImagePreview(storageKey: string, supplied?: Blob, cacheUrl = true)
         if (job.cancelled) return undefined;
         const original = supplied || await getImageBlob(storageKey);
         if (!original || job.cancelled) return undefined;
-        const preview = await createImageThumbnail(original).catch(() => undefined);
+        const preview = await runLocalDecode(() => createImageThumbnail(original)).catch(() => undefined);
         if (job.cancelled) return undefined;
         await writePreview(storageKey, () => job.cancelled ? Promise.resolve() : previewStore.setItem<StoredImagePreview>(storageKey, { version: IMAGE_PREVIEW_VERSION, blob: preview })).catch(() => undefined);
         return !job.cancelled && preview && cacheUrl ? cacheImagePreview(storageKey, preview) : undefined;
